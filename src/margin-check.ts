@@ -10,7 +10,9 @@ export function textBoxesInsideMargin(name: string, svg: string): number {
   const scale = Number(/data-text-scale="([\d.]+)"/.exec(svg)![1]);
   const margin = 8 / scale;
   let checked = 0;
-  for (const [, attrs, inner] of svg.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)) {
+  // Hover tips are hidden until pointed at, so a slide never shows them.
+  const shown = svg.replace(/<g [^>]*-tip[^>]*>[\s\S]*?<\/g>/g, "");
+  for (const [, attrs, inner] of shown.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)) {
     if (/transform=/.test(attrs!)) continue;
     const get = (n: string) => new RegExp(`\\s${n}="([^"]*)"`).exec(attrs!)?.[1];
     const x = Number(get("x")), size = Number(get("font-size"));
