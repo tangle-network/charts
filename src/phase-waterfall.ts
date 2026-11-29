@@ -6,7 +6,15 @@ import { capitalize, plural, wrap } from "./text.js";
 import type { Figure, Refusal } from "./types.js";
 
 export interface WaterfallPhase { id: string; label: string; ms: number; kind?: "measured" | "unaccounted" }
-export interface PhaseWaterfallOptions extends StaticSize { measure: string; totalMs: number; id?: string }
+export interface PhaseWaterfallOptions extends StaticSize {
+  measure: string;
+  totalMs: number;
+  id?: string;
+  /** Phase ids the producer singles out, such as "our share of the whole": drawn in the accent, the rest muted, with a share row under the phases. */
+  highlight?: readonly string[];
+  /** Names the highlighted subset in its share row. Default: Highlighted. */
+  highlightLabel?: string;
+}
 
 export function phaseWaterfall(phases: WaterfallPhase[], o: PhaseWaterfallOptions): Figure | Refusal {
   return sized(o.id ?? "phase-waterfall", o, () => phaseWaterfallFigure(phases, o));
@@ -22,6 +30,10 @@ function phaseWaterfallFigure(phases: WaterfallPhase[], o: PhaseWaterfallOptions
     if (!Number.isFinite(phase.ms) || phase.ms < 0) return { id, refused: `${phase.label}: invalid duration.` };
     if (phase.kind !== undefined && phase.kind !== "measured" && phase.kind !== "unaccounted") return { id, refused: `${phase.label}: unknown phase kind.` };
   }
+  const known = new Set(phases.map(p => p.id));
+  const unknownHighlight = (o.highlight ?? []).filter(h => !known.has(h));
+  if (unknownHighlight.length) return { id, refused: `Highlighted phases not recorded: ${unknownHighlight.join(", ")}.` };
+  if (o.highlight?.length && new Set(o.highlight).size !== o.highlight.length) return { id, refused: "Duplicate highlighted phase ids." };
   const accounted = phases.reduce((s, p) => s + p.ms, 0);
   if (accounted > o.totalMs + 0.001) return { id, refused: `Phase durations ${accounted} ms exceed the reported total ${o.totalMs} ms; phases may overlap.` };
   const unassigned = Math.max(0, o.totalMs - accounted);
@@ -30,6 +42,10 @@ function phaseWaterfallFigure(phases: WaterfallPhase[], o: PhaseWaterfallOptions
   const short = (ms: number) => ms < 1000 ? `${Number(ms.toPrecision(3))} ms` : fmt(ms);
   const largest = phases.reduce((a, p) => p.ms > a.ms ? p : a, phases[0]!);
   const all = unassigned > 0.001 ? [...phases, { id: "__unaccounted", label: "Unassigned remainder", ms: unassigned, kind: "unaccounted" as const }] : phases;
+  const marked = new Set(o.highlight ?? []);
+  const share = phases.filter(p => marked.has(p.id)).reduce((s, p) => s + p.ms, 0);
+  const shareLabel = o.highlightLabel?.trim() || "Highlighted";
+  const highlight = marked.size ? { ids: marked, ms: share, label: shareLabel } : null;
   let cumulative = 0;
   const rows = all.map(p => { const start = cumulative; cumulative += p.ms; return { ...p, start }; });
   return {
@@ -37,15 +53,15 @@ function phaseWaterfallFigure(phases: WaterfallPhase[], o: PhaseWaterfallOptions
     finding: largest.kind === "unaccounted"
       ? `${capitalize(largest.label)} is the largest leaf, but its work is unaccounted: ${fmt(largest.ms)} of ${fmt(o.totalMs)}.`
       : `${capitalize(largest.label)} takes the longest recorded phase: ${fmt(largest.ms)} of ${fmt(o.totalMs)}.`,
-    lede: `${fmt(accounted)} in ${phases.length} ordered ${plural(phases.length, "leaf")}; ${fmt(namedUnaccounted)} producer-labelled unaccounted and ${fmt(unassigned)} unassigned remainder.`,
+    lede: `${fmt(accounted)} in ${phases.length} ordered ${plural(phases.length, "leaf")}; ${fmt(namedUnaccounted)} producer-labelled unaccounted and ${fmt(unassigned)} unassigned remainder.${highlight ? ` ${shareLabel}: ${fmt(share)} of ${fmt(o.totalMs)} (${Number((share / o.totalMs * 100).toPrecision(2))}%).` : ""}`,
     read: "Each bar begins where the previous phase ends. Hatched bars are producer-labelled unaccounted leaves or the unassigned remainder; zero phases remain listed without a positive bar.",
-    svg: { wide: fitSvg(o, (w) => draw(rows, o.totalMs, w, short)), narrow: isSized(o) ? null : draw(rows, o.totalMs, NARROW, short) },
+    svg: { wide: fitSvg(o, (w) => draw(rows, o.totalMs, w, short, highlight)), narrow: isSized(o) ? null : draw(rows, o.totalMs, NARROW, short, highlight) },
     table: table(`${capitalize(o.measure)} by phase`, [{ label: "Phase" }, { label: "Duration", numeric: true }, { label: "Cumulative", numeric: true }, { label: "Kind" }], rows.map(p => [p.label, short(p.ms), fmt(p.start + p.ms), p.kind === "unaccounted" ? "unaccounted" : "measured"])),
     note: { method: "Ordered disjoint leaf durations as supplied by the producer; no overlap or critical-path inference. Hatching marks producer-labelled unaccounted leaves and the calculated remainder; the table names which is which.", n: `${phases.length} phases, ${fmt(o.totalMs)} reported total.`, exclusions: [] },
   };
 }
 
-function draw(rows: Array<WaterfallPhase & { start: number }>, total: number, width: number, short: (ms: number) => string): string {
+function draw(rows: Array<WaterfallPhase & { start: number }>, total: number, width: number, short: (ms: number) => string, highlight: { ids: ReadonlySet<string>; ms: number; label: string } | null): string {
   const phone = width === NARROW, left = phone ? 12 : 190, right = phone ? 52 : 64;
   const plotW = width - left - right, rowH = phone ? 42 : 24, top = 27;
   let body = "";
@@ -59,9 +75,17 @@ function draw(rows: Array<WaterfallPhase & { start: number }>, total: number, wi
     const label = wrap(p.label, phone ? width - 65 : left - 6, 12, "sans", 1);
     body += titled(p.label, text(phone ? 12 : 2, y + (phone ? 13 : 18), label.lines[0]!, { size: 12, cls: p.id === "__unaccounted" ? "tgc-ink-muted" : "tgc-ink" }));
     const barY = y + (phone ? 21 : 5), barW = Math.max(p.ms > 0 ? 1 : 0, w);
-    const bar = p.kind === "unaccounted" ? hatch(start, barY, barW, 13, "tgc-waterfall-unaccounted") : rect(start, barY, barW, 13, "tgc-waterfall-bar", 'rx="2"');
+    const bar = p.kind === "unaccounted" ? hatch(start, barY, barW, 13, "tgc-waterfall-unaccounted") : rect(start, barY, barW, 13, highlight && !highlight.ids.has(p.id) ? "tgc-span-muted" : "tgc-waterfall-bar", 'rx="2"');
     body += titled(`${p.label}: ${short(p.ms)}; cumulative ${((p.start + p.ms) / 1000).toFixed(2)} s`, bar);
     body += text(width - 2, barY + 11, short(p.ms), { size: phone ? 10 : 11, cls: "tgc-ink tgc-num", anchor: "end" });
   });
+  if (highlight) {
+    const y = top + rows.length * rowH + 8, barY = y + (phone ? 21 : 5), shareW = highlight.ms / total * plotW;
+    body += line(0, y - 4, width, y - 4, "tgc-rule");
+    body += text(phone ? 12 : 2, y + (phone ? 13 : 18), `${highlight.label}: ${Number((highlight.ms / total * 100).toPrecision(2))}%`, { size: 12, weight: 600 });
+    body += rect(left, barY, plotW, 13, "tgc-hatch-bg", 'rx="2"') + rect(left, barY, shareW, 13, "tgc-waterfall-bar", 'rx="2"');
+    body += text(width - 2, barY + 11, short(highlight.ms), { size: phone ? 10 : 11, cls: "tgc-ink tgc-num", anchor: "end" });
+    return svgRoot(width, y + rowH + 2, body);
+  }
   return svgRoot(width, top + rows.length * rowH + 2, body);
 }

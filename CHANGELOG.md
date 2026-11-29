@@ -1,3 +1,8 @@
+## 4.0.33
+
+- New static figures, each at slide size with the 4.0.32 size options and refusing what it cannot draw honestly: `slope` (before and after per row on one axis, mean ticks, producer-chosen highlight), `dumbbells` (before and after per row, each on its own axis, instrument required), `histogram` (shared bins and count scale, markers and per-row ceilings) and `dotStrip` (one pass, fail or unknown mark per call), and `scatter` (linear or log axes, direct labels, optional y = x diagonal).
+- `phaseWaterfall` takes `highlight` (phase ids) and `highlightLabel`: highlighted phases are drawn in the accent, the rest muted, with a share row of the highlighted total against the whole.
+
 ## 4.0.32
 
 - Static figures draw to a target box for slides: `width`, `height` and `text: { min }` on `rankedRates`, `costFrontier`, `comparisonIntervals`, `taskMatrix`, `breakdown`, `heatmap`, `phaseWaterfall`, `latencyRange`, `metricBars`, `timeSeries`, `timeline` and `smallMultiples`. Layout and label wrapping run at the scaled logical width, so text is at least `min` px; a figure that cannot fit the box is refused with the size it needs. Without these options a figure renders as in 4.0.31.
