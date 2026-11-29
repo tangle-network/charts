@@ -299,6 +299,19 @@ The figure is laid out in logical units whose scale is the text floor divided by
 
 `renderFigure(figure, 1, { presentation: "deck", palette: palette(colours), scope: "slide-4-fig" })` returns one `<style>` holding every mark rule scoped to that SVG, then the bare SVG (`role="img"`, labelled by the finding and lede). It has no heading, table or disclosure. Give each figure on a page a distinct `scope` (default: the figure id). `figureFootnote(figure)` returns `{ method, n, exclusions, sources, text }` for the slide's footer line. Embed the fonts yourself; `palette({ fonts })` names the stacks.
 
+### Figures that explain a change: slope, dumbbells, histogram, dot strip, scatter and stage shares
+
+Each takes the size options above and returns a `Refusal` instead of a figure it cannot draw honestly.
+
+- `slope(rows, { measure, unit, domain, labels?, highlight? })`: rows `{ id, label, before, after }` on one shared axis with a mean tick per side. The producer names the highlighted rows; the library decides no status. A missing endpoint, a row unit that differs from the figure's, or a value outside the domain is refused.
+- `dumbbells(rows, { measure })`: rows `{ id, label, before, after, domain, unit, instrument, at?, tags? }`, one axis per row, so nothing is comparable across rows. A row without an `instrument`, a unit, both endpoints, or an endpoint inside its own domain is refused.
+- `histogram(rows, { measure, unit, domain, bins, markers? })`: rows carry raw `values` or pre-binned `counts`. Rows share bins and one count scale. Values outside the domain, counts that do not match the bins, an empty row and markers off the axis are refused.
+- `dotStrip(rows, { states?, noun? })`: rows `{ id, label, calls: ("pass" | "fail" | "unknown")[] }`, one mark per call in call order (circle, diamond, open ring) with the counts spelled out at the row's end; there is no legend. An unknown call is never counted as pass or fail.
+- `scatter(points, { x, y, diagonal? })`: axes `{ label, unit, scale: "linear" | "log", domain }`. Points are named at the mark, or numbered with a table column when there is no room. Log axes need positive domains and values; a diagonal needs one unit on both axes.
+- `phaseWaterfall(phases, { highlight, highlightLabel })` marks a subset of phases (for example the part of the wait that is yours) in the accent, mutes the rest, and adds a share row against the whole.
+
+Run `npm run build && node scripts/deck-proof.mjs out && node scripts/deck-proof-shots.mjs out out/png` to render every figure at 1600 x 900.
+
 ### Post hero art
 
 `renderHero(hero, { id })` returns the band of art that sits under a post's title, drawn from numbers the post states, so a reader can name the post's idea from the art alone.

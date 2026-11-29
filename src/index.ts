@@ -1,5 +1,10 @@
 export { type RenderFigureOptions, renderFigure, renderNotes, renderRefusals } from "./block.js";
 export { type BreakdownOptions, breakdown } from "./breakdown.js";
+export { type DumbbellRow, type DumbbellsOptions, dumbbells } from "./dumbbells.js";
+export { histogram, type HistogramMarker, type HistogramOptions, type HistogramRow } from "./histogram.js";
+export { type CallState, dotStrip, type CallStripOptions, type CallStripRow } from "./dot-strip.js";
+export { scatter, type ScatterAxis, type ScatterOptions, type ScatterPoint } from "./scatter.js";
+export { slope, type SlopeOptions, type SlopeRow } from "./slope.js";
 export { type DeckColours, type DeckOptions, type FigureFootnote, deckCss, figureFootnote, palette } from "./deck.js";
 export { type StaticSize } from "./size.js";
 export { heatmap, type HeatmapCell, type HeatmapColumn, type HeatmapOptions, type HeatmapRow, type HeatmapStatus } from "./heatmap.js";
