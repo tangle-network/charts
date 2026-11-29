@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { textWidth } from "./text.js";
+import { textBoxesInsideMargin } from "./margin-check.js";
 import {
   breakdown, comparisonIntervals, costFrontier, figureFootnote, heatmap, isRefusal, latencyRange, metricBars, palette, phaseWaterfall,
   rankedRates, renderFigure, smallMultiples, taskMatrix, timeSeries, timeline,
@@ -55,26 +55,7 @@ describe("static figures at a target size", () => {
     it(`${name} keeps every text box inside a clear margin`, () => {
       const figure = draw(slide);
       if (isRefusal(figure)) throw new Error(figure.refused);
-      const svg = figure.svg.wide;
-      const [, boxW] = /viewBox="0 0 ([\d.]+) [\d.]+"/.exec(svg)!.map(Number) as number[];
-      const scale = Number(/data-text-scale="([\d.]+)"/.exec(svg)![1]);
-      const margin = 8 / scale;
-      const unescape = (t: string) => t.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-      let checked = 0;
-      for (const [, attrs, inner] of svg.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)) {
-        if (/transform=|ov-gantt/.test(attrs!)) continue;
-        const get = (n: string) => new RegExp(`\\s${n}="([^"]*)"`).exec(attrs!)?.[1];
-        const x = Number(get("x")), size = Number(get("font-size"));
-        if (!Number.isFinite(x) || !size) continue;
-        const face = / tgc-num|tgc-num /.test(` ${get("class")} `) || get("class")?.includes("tgc-num") ? "mono" : get("font-weight") === "600" ? "sans-semibold" : "sans";
-        const w = textWidth(unescape(inner!), size, face);
-        const anchor = get("text-anchor");
-        const left = x - (anchor === "end" ? w : anchor === "middle" ? w / 2 : 0) + margin;
-        expect(left, `${name}: "${unescape(inner!)}" starts inside the margin`).toBeGreaterThanOrEqual(margin - 0.05);
-        expect(left + w, `${name}: "${unescape(inner!)}" ends inside the margin`).toBeLessThanOrEqual(boxW! - margin + 0.05);
-        checked++;
-      }
-      expect(checked).toBeGreaterThan(0);
+      expect(textBoxesInsideMargin(name, figure.svg.wide)).toBeGreaterThan(0);
     });
 
     it(`${name} is refused, not clipped, in a box its content cannot fit`, () => {
