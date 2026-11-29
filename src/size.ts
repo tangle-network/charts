@@ -67,7 +67,7 @@ export function stretch(draw: (extra: number) => string, avail: number | undefin
   const natural = draw(0);
   if (avail === undefined) return natural;
   const height = rootHeight(natural);
-  return height < avail ? draw(avail - height) : natural;
+  return height < avail ? draw(Math.floor(avail - height)) : natural;
 }
 
 /**
