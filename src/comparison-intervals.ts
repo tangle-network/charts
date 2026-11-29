@@ -14,12 +14,13 @@
 
 import { intervalGap, intervalName, pts } from "./format.js";
 import { linear, linearTicks } from "./scale.js";
+import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
 import { line, NARROW, rect, svgRoot, text, titled, WIDE } from "./svg.js";
 import { type Column, table } from "./table.js";
 import { capitalize, listJoin, plural, textBlock, wrap } from "./text.js";
 import type { ComparisonRow, Figure, Refusal, Setup } from "./types.js";
 
-export interface ComparisonIntervalsOptions {
+export interface ComparisonIntervalsOptions extends StaticSize {
   /** The measure the difference is in, lower case: "solve rate". */
   measure: string;
   id?: string;
@@ -50,6 +51,10 @@ export function comparisonIntervals(
   setups: Setup[],
   o: ComparisonIntervalsOptions,
 ): Figure | Refusal {
+  return sized(o.id ?? "comparison-intervals", o, () => comparisonIntervalsFigure(rows, setups, o));
+}
+
+function comparisonIntervalsFigure(rows: ComparisonRow[], setups: Setup[], o: ComparisonIntervalsOptions): Figure | Refusal {
   const id = o.id ?? "comparison-intervals";
   const name = (setupId: string) => setups.find((s) => s.id === setupId)?.label ?? setupId;
   const title = (row: ComparisonRow) => `${name(row.favored)} − ${name(row.other)}`;
@@ -132,7 +137,7 @@ export function comparisonIntervals(
     finding,
     lede,
     read,
-    svg: { wide: draw(drawn, domain, WIDE, 272, 264), narrow: draw(drawn, domain, NARROW, 0, 0) },
+    svg: { wide: fitSvg(o, (w) => draw(drawn, domain, w, 272, 264)), narrow: isSized(o) ? null : draw(drawn, domain, NARROW, 0, 0) },
     table: table(`Comparisons on ${o.measure}`, columns, tableRows),
     note: {
       method: `${capitalize(o.measure)} difference, favored minus other, in points. Intervals: ${[...names, ...exactNames].join(", ")}.`,

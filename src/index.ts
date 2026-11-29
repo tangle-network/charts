@@ -1,5 +1,7 @@
 export { type RenderFigureOptions, renderFigure, renderNotes, renderRefusals } from "./block.js";
 export { type BreakdownOptions, breakdown } from "./breakdown.js";
+export { type DeckColours, type DeckOptions, type FigureFootnote, deckCss, figureFootnote, palette } from "./deck.js";
+export { type StaticSize } from "./size.js";
 export { heatmap, type HeatmapCell, type HeatmapColumn, type HeatmapOptions, type HeatmapRow, type HeatmapStatus } from "./heatmap.js";
 export { latencyRange, type LatencyRangeOptions, type LatencyRangeRow } from "./latency-range.js";
 export { phaseWaterfall, type PhaseWaterfallOptions, type WaterfallPhase } from "./phase-waterfall.js";

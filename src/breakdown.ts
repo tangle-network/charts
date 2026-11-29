@@ -10,18 +10,23 @@
  * counting excluded attempts (they are stated in the note); hiding a zero.
  */
 
+import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
 import { rect, svgRoot, text, titled, WIDE } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, listJoin, plural, textBlock, wrap } from "./text.js";
 import type { BreakdownInput, Figure, Refusal } from "./types.js";
 
-export interface BreakdownOptions {
+export interface BreakdownOptions extends StaticSize {
   /** What a row counts, lower case: "failed checks". */
   measure: string;
   id?: string;
 }
 
 export function breakdown(input: BreakdownInput, o: BreakdownOptions): Figure | Refusal {
+  return sized(o.id ?? "breakdown", o, () => breakdownFigure(input, o));
+}
+
+function breakdownFigure(input: BreakdownInput, o: BreakdownOptions): Figure | Refusal {
   const id = o.id ?? "breakdown";
   const { reasons, setups } = input;
   if (reasons.length === 0 || setups.length === 0) return { id, refused: `No ${o.measure} to break down.` };
@@ -80,7 +85,7 @@ export function breakdown(input: BreakdownInput, o: BreakdownOptions): Figure | 
     finding,
     lede,
     read,
-    svg: { wide: wide(input, get), narrow: null },
+    svg: { wide: fitSvg(o, (w) => wide(input, get, w)), narrow: null },
     table: tableHtml,
     note: {
       method: `Counts of ${o.measure} per setup${input.overlapping ? "; reasons overlap" : ""}. Tint is count over n, capped at half strength.`,
@@ -90,9 +95,9 @@ export function breakdown(input: BreakdownInput, o: BreakdownOptions): Figure | 
   };
 }
 
-function wide(input: BreakdownInput, get: (r: string, s: string) => number | null): string {
+function wide(input: BreakdownInput, get: (r: string, s: string) => number | null, width: number): string {
   const x0 = 208;
-  const colW = (WIDE - x0) / input.setups.length;
+  const colW = (width - x0) / input.setups.length;
   let head = "";
   let headH = 0;
   for (const [j, s] of input.setups.entries()) {
@@ -117,5 +122,5 @@ function wide(input: BreakdownInput, get: (r: string, s: string) => number | nul
     }
     y += h;
   }
-  return svgRoot(WIDE, y + 4, head + body);
+  return svgRoot(width, y + 4, head + body);
 }

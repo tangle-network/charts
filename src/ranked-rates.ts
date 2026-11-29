@@ -34,12 +34,13 @@ import {
 } from "./format.js";
 import { verticalRates } from "./vertical-rates.js";
 import { identityGap, type RateIdentity } from "./identity.js";
+import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
 import { hbar, line, NARROW, rect, svgRoot, text, titled, WIDE } from "./svg.js";
 import { type Column, table } from "./table.js";
 import { capitalize, fitLines, plural, textBlock, wrap } from "./text.js";
 import type { Exclusion, Figure, RateRow, Refusal, Tier } from "./types.js";
 
-export interface RankedRatesOptions {
+export interface RankedRatesOptions extends StaticSize {
   /** Vertical columns on the same full 0–100% scale; horizontal is the default. */
   orientation?: "vertical";
   /** Explicit display identities keyed by setup id; never inferred from labels. */
@@ -65,6 +66,10 @@ interface Layout {
 }
 
 export function rankedRates(input: RateRow[], o: RankedRatesOptions): Figure | Refusal {
+  return sized(o.id ?? "ranked-rates", o, () => rankedRatesFigure(input, o));
+}
+
+function rankedRatesFigure(input: RateRow[], o: RankedRatesOptions): Figure | Refusal {
   const id = o.id ?? "ranked-rates";
   if (o.orientation !== undefined && o.orientation !== "vertical") return { id, refused: "Unknown bar orientation." };
   const identityProblem = identityGap(input, o.identities);
@@ -191,8 +196,8 @@ export function rankedRates(input: RateRow[], o: RankedRatesOptions): Figure | R
     lede,
     read,
     svg: o.orientation === "vertical"
-      ? { wide: verticalRates(rows, WIDE, layout.ranked, o), narrow: verticalRates(rows, NARROW, layout.ranked, o), interactive: true }
-      : { wide: wide(rows, layout, noun, o), narrow: narrow(rows, layout, o) },
+      ? { wide: fitSvg(o, (w) => verticalRates(rows, w, layout.ranked, o)), narrow: isSized(o) ? null : verticalRates(rows, NARROW, layout.ranked, o), interactive: true }
+      : { wide: fitSvg(o, (w) => wide(rows, layout, noun, o, w)), narrow: isSized(o) ? null : narrow(rows, layout, o) },
     table: table(`${capitalize(o.measure)} by ${noun.setup}`, columns, tableRows),
     note: {
       method,
@@ -258,12 +263,12 @@ function hoverText(row: RateRow): string {
   return parts.join(" · ");
 }
 
-function wide(rows: RateRow[], layout: Layout, noun: { setup: string }, o: RankedRatesOptions): string {
+function wide(rows: RateRow[], layout: Layout, noun: { setup: string }, o: RankedRatesOptions, width: number): string {
   const labelX = layout.ranked ? 32 : 0;
   const labelW = layout.ranked ? 200 : 232;
   const x0 = 248;
   const extra = (layout.cost ? 104 : 0) + (layout.median ? 80 : 0);
-  const knRight = WIDE - extra;
+  const knRight = width - extra;
   const x1 = knRight - 96;
   const costRight = knRight + 104;
   const top = 34;
@@ -287,13 +292,13 @@ function wide(rows: RateRow[], layout: Layout, noun: { setup: string }, o: Ranke
       });
     }
     if (layout.median) {
-      marks += text(WIDE, y + 18, row.medianWallMs === null ? "unknown" : duration(row.medianWallMs), {
+      marks += text(width, y + 18, row.medianWallMs === null ? "unknown" : duration(row.medianWallMs), {
         cls: row.medianWallMs === null ? "tgc-ink-muted tgc-num" : "tgc-ink tgc-num",
         anchor: "end",
       });
     }
     body += titled(hoverText(row), marks);
-    if (i < rows.length - 1) body += line(0, y + h, WIDE, y + h, "tgc-rule");
+    if (i < rows.length - 1) body += line(0, y + h, width, y + h, "tgc-rule");
     y += h;
   }
   const bottom = y;
@@ -305,8 +310,8 @@ function wide(rows: RateRow[], layout: Layout, noun: { setup: string }, o: Ranke
   head += text(x0, 16, capitalize(o.measure), { cls: "tgc-ink-muted" });
   head += text(knRight, 16, "Passed", { cls: "tgc-ink-muted", anchor: "end" });
   if (layout.cost) head += text(costRight, 16, "Per pass", { cls: "tgc-ink-muted", anchor: "end" });
-  if (layout.median) head += text(WIDE, 16, "Median run", { cls: "tgc-ink-muted", anchor: "end" });
-  head += line(0, 26, WIDE, 26, "tgc-rule");
+  if (layout.median) head += text(width, 16, "Median run", { cls: "tgc-ink-muted", anchor: "end" });
+  head += line(0, 26, width, 26, "tgc-rule");
   let axis = "";
   if (rows.some((r) => drawable(r.estimate))) {
     for (const t of TICKS) {
@@ -316,7 +321,7 @@ function wide(rows: RateRow[], layout: Layout, noun: { setup: string }, o: Ranke
       });
     }
   }
-  return svgRoot(WIDE, bottom + 24, grid + head + body + axis);
+  return svgRoot(width, bottom + 24, grid + head + body + axis);
 }
 
 function narrow(rows: RateRow[], layout: Layout, o: RankedRatesOptions): string {

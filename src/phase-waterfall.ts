@@ -1,13 +1,18 @@
 /** Static cumulative timing from ordered, disjoint producer phases. */
+import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
 import { hatch, line, NARROW, rect, svgRoot, text, titled, WIDE } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, plural, wrap } from "./text.js";
 import type { Figure, Refusal } from "./types.js";
 
 export interface WaterfallPhase { id: string; label: string; ms: number; kind?: "measured" | "unaccounted" }
-export interface PhaseWaterfallOptions { measure: string; totalMs: number; id?: string }
+export interface PhaseWaterfallOptions extends StaticSize { measure: string; totalMs: number; id?: string }
 
 export function phaseWaterfall(phases: WaterfallPhase[], o: PhaseWaterfallOptions): Figure | Refusal {
+  return sized(o.id ?? "phase-waterfall", o, () => phaseWaterfallFigure(phases, o));
+}
+
+function phaseWaterfallFigure(phases: WaterfallPhase[], o: PhaseWaterfallOptions): Figure | Refusal {
   const id = o.id ?? "phase-waterfall";
   if (!phases.length) return { id, refused: "No phases recorded." };
   if (!o.measure?.trim() || !Number.isFinite(o.totalMs) || o.totalMs <= 0) return { id, refused: "A waterfall needs a measure and positive total time." };
@@ -34,7 +39,7 @@ export function phaseWaterfall(phases: WaterfallPhase[], o: PhaseWaterfallOption
       : `${capitalize(largest.label)} takes the longest recorded phase: ${fmt(largest.ms)} of ${fmt(o.totalMs)}.`,
     lede: `${fmt(accounted)} in ${phases.length} ordered ${plural(phases.length, "leaf")}; ${fmt(namedUnaccounted)} producer-labelled unaccounted and ${fmt(unassigned)} unassigned remainder.`,
     read: "Each bar begins where the previous phase ends. Hatched bars are producer-labelled unaccounted leaves or the unassigned remainder; zero phases remain listed without a positive bar.",
-    svg: { wide: draw(rows, o.totalMs, WIDE, short), narrow: draw(rows, o.totalMs, NARROW, short) },
+    svg: { wide: fitSvg(o, (w) => draw(rows, o.totalMs, w, short)), narrow: isSized(o) ? null : draw(rows, o.totalMs, NARROW, short) },
     table: table(`${capitalize(o.measure)} by phase`, [{ label: "Phase" }, { label: "Duration", numeric: true }, { label: "Cumulative", numeric: true }, { label: "Kind" }], rows.map(p => [p.label, short(p.ms), fmt(p.start + p.ms), p.kind === "unaccounted" ? "unaccounted" : "measured"])),
     note: { method: "Ordered disjoint leaf durations as supplied by the producer; no overlap or critical-path inference. Hatching marks producer-labelled unaccounted leaves and the calculated remainder; the table names which is which.", n: `${phases.length} phases, ${fmt(o.totalMs)} reported total.`, exclusions: [] },
   };

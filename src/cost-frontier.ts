@@ -19,12 +19,13 @@
 
 import { costText, drawable, estimateNote, intervalName, kn, pct, perPass, rateDataGap, rateIntervalGap, rateOrder, formatCost, usdTick } from "./format.js";
 import { log, logDomain, logTicks } from "./scale.js";
+import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
 import { circle, hbar, line, NARROW, polyline, svgRoot, text, titled, WIDE } from "./svg.js";
 import { type Column, table } from "./table.js";
 import { capitalize, fitLines, listJoin, textBlock, textWidth, wrap } from "./text.js";
 import type { Figure, RateRow, Refusal } from "./types.js";
 
-export interface CostFrontierOptions {
+export interface CostFrontierOptions extends StaticSize {
   /** The y measure, lower case: "solve rate". */
   measure: string;
   id?: string;
@@ -80,6 +81,10 @@ function unplacedReason(row: RateRow): string {
 }
 
 export function costFrontier(rows: RateRow[], o: CostFrontierOptions): Figure | Refusal {
+  return sized(o.id ?? "cost-frontier", o, () => costFrontierFigure(rows, o));
+}
+
+function costFrontierFigure(rows: RateRow[], o: CostFrontierOptions): Figure | Refusal {
   const id = o.id ?? "cost-frontier";
   for (const row of rows) {
     const gap = rateDataGap(row);
@@ -156,7 +161,8 @@ export function costFrontier(rows: RateRow[], o: CostFrontierOptions): Figure | 
     row.onFront === null ? "not computed" : row.onFront ? "yes" : "no",
   ]);
 
-  const { svg, numbered } = plot(costed, unplaced, drawLine, o);
+  let numbered = new Map<string, string>();
+  const svg = fitSvg(o, (w) => { const drawn = plot(costed, unplaced, drawLine, o, w); numbered = drawn.numbered; return drawn.svg; });
   const tableHtml = table(
     `${capitalize(o.measure)} and cost per pass`,
     numbered.size ? [{ label: "Setup" }, { label: "Mark", numeric: true }, ...columns.slice(1)] : columns,
@@ -170,7 +176,7 @@ export function costFrontier(rows: RateRow[], o: CostFrontierOptions): Figure | 
     finding,
     lede,
     read,
-    svg: { wide: svg, narrow: narrowList(sorted) },
+    svg: { wide: svg, narrow: isSized(o) ? null : narrowList(sorted) },
     table: tableHtml,
     note: {
       method,
@@ -240,9 +246,9 @@ function unplacedText(rows: RateRow[]): string {
   return listJoin(rows.map((r) => `${r.label} (${unplacedReason(r)})`));
 }
 
-function plot(costed: RateRow[], unplaced: RateRow[], drawLine: boolean, o: CostFrontierOptions) {
+function plot(costed: RateRow[], unplaced: RateRow[], drawLine: boolean, o: CostFrontierOptions, width: number) {
   const left = 48;
-  const right = WIDE - 24;
+  const right = width - 24;
   const top = 32;
   const bottom = 272;
   const costs = costed.map((r) => perPass(r.cost)!);
@@ -295,7 +301,7 @@ function plot(costed: RateRow[], unplaced: RateRow[], drawLine: boolean, o: Cost
       obstacles.push({ x0: p.x - 2, y0: y(p.row.interval!.upper), x1: p.x + 2, y1: y(p.row.interval!.lower) });
     }
   }
-  const bounds: Box = { x0: 0, y0: top - 8, x1: WIDE, y1: bottom - 2 };
+  const bounds: Box = { x0: 0, y0: top - 8, x1: width, y1: bottom - 2 };
   const labels: string[] = [];
   const numbered = new Map<string, string>();
   for (const p of placed) {
@@ -341,11 +347,11 @@ function plot(costed: RateRow[], unplaced: RateRow[], drawLine: boolean, o: Cost
 
   let h = bottom + 48;
   if (unplaced.length) {
-    const strip = wrap(`Not placed: ${unplacedText(unplaced)}.`, WIDE, 12, "sans", 4);
+    const strip = wrap(`Not placed: ${unplacedText(unplaced)}.`, width, 12, "sans", 4);
     for (const [i, lineText] of strip.lines.entries()) {
       out += text(0, h + 12 + i * 16, lineText, { cls: "tgc-ink-muted" });
     }
     h += strip.lines.length * 16 + 8;
   }
-  return { svg: svgRoot(WIDE, h, out), numbered };
+  return { svg: svgRoot(width, h, out), numbered };
 }

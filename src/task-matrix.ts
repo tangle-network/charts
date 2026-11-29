@@ -15,12 +15,13 @@
  */
 
 import { kn, TIERS_BEST_FIRST, tierAtLeast, tierSummary, tierTotal, formatCost } from "./format.js";
+import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
 import { circle, hbar, line, NARROW, rect, svgRoot, text, titled, WIDE } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, listJoin, plural, textBlock, textWidth, wrap } from "./text.js";
 import type { Exclusion, Figure, MatrixCell, Refusal, Setup, Tier, TierCounts } from "./types.js";
 
-export interface TaskMatrixOptions {
+export interface TaskMatrixOptions extends StaticSize {
   /** The App Grade tier a pass needs; named in the legend. */
   passTier?: Tier;
   /** "attempts" draws a tile per attempt; "means" draws one tinted cell per mean. */
@@ -132,6 +133,10 @@ export function taskMatrix(
   cells: MatrixCell[],
   o: TaskMatrixOptions = {},
 ): Figure | Refusal {
+  return sized(o.id ?? "task-matrix", o, () => taskMatrixFigure(tasks, setupsIn, cells, o));
+}
+
+function taskMatrixFigure(tasks: string[], setupsIn: Setup[], cells: MatrixCell[], o: TaskMatrixOptions): Figure | Refusal {
   const id = o.id ?? "task-matrix";
   const means = o.show === "means";
   const noun = { task: "task", setup: "setup", attempt: "attempt", ...o.nouns };
@@ -286,8 +291,8 @@ export function taskMatrix(
     lede,
     read,
     svg: {
-      wide: wideMatrix(tasks, setups, at, means, legendKinds, o, scaleMax),
-      narrow: narrowMatrix(tasks, setups, at, means, legendKinds, o, scaleMax),
+      wide: fitSvg(o, (w) => wideMatrix(tasks, setups, at, means, legendKinds, o, scaleMax, w)),
+      narrow: isSized(o) ? null : narrowMatrix(tasks, setups, at, means, legendKinds, o, scaleMax),
     },
     table: tableHtml,
     note: {
@@ -359,11 +364,11 @@ const BLOCK_GAP = 24;
  * count; with more setups than that, the wide render draws one block per
  * setup, as the phone view does, two blocks to a row.
  */
-function wideMatrix(tasks: string[], setups: Setup[], at: At, means: boolean, kinds: TileKind[], o: TaskMatrixOptions, scaleMax: number): string {
-  if ((WIDE - GRID_X0) / setups.length < MIN_COL) return blockColumns(tasks, setups, at, means, kinds, o, scaleMax);
+function wideMatrix(tasks: string[], setups: Setup[], at: At, means: boolean, kinds: TileKind[], o: TaskMatrixOptions, scaleMax: number, available: number): string {
+  if ((available - GRID_X0) / setups.length < MIN_COL) return blockColumns(tasks, setups, at, means, kinds, o, scaleMax, available);
   const labelW = 196;
   const x0 = GRID_X0;
-  const colW = (WIDE - x0) / setups.length;
+  const colW = (available - x0) / setups.length;
   let head = "";
   let headH = 0;
   for (const [j, s] of setups.entries()) {
@@ -372,7 +377,7 @@ function wideMatrix(tasks: string[], setups: Setup[], at: At, means: boolean, ki
     head += titled(s.label, textBlock(label.lines, x0 + j * colW, 14, 16, `class="tgc-ink" font-size="12"`));
   }
   let y = headH + 12;
-  head += line(0, y - 4, WIDE, y - 4, "tgc-rule");
+  head += line(0, y - 4, available, y - 4, "tgc-rule");
   let body = "";
   for (const [i, task] of tasks.entries()) {
     const label = wrap(task, labelW, 12, "sans", 2);
@@ -386,10 +391,10 @@ function wideMatrix(tasks: string[], setups: Setup[], at: At, means: boolean, ki
     }
     body += titled(task, textBlock(label.lines, 0, y + 16, 16, `class="tgc-ink" font-size="12"`)) + marks;
     y += h + 4;
-    if (i < tasks.length - 1) body += line(0, y - 2, WIDE, y - 2, "tgc-gridline");
+    if (i < tasks.length - 1) body += line(0, y - 2, available, y - 2, "tgc-gridline");
   }
-  const lg = legend(kinds, WIDE, y + 10, o);
-  return svgRoot(WIDE, y + 10 + lg.h + 4, head + body + lg.svg);
+  const lg = legend(kinds, available, y + 10, o);
+  return svgRoot(available, y + 10 + lg.h + 4, head + body + lg.svg);
 }
 
 /** One setup's block at `width`: its name, then one row per task. Drawn at the origin. */
@@ -414,8 +419,8 @@ function setupBlock(tasks: string[], s: Setup, at: At, means: boolean, width: nu
 }
 
 /** Setup blocks two to a row, in the given order: left then right, top to bottom. */
-function blockColumns(tasks: string[], setups: Setup[], at: At, means: boolean, kinds: TileKind[], o: TaskMatrixOptions, scaleMax: number): string {
-  const width = (WIDE - BLOCK_GAP) / 2;
+function blockColumns(tasks: string[], setups: Setup[], at: At, means: boolean, kinds: TileKind[], o: TaskMatrixOptions, scaleMax: number, available: number): string {
+  const width = (available - BLOCK_GAP) / 2;
   const blocks = setups.map((s) => setupBlock(tasks, s, at, means, width, scaleMax));
   let body = "";
   let y = 0;
@@ -426,8 +431,8 @@ function blockColumns(tasks: string[], setups: Setup[], at: At, means: boolean, 
     });
     y += Math.max(...pair.map((b) => b.h)) + 16;
   }
-  const lg = legend(kinds, WIDE, y, o);
-  return svgRoot(WIDE, y + lg.h + 4, body + lg.svg);
+  const lg = legend(kinds, available, y, o);
+  return svgRoot(available, y + lg.h + 4, body + lg.svg);
 }
 
 function narrowMatrix(tasks: string[], setups: Setup[], at: At, means: boolean, kinds: TileKind[], o: TaskMatrixOptions, scaleMax: number): string {
