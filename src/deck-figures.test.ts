@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { textBoxesInsideMargin } from "./margin-check.js";
 import { dotStrip, dumbbells, histogram, isRefusal, phaseWaterfall, scatter, slope, type DumbbellRow, type Figure, type Refusal, type StaticSize } from "./index.js";
 
 const refusal = (result: Figure | Refusal): string => {
@@ -11,6 +12,7 @@ const figure = (result: Figure | Refusal): Figure => {
 };
 const slide: StaticSize = { width: 1600, height: 900, text: { min: 18 } };
 const floorOk = (f: Figure) => {
+  expect(textBoxesInsideMargin("figure", f.svg.wide)).toBeGreaterThan(0);
   expect(f.svg.size!.width).toBe(1600);
   expect(f.svg.size!.height).toBeLessThanOrEqual(900);
   const scale = Number(/data-text-scale="([\d.]+)"/.exec(f.svg.wide)?.[1]);
