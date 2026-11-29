@@ -40,7 +40,8 @@ export function sizeGap(o: StaticSize): string | null {
 export const isSized = (o: StaticSize): boolean => o.text !== undefined || o.height !== undefined;
 
 const FONT_SIZE = /font-size="([\d.]+)"/g;
-const ROOT = /^<svg([^>]*?) width="([\d.]+)" height="([\d.]+)" viewBox="0 0 [\d.]+ [\d.]+"/;
+const ROOT = /^<svg\b([^>]*)>/;
+const attribute = (tag: string, name: string): string | undefined => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
 
 /** The smallest `font-size` attribute in a drawn SVG; null when it sets none. */
 export function smallestText(svg: string): number | null {
@@ -77,19 +78,17 @@ export function fitSvg(o: StaticSize, draw: (width: number) => string): string {
   const logical = width / scale;
   if (floor > 0 && probe !== null && probe * scale < floor - 0.01) throw new SizeRefusal(`${LIMIT}: the text floor of ${floor} px did not settle.`);
   const root = ROOT.exec(svg);
-  if (!root) throw new Error("fitSvg: a figure drew no <svg> root.");
-  const [, attrs, drawnWidth, drawnHeight] = root as unknown as [string, string, string, string];
-  if (Number(drawnWidth) > logical + 0.5) {
-    throw new SizeRefusal(`${LIMIT}: the figure needs ${Math.ceil(Number(drawnWidth) * scale)} px of width at ${Number((probe ?? 0) * scale).toFixed(0)} px text, and ${width} px was given.`);
-  }
-  const contentHeight = Number(drawnHeight) * scale;
-  if (o.height !== undefined && contentHeight > o.height + 0.5) {
-    throw new SizeRefusal(`${LIMIT}: the figure needs ${Math.ceil(contentHeight)} px of height at ${Number((probe ?? 0) * scale).toFixed(0)} px text, and ${o.height} px was given.`);
-  }
+  const drawnWidth = Number(root && attribute(root[1]!, "width")), drawnHeight = Number(root && attribute(root[1]!, "height"));
+  if (!root || !(drawnWidth > 0) || !(drawnHeight > 0)) throw new Error("fitSvg: a figure drew no sized <svg> root.");
+  const shown = Number((probe ?? 0) * scale).toFixed(0);
+  if (drawnWidth > logical + 0.5) throw new SizeRefusal(`${LIMIT}: the figure needs ${Math.ceil(drawnWidth * scale)} px of width at ${shown} px text, and ${width} px was given.`);
+  const contentHeight = drawnHeight * scale;
+  if (o.height !== undefined && contentHeight > o.height + 0.5) throw new SizeRefusal(`${LIMIT}: the figure needs ${Math.ceil(contentHeight)} px of height at ${shown} px text, and ${o.height} px was given.`);
   const outerHeight = o.height ?? Math.ceil(contentHeight);
-  const logicalHeight = Math.round((outerHeight / scale) * 100) / 100;
-  const logicalWidth = Math.round(logical * 100) / 100;
-  const head = `<svg${attrs} width="${width}" height="${outerHeight}" viewBox="0 0 ${logicalWidth} ${logicalHeight}" data-text-scale="${Math.round(scale * 1000) / 1000}"`;
+  const logicalHeight = Math.round((outerHeight / scale) * 100) / 100, logicalWidth = Math.round(logical * 100) / 100;
+  // The figure's own size, viewBox and inline style give way to the target box; its other attributes stay.
+  const kept = root[1]!.replace(/\s(?:width|height|viewBox|style)="[^"]*"/g, "");
+  const head = `<svg${kept} width="${width}" height="${outerHeight}" viewBox="0 0 ${logicalWidth} ${logicalHeight}" data-text-scale="${Math.round(scale * 1000) / 1000}">`;
   return head + svg.slice(root[0].length);
 }
 
