@@ -1,4 +1,5 @@
 /** Recorded values and producer-supplied states in a complete matrix. */
+import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
 import { NARROW, rect, svgRoot, text, titled, WIDE } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, plural, wrap, textBlock } from "./text.js";
@@ -8,7 +9,7 @@ export type HeatmapStatus = "pass" | "breach" | "no-data";
 export interface HeatmapCell { status: HeatmapStatus; value: number | null }
 export interface HeatmapRow { id: string; label: string; cells: HeatmapCell[] }
 export interface HeatmapColumn { id: string; label: string }
-export interface HeatmapOptions {
+export interface HeatmapOptions extends StaticSize {
   measure: string;
   unit: string;
   formatValue?: (value: number) => string;
@@ -18,6 +19,10 @@ export interface HeatmapOptions {
 }
 
 export function heatmap(columns: HeatmapColumn[], rows: HeatmapRow[], o: HeatmapOptions): Figure | Refusal {
+  return sized(o.id ?? "heatmap", o, () => heatmapFigure(columns, rows, o));
+}
+
+function heatmapFigure(columns: HeatmapColumn[], rows: HeatmapRow[], o: HeatmapOptions): Figure | Refusal {
   const id = o.id ?? "heatmap";
   if (!columns.length || !rows.length) return { id, refused: "A heatmap needs rows and columns." };
   if (!o.measure?.trim() || !o.unit?.trim() || !o.statusRule?.trim()) return { id, refused: "A heatmap needs a measure, unit and status rule." };
@@ -41,7 +46,7 @@ export function heatmap(columns: HeatmapColumn[], rows: HeatmapRow[], o: Heatmap
   return {
     id, finding, lede,
     read: `Every cell shows its recorded ${o.measure}; colour shows the producer's pass or breach status. A dash means no data.`,
-    svg: { wide: drawWide(columns, rows, fmt), narrow: drawNarrow(columns, rows, fmt) },
+    svg: { wide: fitSvg(o, (w) => drawWide(columns, rows, fmt, w)), narrow: isSized(o) ? null : drawNarrow(columns, rows, fmt) },
     table: tableHtml,
     note: { method: `Producer-supplied status. ${o.statusRule}. Values are ${o.unit}; no data is never zero.`, n: `${measured} measured of ${rows.length * columns.length} cells.`, exclusions: [`${counts["no-data"]} cells have no data.`] },
   };
@@ -53,8 +58,8 @@ function cellMark(cell: HeatmapCell, x: number, y: number, w: number, h: number,
   return titled(`${label}: ${value} · ${status}`, rect(x, y, w, h, `tgc-heat-${cell.status}`, 'rx="5"') + text(x + w / 2, y + h / 2 + 5, value, { cls: `tgc-heat-label tgc-num${cell.status === "no-data" ? " tgc-heat-missing" : ""}`, anchor: "middle", size: 13, weight: 600 }));
 }
 
-function drawWide(columns: HeatmapColumn[], rows: HeatmapRow[], fmt: (value: number) => string): string {
-  const left = 144, gap = 4, cellW = Math.max(58, (WIDE - left - 8 - gap * (columns.length - 1)) / columns.length);
+function drawWide(columns: HeatmapColumn[], rows: HeatmapRow[], fmt: (value: number) => string, available: number): string {
+  const left = 144, gap = 4, cellW = Math.max(58, (available - left - 8 - gap * (columns.length - 1)) / columns.length);
   const width = Math.ceil(left + columns.length * (cellW + gap));
   let head = "", headHeight = 44;
   columns.forEach((c, i) => {

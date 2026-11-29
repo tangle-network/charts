@@ -10,6 +10,7 @@
  */
 
 import { esc } from "./text.js";
+import { renderDeck } from "./deck.js";
 import { NARROW, WIDE } from "./svg.js";
 import type { Figure, FigureStatus, Refusal } from "./types.js";
 
@@ -62,12 +63,17 @@ const sources = (f: Figure) => {
 };
 
 export interface RenderFigureOptions {
-  /** Chart uses a closed data disclosure; plot keeps only the SVG and accessible data; panel is a plot for a dashboard cell, its render swapped by the viewport. */
-  presentation?: "chart" | "plot" | "panel";
+  /** Chart uses a closed data disclosure; plot keeps only the SVG and accessible data; panel is a plot for a dashboard cell, its render swapped by the viewport; deck is the bare wide SVG and one scoped style for a slide. */
+  presentation?: "chart" | "plot" | "panel" | "deck";
+  /** Deck only: `palette()` output scoped onto the SVG. */
+  palette?: string;
+  /** Deck only: a unique name for the SVG's scoped rules (default: the figure id). */
+  scope?: string;
 }
 
 export function renderFigure(f: Figure, noteNumber: number, options: RenderFigureOptions = {}): string {
-  if (options.presentation !== undefined && !["chart", "plot", "panel"].includes(options.presentation)) throw new Error("renderFigure: unknown presentation.");
+  if (options.presentation !== undefined && !["chart", "plot", "panel", "deck"].includes(options.presentation)) throw new Error("renderFigure: unknown presentation.");
+  if (options.presentation === "deck") return renderDeck(f, options);
   const id = slug(f.id);
   const plotLabel = `${f.finding} ${f.lede}`;
   const narrow = f.svg.narrow

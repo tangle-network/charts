@@ -119,7 +119,7 @@ export interface Figure {
   /** How to read the marks. */
   read: string;
   /** Wide and phone renders; vertical columns retain a readable minimum width. Null means the phone view uses the table. */
-  svg: { wide: string; narrow: string | null; interactive?: boolean };
+  svg: { wide: string; narrow: string | null; interactive?: boolean; /** Sized figures only: the wide SVG's outer width and height in px, for a slide layout to centre or align it. */ size?: { width: number; height: number } };
   /** An HTML table with every number the plot shows. */
   table: string;
   note: { method: string; n: string; exclusions: string[] };

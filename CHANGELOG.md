@@ -1,3 +1,9 @@
+## 4.0.32
+
+- Static figures draw to a target box for slides: `width`, `height` and `text: { min }` on `rankedRates`, `costFrontier`, `comparisonIntervals`, `taskMatrix`, `breakdown`, `heatmap`, `phaseWaterfall`, `latencyRange`, `metricBars`, `timeSeries`, `timeline` and `smallMultiples`. Layout and label wrapping run at the scaled logical width, so text is at least `min` px; a figure that cannot fit the box is refused with the size it needs. `height` is a maximum: a shorter figure keeps its natural height, reported as `figure.svg.size`, and stretchable plots fill the box. Sized figures keep an 8 px inner margin. Without these options a figure renders as in 4.0.31.
+- `palette(colours)` emits the `--chart-*` overrides from a plain object of hex roles.
+- `renderFigure(figure, n, { presentation: "deck", palette?, scope? })` returns the bare SVG with one scoped `<style>`; `figureFootnote(figure)` keeps method, n, exclusions and sources for a footer line.
+
 ## 4.0.31
 
 - `FlowWaterfall` with `startedAt` (epoch ms of trace time 0) adds a row of absolute UTC wall-clock ticks (`HH:MMZ`) under the relative axis ticks, one label per minute, so a bar ties to the UTC stamps a host shows elsewhere. Without `startedAt` the axis is unchanged.

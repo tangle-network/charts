@@ -1,6 +1,7 @@
 /** Scalar bars preserve input order and draw only producer-recorded values and intervals. */
 import { identityGap, type RateIdentity } from "./identity.js";
 import { domainGap, observationLabel, type Observations, scalarGap, scalarIntervalLabel, scalarLabel } from "./scalar.js";
+import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
 import { NARROW, WIDE } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize } from "./text.js";
@@ -19,7 +20,7 @@ export interface MetricRow {
   facts?: readonly string[];
 }
 
-export interface MetricBarsOptions {
+export interface MetricBarsOptions extends StaticSize {
   measure: string;
   unit: string;
   /** Zero is the baseline; out-of-domain values are refused rather than clipped. */
@@ -27,11 +28,13 @@ export interface MetricBarsOptions {
   formatValue?: (value: number) => string;
   identities?: Readonly<Record<string, RateIdentity>>;
   id?: string;
-  /** The render's width, from the container it fills. */
-  width?: number;
 }
 
 export function metricBars(rows: MetricRow[], o: MetricBarsOptions): Figure | Refusal {
+  return sized(o.id ?? "metric-bars", o, () => metricBarsFigure(rows, o));
+}
+
+function metricBarsFigure(rows: MetricRow[], o: MetricBarsOptions): Figure | Refusal {
   const id = o.id ?? "metric-bars";
   const gap = domainGap(o.domain);
   if (gap) return { id, refused: gap };
@@ -61,7 +64,7 @@ export function metricBars(rows: MetricRow[], o: MetricBarsOptions): Figure | Re
     finding: `${capitalize(o.measure)} by setup.`,
     lede: `${measured.length} of ${rows.length} recorded values.`,
     read: "Bars start at zero. Missing values have no bar; whiskers show recorded intervals. Input order is preserved.",
-    svg: { wide: verticalColumns(columns, o.width ?? WIDE, o.measure, o.domain, (value) => scalarLabel(value, "", o.formatValue), true, o.width !== undefined), narrow: verticalColumns(columns, NARROW, o.measure, o.domain, (value) => scalarLabel(value, "", o.formatValue), true, o.width !== undefined), interactive: true },
+    svg: { wide: fitSvg(o, (w) => verticalColumns(columns, o.width === undefined ? WIDE : w, o.measure, o.domain, (value) => scalarLabel(value, "", o.formatValue), true, o.width !== undefined && !isSized(o))), narrow: isSized(o) ? null : verticalColumns(columns, NARROW, o.measure, o.domain, (value) => scalarLabel(value, "", o.formatValue), true, o.width !== undefined), interactive: true },
     table: table(`${capitalize(o.measure)} by setup`, [{ label: "Setup" }, { label: o.measure, numeric: true }, { label: "Observations" }, { label: "Recorded interval" }], rows.map((row) => [row.label, row.value === null ? "not measured" : label(row.value), observationLabel(row.observations), scalarIntervalLabel(row.interval, o.unit, o.formatValue)])).replace('class="tgc-table"', 'class="tgc-table tgc-scalar-table"'),
     note: { method: "Recorded scalar values, in input order. No rank, interval or statistical comparison is inferred.", n: rows.map((row) => `${row.label}: ${observationLabel(row.observations)}`).join("; "), exclusions: rows.filter((row) => row.value === null).map((row) => `${row.label}: not measured.`) },
   };

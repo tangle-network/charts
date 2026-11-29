@@ -285,6 +285,20 @@ Dedicated phone SVGs retain their intended width inside a keyboard-accessible sc
 Wide plots reserve side gutters so enlarged labels remain visible.
 These typography rules do not apply to report or chart presentation.
 
+### Figures for slides: size, palette and the deck presentation
+
+Every static figure draws at a target box. Pass `width`, `height` and a text floor:
+
+```ts
+const figure = rankedRates(rows, { measure: "solve rate", width: 1600, height: 900, text: { min: 18 } });
+```
+
+The figure is laid out in logical units whose scale is the text floor divided by the smallest text the figure sets, so labels wrap, rows space and marks grow against `width / scale`; the root `<svg>` is `width` px wide with a `viewBox` of the logical size and carries `data-text-scale`. Every sized figure keeps an 8 px clear margin inside the SVG, so no glyph sits against its edge. Layout is never rescaled by CSS, so no label can overflow its column. A figure whose content needs more width or height at the floor is refused with the size it needs (`Figure size: the figure needs 1180 px of height at 18 px text, and 900 px was given.`), never clipped or shrunk below the floor. `height` is a maximum: a shorter figure is returned at its natural height, read from `figure.svg.size` (`{ width, height }`) so the slide layout can centre or align it, and a figure whose plot can grow (`timeSeries`, and `slope`, `histogram` and `scatter`) uses the spare height. A sized figure has no phone render (`svg.narrow` is null). Without `text` or `height`, a figure keeps its default render; `width` alone sets the wide render's width as before.
+
+`palette(colours)` turns a plain object of hex roles (`ink`, `inkMuted`, `grid`, `rule`, `canvas`, `shade`, `accent`, a `series` list, a `sequential` ramp, `diverging` neg/mid/pos, `pass`, `breach`, optional `muted` and `fonts`) into the `--chart-*` declarations as one string, and throws on a missing role or a non-hex value. Charts knows no brand-profile schema: a deck engine maps its profile to this object.
+
+`renderFigure(figure, 1, { presentation: "deck", palette: palette(colours), scope: "slide-4-fig" })` returns one `<style>` holding every mark rule scoped to that SVG, then the bare SVG (`role="img"`, labelled by the finding and lede). It has no heading, table or disclosure. Give each figure on a page a distinct `scope` (default: the figure id). `figureFootnote(figure)` returns `{ method, n, exclusions, sources, text }` for the slide's footer line. Embed the fonts yourself; `palette({ fonts })` names the stacks.
+
 ### Post hero art
 
 `renderHero(hero, { id })` returns the band of art that sits under a post's title, drawn from numbers the post states, so a reader can name the post's idea from the art alone.

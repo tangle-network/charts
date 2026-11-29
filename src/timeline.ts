@@ -5,7 +5,8 @@
 import { type ChartBand, type ChartMark, drawBands, drawGroups, prepareMarks, EVENTS_READ, eventsGap, eventsTable, groupRowHeight, markHead, markLabelRows, markName } from "./events.js";
 import { duration } from "./format.js";
 import { OUTCOME_ORDER, type TickOutcome } from "./outcomes.js";
-import { hatch, line, NARROW, rect, svgRoot, text, titled, wideWidth, svgPart, type SvgPart } from "./svg.js";
+import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
+import { hatch, line, NARROW, rect, svgRoot, text, titled, svgPart, type SvgPart } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, esc, plural, textWidth, wrap } from "./text.js";
 import type { Figure, Refusal } from "./types.js";
@@ -31,7 +32,7 @@ export interface TimelineLane {
   /** Caller-composed facts, one per hover line on the lane and each of its spans: profile, model, status, attempts, cost, top error. */
   detail?: string[];
 }
-export interface TimelineOptions {
+export interface TimelineOptions extends StaticSize {
   measure: string;
   /**
    * The recorded window; defaults to the extent of the data (spans, ticks and `now`). Spans, ticks and `now` must fall
@@ -54,8 +55,6 @@ export interface TimelineOptions {
    */
   collapsed?: string[];
   formatTime?: (ms: number) => string;
-  /** The wide render's width in pixels, such as the measured container (at least 720, the default). */
-  width?: number;
   id?: string;
 }
 
@@ -276,7 +275,7 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
       ...(hasTicks ? ["Each tick is one recorded attempt: ok ticks rise above the bar and failed ticks drop below it in their outcome's colour; the counts at the right are ok (✓) and failed (✗)."] : []),
       ...(marks.length + bands.length ? [EVENTS_READ] : []),
     ].join(" "),
-    svg: { wide: svg(wideWidth(o.width)), narrow: svg(NARROW), ...(folds ? { interactive: true } : {}) },
+    svg: { wide: fitSvg(o, svg), narrow: isSized(o) ? null : svg(NARROW), ...(folds ? { interactive: true } : {}) },
     table: laneTable + table(`${capitalize(o.measure)} by lane`, [{ label: "Lane" }, { label: "State" }, { label: "Start", numeric: true }, { label: "End", numeric: true }, { label: "Duration", numeric: true }, { label: "Note" }],
       spans.map(({ lane, span }) => [lane.label, span.state, fmt(span.start), span.end === null ? "open" : fmt(span.end), duration(ends(span) - span.start), span.note ?? ""])) + eventsTable(marks, bands, "time", fmt),
     note: {
@@ -293,8 +292,10 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
 }
 
 export function timeline(lanes: TimelineLane[], options: TimelineOptions): Figure | Refusal {
-  const prepared = prepareTimeline(lanes, options);
-  return 'refused' in prepared ? prepared : prepared.report();
+  return sized(options.id ?? "timeline", options, () => {
+    const prepared = prepareTimeline(lanes, options);
+    return 'refused' in prepared ? prepared : prepared.report();
+  });
 }
 
 /** Ticks of one outcome within 2 px merge into one stroke whose hover gives the count and time range. */

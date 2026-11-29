@@ -4,7 +4,8 @@ import { type ChartBand, type ChartMark, drawBands, drawGroups, drawMarks, EVENT
 import { checkerClass } from "./outcomes.js";
 import { hasPointFields, placeBadges, POINT_COLUMNS, pointCells, pointFacts, type PointFields, pointFieldsGap, pointMark, stripMark, VERDICT_WORD, verdictKey } from "./points.js";
 import { domainGap, observationLabel, type Observations, scalarGap, scalarIntervalLabel, scalarLabel } from "./scalar.js";
-import { circle, line, MARKER_SHAPES, type MarkerShape, markerPath, NARROW, polyline, rect, text, titled, wideWidth } from "./svg.js";
+import { fitSvg, isSized, sized, stretch, type StaticSize } from "./size.js";
+import { circle, line, MARKER_SHAPES, type MarkerShape, markerPath, NARROW, polyline, rect, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, esc, plural, textBlock, textWidth, wrap } from "./text.js";
 import type { Figure, Interval, Refusal } from "./types.js";
@@ -28,7 +29,7 @@ export interface TimeSeriesRow {
   secondary?: boolean;
 }
 
-export interface TimeSeriesOptions {
+export interface TimeSeriesOptions extends StaticSize {
   x: {
     label: string;
     domain: [number, number];
@@ -60,8 +61,6 @@ export interface TimeSeriesOptions {
   bands?: ChartBand[];
   /** What each point `marker` stands for, such as `{ circle: "check", diamond: "gate" }`, named in the figure's key. */
   markers?: Partial<Record<MarkerShape, string>>;
-  /** The wide render's width in pixels, such as the measured container (at least 720, the default). */
-  width?: number;
   /** false leaves out the series legend under the plot, for a caller that names its series itself. The verdict key stays. */
   legend?: boolean;
   /** A dashboard cell: a shorter plot, the figure's title naming the axes, the legend on one line. */
@@ -74,6 +73,10 @@ export interface TimeSeriesOptions {
 }
 
 export function timeSeries(rows: TimeSeriesRow[], o: TimeSeriesOptions): Figure | Refusal {
+  return sized(o.id ?? "time-series", o, () => timeSeriesFigure(rows, o));
+}
+
+function timeSeriesFigure(rows: TimeSeriesRow[], o: TimeSeriesOptions): Figure | Refusal {
   const id = o.id ?? "time-series";
   const gap = domainGap(o.x.domain) ?? domainGap(o.y.domain) ?? categoriesGap(o.x.categories, o.x.domain) ?? yAxisGap(o.y) ?? eventsGap(o.marks, o.bands, o.x.domain);
   if (gap) return { id, refused: gap };
@@ -112,7 +115,7 @@ export function timeSeries(rows: TimeSeriesRow[], o: TimeSeriesOptions): Figure 
     finding: `${capitalize(o.y.label)} by ${o.x.label}.`,
     lede: `${flat.filter(({ point }) => point.y !== null).length} of ${flat.length} positions have a recorded value.${stripped.length ? ` ${stripped.length} recorded ${plural(stripped.length, "verdict")} without a value ${stripped.length === 1 ? "sits" : "sit"} in the strip under the plot.` : ""}`,
     read: `Points show recorded values. Lines connect adjacent measured positions; missing positions break the line. Whiskers show recorded intervals.${recorded ? " A filled mark is a pass, an outline a fail, a dashed outline undecided; * is not comparable with the goal and ? of unknown comparability; ×n counts the recorded rows a mark stands for." : ""}${stripped.length ? ` Hatched squares under the plot are verdicts recorded without a value (${stripName}).` : ""}${o.y.targets?.length ? " Shaded bands are recorded targets; dashed bands are stretch targets." : ""}${bands.some((band) => band.kind === "group") ? " Brackets above the plot group positions, such as one run's releases." : ""}${marks.length + bands.length ? ` ${EVENTS_READ}` : ""}`,
-    svg: { wide: plot(rows, o, wideWidth(o.width), xLabel, yLabel, grid, facts, stripName), narrow: plot(rows, o, NARROW, xLabel, yLabel, grid, facts, stripName), interactive: true },
+    svg: { wide: fitSvg(o, (w, h) => stretch((extra) => plot(rows, o, w, xLabel, yLabel, grid, facts, stripName, extra), h)), narrow: isSized(o) ? null : plot(rows, o, NARROW, xLabel, yLabel, grid, facts, stripName), interactive: true },
     table: table(`${capitalize(o.y.label)} by ${o.x.label}`, head, flat.map(({ row, point }) => cells(row, point))).replace('class="tgc-table"', 'class="tgc-table tgc-scalar-table"') + targetsTable(o.y.targets ?? [], yLabel) + eventsTable(marks, bands, o.x.label, xLabel),
     note: { method: "Recorded scalar observations. Missing positions are not interpolated; no uncertainty or statistical comparison is inferred.", n: "Observation counts are recorded separately at each position.", exclusions: [
       ...flat.filter(({ point }) => point.y === null).map(({ row, point }) => `${row.label}, ${o.x.label} ${xLabel(point.x)}: ${point.verdict !== undefined ? `${VERDICT_WORD[point.verdict]}${point.count && point.count > 1 ? ` ×${point.count}` : ""}, no value` : "not measured"}.`),
@@ -121,7 +124,7 @@ export function timeSeries(rows: TimeSeriesRow[], o: TimeSeriesOptions): Figure 
   };
 }
 
-function plot(rows: TimeSeriesRow[], o: TimeSeriesOptions, width: number, xLabel: (x: number) => string, yLabel: (y: number) => string, grid: YTick[], facts: (row: TimeSeriesRow, point: TimePoint) => string[], stripName: string): string {
+function plot(rows: TimeSeriesRow[], o: TimeSeriesOptions, width: number, xLabel: (x: number) => string, yLabel: (y: number) => string, grid: YTick[], facts: (row: TimeSeriesRow, point: TimePoint) => string[], stripName: string, extra = 0): string {
   const strip = rows.some((row) => row.points.some((point) => point.y === null && point.verdict !== undefined)) ? 24 : 0;
   // Unit-bearing labels need their measured width, including monospace fallback; the strip's name sits in the same gutter.
   const left = axisGutter(grid, strip ? stripName : undefined);
@@ -130,7 +133,7 @@ function plot(rows: TimeSeriesRow[], o: TimeSeriesOptions, width: number, xLabel
   const px = axis.px;
   // Mark labels take rows above the plot, so they never sit on the data.
   const labelRows = markLabelRows(o.marks ?? [], px, left, right);
-  const top = (o.dense ? 10 : 36) + (labelRows ? labelRows * 14 + 2 : 0) + groupRowHeight(o.bands), bottom = top + (o.dense ? 128 : 224);
+  const top = (o.dense ? 10 : 36) + (labelRows ? labelRows * 14 + 2 : 0) + groupRowHeight(o.bands), bottom = top + (o.dense ? 128 : 224) + extra;
   const py = yScale(o.y.domain, o.y.scale, top, bottom);
   let marks = o.dense ? "" : text(left, 18, o.y.label, { cls: "tgc-ink-muted" });
   for (const [i, tick] of grid.entries()) {
