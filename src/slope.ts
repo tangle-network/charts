@@ -81,7 +81,7 @@ function draw(rows: Array<SlopeRow & { before: number; after: number; on: boolea
   const leftValueW = Math.max(...rows.map((r) => textWidth(fmt(r.before), size, "mono")));
   const rightW = Math.max(...rows.map((r) => textWidth(`${fmt(r.after)}  ${signed(r.after - r.before)}`, size, "mono")));
   const x0 = Math.ceil(nameW + leftValueW + 2 * GAP), x1 = Math.max(x0 + 120, width - rightW - 2 * GAP);
-  const top = 46, plotH = Math.max(240, rows.length * minGap + 8), bottom = top + plotH;
+  const top = 46, plotH = Math.max(300, Math.round(rows.length * minGap * 1.6)), bottom = top + plotH;
   const y = (v: number) => bottom - ((v - o.domain[0]) / (o.domain[1] - o.domain[0])) * plotH;
   // Labels keep a minimum pitch: spread the crowded ones about their lines' ends.
   const spread = (ends: number[]) => {

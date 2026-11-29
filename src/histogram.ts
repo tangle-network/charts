@@ -104,7 +104,7 @@ function draw(rows: Array<{ row: HistogramRow; counts: number[]; n: number }>, o
       if (c === Math.max(...b.counts) && c > 0) marks += text(left + k * bw + bw / 2, base - h - 4, String(c), { cls: "tgc-ink tgc-num", anchor: "middle" });
     });
     for (const at of [...(o.markers ?? []).map((m) => m.at), ...(b.row.ceiling !== undefined ? [b.row.ceiling] : [])]) marks += line(x(at), y, x(at), base, "tgc-threshold");
-    if (b.row.ceiling !== undefined) marks += text(x(b.row.ceiling), y + 8, `ceiling ${fmt(b.row.ceiling)}`, { cls: "tgc-ink-muted", anchor: x(b.row.ceiling) > (left + right) / 2 ? "end" : "start" });
+    if (b.row.ceiling !== undefined) marks += text(x(b.row.ceiling) + (x(b.row.ceiling) > (left + right) / 2 ? -6 : 6), y + 8, `ceiling ${fmt(b.row.ceiling)}`, { cls: "tgc-ink-muted", anchor: x(b.row.ceiling) > (left + right) / 2 ? "end" : "start" });
     body += titled(`${b.row.label}: ${b.n} observations, tallest bin ${Math.max(...b.counts)}`, marks);
   });
   const axisY = headH + rows.length * rowH;

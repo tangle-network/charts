@@ -114,6 +114,9 @@ describe("phaseWaterfall highlight", () => {
     expect(f.svg.wide).toContain("tgc-span-muted");
     expect(f.svg.wide).toContain("Our share: 20%");
   });
+  it("labels axis ticks at their real position when the total is not a multiple of four seconds", () => {
+    expect(figure(phaseWaterfall(phases, { measure: "request time", totalMs: 9000 })).svg.wide).toContain(">2.25 s<");
+  });
   it("leaves a waterfall without a highlight unchanged", () => {
     expect(figure(phaseWaterfall(phases, { measure: "request time", totalMs: 10000 })).svg.wide).not.toContain("tgc-span-muted");
   });

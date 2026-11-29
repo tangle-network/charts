@@ -7,7 +7,7 @@ export function extraFigures({ slope, dumbbells, histogram, dotStrip, phaseWater
   const sample = (n, centre, spread) => Array.from({ length: n }, (_, i) => Math.min(10, Math.max(0, centre + Math.sin(i * 2.3) * spread + Math.cos(i * 0.7) * spread / 2)));
   const points = [["Model A", 3, 1.2], ["Model B", 15, 4], ["Model C", 0.5, 0.9], ["Model D", 8, 2.2], ["Model E", 1.2, 0.6], ["Model F", 30, 12], ["Model G", 2.5, 2.4]];
   return {
-    slope: () => slope(before.map((b, i) => ({ id: `s${i}`, label: `Scenario ${i + 1}`, before: b, after: after[i] })), { measure: "pass rate", unit: "ratio", domain: [0, 1], labels: { before: "Before the change", after: "After the change" }, highlight: ["s4", "s7", "s8", "s10"], ...slide }),
+    slope: () => slope(before.map((b, i) => ({ id: `s${i}`, label: `Scenario ${i + 1}`, before: b, after: after[i] })), { measure: "pass rate", unit: "ratio", domain: [0.1, 0.8], labels: { before: "Before the change", after: "After the change" }, highlight: ["s4", "s7", "s8", "s10"], ...slide }),
     dumbbells: () => dumbbells([
       { id: "d1", label: "Median latency", before: 900, after: 410, domain: [0, 1000], unit: "ms", instrument: "Request log, p50", at: "3 Nov" },
       { id: "d2", label: "Recall", before: 0.41, after: 0.7, domain: [0, 1], unit: "ratio", instrument: "Held-out set of 120", at: "9 Nov", tags: ["held out"] },

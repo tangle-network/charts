@@ -90,7 +90,7 @@ function scatterFigure(points: ScatterPoint[], o: ScatterOptions, id: string): F
 function draw(points: Array<ScatterPoint & { x: number; y: number }>, o: ScatterOptions, width: number): { svg: string; numbered: Map<string, string> } {
   const fx = o.x.format ?? plain, fy = o.y.format ?? plain, size = 12;
   const tickW = Math.max(...logOrLinear(o.y).map((t) => textWidth(fy(t), size, "mono")));
-  const left = Math.ceil(tickW) + 16, right = width - 16, top = 12, bottom = top + Math.max(260, Math.round((right - left) * 0.5));
+  const left = Math.ceil(tickW) + 16, right = width - 16, top = 32, bottom = top + Math.max(260, Math.round((right - left) * 0.5));
   const mk = (a: ScatterAxis, range: [number, number]) => (a.scale === "log" ? log(a.domain, range) : linear(a.domain, range));
   const px = mk(o.x, [left, right]), py = mk(o.y, [bottom, top]);
   let out = "";
@@ -98,12 +98,12 @@ function draw(points: Array<ScatterPoint & { x: number; y: number }>, o: Scatter
   for (const t of logOrLinear(o.x)) out += line(px(t), top, px(t), bottom, "tgc-gridline") + text(px(t), bottom + 18, fx(t), { cls: "tgc-ink-muted tgc-num", anchor: "middle" });
   out += line(left, bottom, right, bottom, "tgc-axis") + line(left, top, left, bottom, "tgc-axis");
   out += text((left + right) / 2, bottom + 40, `${o.x.label} (${o.x.unit}${o.x.scale === "log" ? ", log" : ""})`, { cls: "tgc-ink-muted", anchor: "middle" });
-  out += text(left, top - 1, `${o.y.label} (${o.y.unit}${o.y.scale === "log" ? ", log" : ""})`, { cls: "tgc-ink-muted" });
+  out += text(left, 12, `${o.y.label} (${o.y.unit}${o.y.scale === "log" ? ", log" : ""})`, { cls: "tgc-ink-muted" });
   const obstacles: Box[] = points.map((p) => ({ x0: px(p.x) - 8, y0: py(p.y) - 8, x1: px(p.x) + 8, y1: py(p.y) + 8 }));
   if (o.diagonal) {
     const lo = Math.max(o.x.domain[0], o.y.domain[0]), hi = Math.min(o.x.domain[1], o.y.domain[1]);
     out += line(px(lo), py(lo), px(hi), py(hi), "tgc-threshold");
-    out += text(px(hi) - 6, py(hi) + 18, o.diagonal.label, { cls: "tgc-ink-muted", anchor: "end" });
+    out += text(px(hi) - 6, py(hi) + 18, o.diagonal.label, { cls: "tgc-mark-label", anchor: "end" });
     obstacles.push({ x0: px(hi) - 12 - textWidth(o.diagonal.label, size), y0: py(hi) + 4, x1: px(hi), y1: py(hi) + 22 });
   }
   const bounds: Box = { x0: left - 2, y0: top - 14, x1: right + 2, y1: bottom };
