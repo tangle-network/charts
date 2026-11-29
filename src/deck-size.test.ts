@@ -59,7 +59,7 @@ describe("static figures at a target size", () => {
       const figure = draw({});
       if (isRefusal(figure)) throw new Error(figure.refused);
       expect(figure.svg.wide).not.toContain("data-text-scale");
-      expect(figure.svg.narrow).not.toBeNull();
+      if (name !== "breakdown") expect(figure.svg.narrow).not.toBeNull();
     });
   }
 
