@@ -6,7 +6,7 @@
  * Markers (a ceiling, a target) are the producer's lines and must lie inside the domain.
  */
 import { domainGap } from "./scalar.js";
-import { fitSvg, sized, type StaticSize } from "./size.js";
+import { fitSvg, sized, stretch, type StaticSize } from "./size.js";
 import { linear, linearTicks } from "./scale.js";
 import { line, rect, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
@@ -83,15 +83,15 @@ function histogramFigure(rows: HistogramRow[], o: HistogramOptions, id: string):
     finding: `${total} ${o.measure} ${plural(total, "observation")} in ${binned.length} ${plural(binned.length, "row")}, ${o.bins} equal bins from ${fmt(lo)} to ${fmt(hi)} ${o.unit}.`,
     lede: binned.map((b) => `${b.row.label}: n=${b.n}`).join("; ") + ".",
     read: "Bar height is the count in a bin; every row shares the bins and the count scale, so heights compare across rows. Dashed lines are the producer's markers and ceilings.",
-    svg: { wide: fitSvg(o, (w) => draw(binned, o, w, fmt, tallest)), narrow: null },
+    svg: { wide: fitSvg(o, (w, h) => stretch((extra) => draw(binned, o, w, fmt, tallest, extra), h)), narrow: null },
     table: table(`${capitalize(o.measure)} by bin`, [{ label: "Bin" }, ...binned.map((b) => ({ label: b.row.label, numeric: true }))], Array.from({ length: o.bins }, (_, i) => [`${edges(i)} to ${edges(i + 1)}`, ...binned.map((b) => String(b.counts[i]))])),
     note: { method: `Equal-width bins over ${fmt(lo)} to ${fmt(hi)} ${o.unit}; a value on a bin edge falls in the upper bin, and the top edge in the last. Every row shares one count scale (0 to ${tallest}).`, n: `${total} observations in ${binned.length} ${plural(binned.length, "row")}.`, exclusions: [] },
   };
 }
 
-function draw(rows: Array<{ row: HistogramRow; counts: number[]; n: number }>, o: HistogramOptions, width: number, fmt: (v: number) => string, tallest: number): string {
+function draw(rows: Array<{ row: HistogramRow; counts: number[]; n: number }>, o: HistogramOptions, width: number, fmt: (v: number) => string, tallest: number, extra = 0): string {
   const size = 12, left = Math.ceil(Math.min(width * 0.22, Math.max(...rows.map((b) => textWidth(b.row.label, size))))) + GAP, right = width - GAP;
-  const x = linear(o.domain, [left, right]), bw = (right - left) / o.bins, headH = o.markers?.length ? 22 : 4, plotH = 72, rowH = plotH + 26;
+  const x = linear(o.domain, [left, right]), bw = (right - left) / o.bins, headH = o.markers?.length ? 22 : 4, plotH = 72 + Math.floor(extra / rows.length), rowH = plotH + 26;
   let body = "";
   for (const m of o.markers ?? []) body += text(x(m.at), 14, m.label, { cls: "tgc-ink", anchor: x(m.at) > (left + right) / 2 ? "end" : "start" });
   rows.forEach((b, i) => {

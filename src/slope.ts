@@ -6,7 +6,7 @@
  * figure's is refused, never drawn as zero.
  */
 import { domainGap } from "./scalar.js";
-import { fitSvg, sized, type StaticSize } from "./size.js";
+import { fitSvg, sized, stretch, type StaticSize } from "./size.js";
 import { circle, line, polyline, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, plural, textWidth } from "./text.js";
@@ -36,6 +36,8 @@ export interface SlopeOptions extends StaticSize {
 }
 
 const GAP = 16;
+/** Room between a label and its axis for the leader that joins them. */
+const LEAD = 30;
 
 export function slope(rows: SlopeRow[], o: SlopeOptions): Figure | Refusal {
   const id = o.id ?? "slope";
@@ -69,19 +71,19 @@ function slopeFigure(rows: SlopeRow[], o: SlopeOptions, id: string): Figure | Re
     finding: `Mean ${o.measure} moved from ${fmt(meanBefore)} to ${fmt(meanAfter)} ${o.unit} across ${data.length} ${plural(data.length, "row")}: ${rose} rose, ${fell} fell, ${data.length - rose - fell} unchanged.`,
     lede: `The largest rise is ${widest.label}, ${fmt(widest.before)} to ${fmt(widest.after)} ${o.unit}.`,
     read: `Each line joins one row's ${names.before.toLowerCase()} value to its ${names.after.toLowerCase()} value on one shared axis. Ticks mark each side's mean. ${marked.size ? "Accent lines are the rows the producer highlighted." : ""}`.trim(),
-    svg: { wide: fitSvg(o, (w) => draw(data, o, w, names, fmt, signed, meanBefore, meanAfter)), narrow: null },
+    svg: { wide: fitSvg(o, (w, h) => stretch((extra) => draw(data, o, w, names, fmt, signed, meanBefore, meanAfter, extra), h)), narrow: null },
     table: table(`${capitalize(o.measure)}, ${names.before.toLowerCase()} and ${names.after.toLowerCase()}`, [{ label: "Row" }, { label: names.before, numeric: true }, { label: names.after, numeric: true }, { label: "Change", numeric: true }], data.map((r) => [r.label, fmt(r.before), fmt(r.after), signed(r.after - r.before)])),
     note: { method: `Producer-supplied ${names.before.toLowerCase()} and ${names.after.toLowerCase()} values on one ${o.unit} axis from ${fmt(o.domain[0])} to ${fmt(o.domain[1])}. Ticks are unweighted means. Highlights are the producer's; no test or interval is inferred.`, n: `${data.length} ${plural(data.length, "row")}.`, exclusions: [] },
   };
 }
 
-function draw(rows: Array<SlopeRow & { before: number; after: number; on: boolean }>, o: SlopeOptions, width: number, names: { before: string; after: string }, fmt: (v: number) => string, signed: (v: number) => string, meanBefore: number, meanAfter: number): string {
+function draw(rows: Array<SlopeRow & { before: number; after: number; on: boolean }>, o: SlopeOptions, width: number, names: { before: string; after: string }, fmt: (v: number) => string, signed: (v: number) => string, meanBefore: number, meanAfter: number, extra = 0): string {
   const size = 12, minGap = size * 1.3;
   const nameW = Math.min(width * 0.3, Math.max(...rows.map((r) => textWidth(r.label, size))));
   const leftValueW = Math.max(...rows.map((r) => textWidth(fmt(r.before), size, "mono")));
   const rightW = Math.max(...rows.map((r) => textWidth(`${fmt(r.after)}  ${signed(r.after - r.before)}`, size, "mono")));
-  const x0 = Math.ceil(nameW + leftValueW + 2 * GAP), x1 = Math.max(x0 + 120, width - rightW - 2 * GAP);
-  const top = 46, plotH = Math.max(300, Math.round(rows.length * minGap * 1.6)), bottom = top + plotH;
+  const x0 = Math.ceil(nameW + leftValueW + GAP + LEAD + 8), x1 = Math.max(x0 + 120, width - rightW - LEAD - GAP);
+  const top = 46, plotH = Math.max(300, Math.round(rows.length * minGap * 1.6)) + extra, bottom = top + plotH;
   const y = (v: number) => bottom - ((v - o.domain[0]) / (o.domain[1] - o.domain[0])) * plotH;
   // Labels keep a minimum pitch: spread the crowded ones about their lines' ends.
   const spread = (ends: number[]) => {
@@ -106,9 +108,12 @@ function draw(rows: Array<SlopeRow & { before: number; after: number; on: boolea
     let marks = polyline([[x0, y(r.before)], [x1, y(r.after)]], `tgc-series-line${series}`);
     marks += circle(x0, y(r.before), 5, `tgc-series-point${series}`) + circle(x1, y(r.after), 5, `tgc-series-point${series}`);
     const cls = muted ? "tgc-ink-muted" : "tgc-ink";
-    marks += text(x0 - leftValueW - GAP, leftY[i]! + 4, r.label, { cls, anchor: "end", ...(r.on ? { weight: 600 as const } : {}) });
-    marks += text(x0 - 10, leftY[i]! + 4, fmt(r.before), { cls: `${cls} tgc-num`, anchor: "end" });
-    marks += text(x1 + 10, rightY[i]! + 4, `${fmt(r.after)}  ${signed(r.after - r.before)}`, { cls: `${cls} tgc-num` });
+    // A label moved off its dot to keep its pitch stays tied to it by a leader that ends at the dot.
+    const xl = x0 - LEAD, xr = x1 + LEAD;
+    marks += line(xl + 4, leftY[i]!, x0, y(r.before), "tgc-leader") + line(xr - 4, rightY[i]!, x1, y(r.after), "tgc-leader");
+    marks += text(xl - leftValueW - 8, leftY[i]! + 4, r.label, { cls, anchor: "end", ...(r.on ? { weight: 600 as const } : {}) });
+    marks += text(xl, leftY[i]! + 4, fmt(r.before), { cls: `${cls} tgc-num`, anchor: "end" });
+    marks += text(xr, rightY[i]! + 4, `${fmt(r.after)}  ${signed(r.after - r.before)}`, { cls: `${cls} tgc-num` });
     body += titled(label, marks);
   }
   for (const [x, m] of [[x0, meanBefore], [x1, meanAfter]] as const) body += line(x - 9, y(m), x + 9, y(m), "tgc-tick");

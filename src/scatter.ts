@@ -7,7 +7,7 @@
  */
 import { domainGap } from "./scalar.js";
 import { linear, linearTicks, log, logTicks } from "./scale.js";
-import { fitSvg, sized, type StaticSize } from "./size.js";
+import { fitSvg, sized, stretch, type StaticSize } from "./size.js";
 import { circle, line, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, plural, textWidth } from "./text.js";
@@ -74,7 +74,7 @@ function scatterFigure(points: ScatterPoint[], o: ScatterOptions, id: string): F
   }
   const fx = o.x.format ?? plain, fy = o.y.format ?? plain;
   let numbered = new Map<string, string>();
-  const wide = fitSvg(o, (w) => { const drawn = draw(points as Array<ScatterPoint & { x: number; y: number }>, o, w); numbered = drawn.numbered; return drawn.svg; });
+  const wide = fitSvg(o, (w, h) => stretch((extra) => { const drawn = draw(points as Array<ScatterPoint & { x: number; y: number }>, o, w, extra); numbered = drawn.numbered; return drawn.svg; }, h));
   const above = points.filter((p) => p.y! > p.x!).length;
   return {
     id,
@@ -87,10 +87,10 @@ function scatterFigure(points: ScatterPoint[], o: ScatterOptions, id: string): F
   };
 }
 
-function draw(points: Array<ScatterPoint & { x: number; y: number }>, o: ScatterOptions, width: number): { svg: string; numbered: Map<string, string> } {
+function draw(points: Array<ScatterPoint & { x: number; y: number }>, o: ScatterOptions, width: number, extra = 0): { svg: string; numbered: Map<string, string> } {
   const fx = o.x.format ?? plain, fy = o.y.format ?? plain, size = 12;
   const tickW = Math.max(...logOrLinear(o.y).map((t) => textWidth(fy(t), size, "mono")));
-  const left = Math.ceil(tickW) + 16, right = width - 16, top = 32, bottom = top + Math.max(260, Math.round((right - left) * 0.5));
+  const left = Math.ceil(tickW) + 16, right = width - 16, top = 32, bottom = top + Math.max(260, Math.round((right - left) * 0.45)) + extra;
   const mk = (a: ScatterAxis, range: [number, number]) => (a.scale === "log" ? log(a.domain, range) : linear(a.domain, range));
   const px = mk(o.x, [left, right]), py = mk(o.y, [bottom, top]);
   let out = "";

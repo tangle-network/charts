@@ -11,10 +11,12 @@ const figure = (result: Figure | Refusal): Figure => {
 };
 const slide: StaticSize = { width: 1600, height: 900, text: { min: 18 } };
 const floorOk = (f: Figure) => {
+  expect(f.svg.size!.width).toBe(1600);
+  expect(f.svg.size!.height).toBeLessThanOrEqual(900);
   const scale = Number(/data-text-scale="([\d.]+)"/.exec(f.svg.wide)?.[1]);
   const sizes = [...f.svg.wide.matchAll(/font-size="([\d.]+)"/g)].map((m) => Number(m[1]));
   expect(Math.min(...sizes) * scale).toBeGreaterThanOrEqual(17.99);
-  expect(f.svg.wide).toMatch(/ width="1600" height="900" /);
+  expect(f.svg.wide).toMatch(/ width="1600" height="\d+" /);
 };
 
 const slopeRows = Array.from({ length: 15 }, (_, i) => ({ id: `r${i}`, label: `Scenario ${i + 1}`, before: 0.2 + (i % 5) * 0.1, after: 0.3 + ((i * 3) % 7) * 0.08 }));
@@ -27,6 +29,33 @@ describe("slope", () => {
     expect(f.svg.wide).toContain("tgc-tick");
     expect(f.svg.wide.match(/tgc-checker-other/g)!.length).toBeGreaterThan(20);
     expect(f.finding).toMatch(/^Mean pass rate moved from/);
+  });
+  it("ties every label to its own dot with a leader, including the labels moved to keep their pitch", () => {
+    const f = figure(slope(slopeRows, { ...slopeOptions, ...slide }));
+    const groups = [...f.svg.wide.matchAll(/<g><title>([^<]*)<\/title>([\s\S]*?)<\/g>/g)].filter((g) => /^Scenario \d+: /.test(g[1]!));
+    expect(groups).toHaveLength(15);
+    let displaced = 0;
+    for (const [, title, inner] of groups) {
+      const leaders = [...inner!.matchAll(/<line class="tgc-leader" x1="([\d.-]+)" y1="([\d.-]+)" x2="([\d.-]+)" y2="([\d.-]+)"\/>/g)].map((m) => m.slice(1).map(Number));
+      const dots = [...inner!.matchAll(/<circle class="tgc-series-point[^"]*" cx="([\d.-]+)" cy="([\d.-]+)"/g)].map((m) => m.slice(1).map(Number));
+      expect(leaders, title).toHaveLength(2);
+      expect(dots, title).toHaveLength(2);
+      leaders.forEach(([, y1, x2, y2], k) => {
+        expect(x2, `${title}: leader ${k} ends at its dot`).toBeCloseTo(dots[k]![0]!, 1);
+        expect(y2, `${title}: leader ${k} ends at its dot`).toBeCloseTo(dots[k]![1]!, 1);
+        if (Math.abs(y1! - y2!) > 3) displaced++;
+      });
+      // The leader leaves from the label's own line of text.
+      const label = [...inner!.matchAll(/<text[^>]* y="([\d.-]+)"[^>]*>([^<]*)<\/text>/g)].map((m) => [Number(m[1]), m[2]] as const);
+      expect(label.some(([y, t]) => t === title!.split(":")[0] && Math.abs(y - 4 - leaders[0]![1]!) < 0.02), title).toBe(true);
+    }
+    expect(displaced).toBeGreaterThan(0);
+  });
+  it("uses the height it is given for the value axis and refuses labels that cannot fit", () => {
+    const tall = figure(slope(slopeRows, { ...slopeOptions, ...slide }));
+    expect(tall.svg.size!.height).toBeGreaterThan(850);
+    const crowded = Array.from({ length: 40 }, (_, i) => ({ id: `c${i}`, label: `Row ${i}`, before: 0.5, after: 0.6 }));
+    expect(refusal(slope(crowded, { ...slopeOptions, ...slide, height: 300 }))).toMatch(/px of height/);
   });
   it("refuses a missing endpoint, a mixed unit, a value outside the axis and a highlight it does not hold", () => {
     expect(refusal(slope([{ id: "a", label: "A", before: 0.1, after: null }], slopeOptions))).toMatch(/both a before and an after/);
