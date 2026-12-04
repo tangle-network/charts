@@ -79,6 +79,15 @@ try {
       await second.tap()
       assert.match(await page.getByRole('status').innerText(), /^Sep 7/)
       assert.equal(await tooltip.count(),0)
+      // On a phone the chart fits its card: it does not scroll sideways (the
+      // newest bars hidden past the edge), and it draws at full size rather
+      // than shrinking its labels. A 400px minimum width failed both here.
+      const plot = await page.locator('[data-stacked-bar-chart] > section').evaluate(el => {
+        const svg = el.querySelector('svg')
+        return { over: el.scrollWidth - el.clientWidth, drawn: svg.getBoundingClientRect().width, view: svg.viewBox.baseVal.width }
+      })
+      assert.ok(plot.over <= 1, `the chart scrolls sideways by ${plot.over}px on a phone`)
+      assert.ok(plot.drawn >= plot.view - 1, `the chart is drawn at ${plot.drawn}px for ${plot.view} units on a phone`)
     }
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     await page.getByText('View data',{exact:true}).click()
