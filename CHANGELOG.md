@@ -1,3 +1,7 @@
+## 4.0.34
+
+- `StackedBarChart` fits a container narrower than its drawing (a phone card) instead of scrolling sideways: it measures the container and draws at that width with narrower bars, so the newest bars stay on screen and labels keep their drawn size. It used to keep a 400px minimum width, so on a 390px phone the chart scrolled with the latest days hidden past the edge and its labels shrank to about 6px. Containers as wide as the drawing render as before.
+
 ## 4.0.33
 
 - New static figures, each at slide size with the 4.0.32 size options and refusing what it cannot draw honestly: `slope` (before and after per row on one axis, mean ticks, producer-chosen highlight), `dumbbells` (before and after per row, each on its own axis, instrument required), `histogram` (shared bins and count scale, markers and per-row ceilings) and `dotStrip` (one pass, fail or unknown mark per call), and `scatter` (linear or log axes, direct labels, optional y = x diagonal).
