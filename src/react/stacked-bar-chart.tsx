@@ -5,7 +5,10 @@
  * interaction. Product/category mapping, aggregation, currency and the portal
  * tooltip formatting remain caller-owned; no React DOM dependency is needed here.
  */
-import { Fragment, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+
+// Measure before paint in a browser; on a server there is nothing to measure.
+const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export interface StackedBarSeries {
   readonly id: string;
@@ -124,6 +127,18 @@ export function StackedBarChart(props: StackedBarChartProps) {
   const [pointerBucketId, setPointerBucketId] = useState<string | null>(null);
   const pointerPosition = useRef({ x: 0, y: 0 });
   const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const plotRef = useRef<HTMLElement | null>(null);
+  const [plotWidth, setPlotWidth] = useState<number | null>(null);
+  useBrowserLayoutEffect(() => {
+    const plot = plotRef.current;
+    if (!plot) return;
+    const measure = (width: number) => setPlotWidth(width > 0 ? Math.floor(width) : null);
+    measure(plot.getBoundingClientRect().width);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => measure(entry.contentRect.width));
+    observer.observe(plot);
+    return () => observer.disconnect();
+  }, [buckets.length === 0]);
   const positionTooltip = (element: HTMLDivElement) => {
     const viewport = element.ownerDocument.defaultView;
     if (!viewport) return;
@@ -151,14 +166,23 @@ export function StackedBarChart(props: StackedBarChartProps) {
   const activeIndex = selectedBucketId === null ? -1 : buckets.findIndex(({ id }) => id === selectedBucketId);
   const activeBucket = activeIndex >= 0 ? buckets[activeIndex] : null;
 
-  // Original stabilized Platform geometry: viewBox scales with the container;
-  // a 400px minimum keeps the original narrow-container scroll behavior.
+  // A container at least as wide as the drawing keeps the stabilized Platform
+  // geometry, scaled up to fill it. A narrower one (a phone card) is drawn at
+  // its own width with narrower bars, so text keeps its drawn size and the
+  // newest bars stay on screen. The old 400px minimum width made a phone card
+  // scroll sideways with the latest days hidden, and shrank 720 units of
+  // drawing into 400px, so the labels read at about 6px.
   const marginTop = 12, marginRight = 24, marginBottom = 32, marginLeft = 56;
   const chartHeight = 220;
   const innerHeight = chartHeight - marginTop - marginBottom;
-  const barGap = 6;
-  const barWidth = Math.max(8, Math.min(36, (720 - marginLeft - marginRight) / Math.max(1, buckets.length) - barGap));
-  const viewWidth = Math.max(buckets.length * (barWidth + barGap) + marginLeft + marginRight, 400);
+  const slots = Math.max(1, buckets.length);
+  const naturalBarWidth = Math.max(8, Math.min(36, (720 - marginLeft - marginRight) / slots - 6));
+  const naturalWidth = Math.max(slots * (naturalBarWidth + 6) + marginLeft + marginRight, 400);
+  const fitted = plotWidth !== null && plotWidth < naturalWidth;
+  const viewWidth = fitted ? plotWidth : naturalWidth;
+  const slot = fitted ? Math.max(0, viewWidth - marginLeft - marginRight) / slots : naturalBarWidth + 6;
+  const barGap = fitted ? Math.min(6, slot / 4) : 6;
+  const barWidth = fitted ? Math.min(36, slot - barGap) : naturalBarWidth;
   // The axis runs to the first round tick at or above maxValue.
   const ticks = niceTicks(maxValue);
   const scaleMax = ticks[ticks.length - 1];
@@ -170,10 +194,10 @@ export function StackedBarChart(props: StackedBarChartProps) {
   if (buckets.length === 0) return <p className={className}>{label}: {emptyLabel}</p>;
   return (
     <div className={className} data-stacked-bar-chart="" data-scale="zero">
-      <section tabIndex={0} aria-label={`${label} chart`} style={{ overflowX: "auto" }}>
+      <section ref={plotRef} tabIndex={0} aria-label={`${label} chart`}>
         {/* Do not flatten the interactive subtree with role="img". */}
         <svg aria-label={label} width="100%" viewBox={`0 0 ${viewWidth} ${chartHeight}`}
-          style={{ display: "block", minWidth: 400, maxWidth: "100%", maxHeight: 300 }}
+          style={{ display: "block", maxWidth: "100%", maxHeight: 300 }}
           preserveAspectRatio="xMinYMin meet">
           {ticks.map((tick) => {
             const fraction = scaleMax > 0 ? tick / scaleMax : 0;
