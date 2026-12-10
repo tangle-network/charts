@@ -208,6 +208,21 @@
 .fw-root .fw-view-agents .fw-bar.fw-k-pipeline { height: 8px; top: calc(50% + var(--fw-bar-shift) - 4px); }
 .fw-root .fw-view-agents .fw-seg { background: var(--fw-ink); box-shadow: none; --fw-seg-ink: light-dark(var(--fw-surface), var(--bg-root)); }
 .fw-root .fw-view-agents .fw-seg-failed { background: var(--fw-failed-mark); }
+/* The name and observed steps identify the agent; outcomes keep their own marks. */
+.fw-fill-identity .fw-row[data-tone="0"] { --fw-agent-ink: var(--chart-series-1, var(--fw-ink)); }
+.fw-fill-identity .fw-row[data-tone="1"] { --fw-agent-ink: var(--chart-series-2, var(--fw-ink)); }
+.fw-fill-identity .fw-row[data-tone="2"] { --fw-agent-ink: var(--chart-series-3, var(--fw-ink)); }
+.fw-fill-identity .fw-row[data-tone="3"] { --fw-agent-ink: var(--chart-series-4, var(--fw-ink)); }
+.fw-fill-identity .fw-row[data-tone="4"] { --fw-agent-ink: var(--chart-series-5, var(--fw-ink)); }
+.fw-fill-identity .fw-row[data-tone="5"] { --fw-agent-ink: var(--chart-series-6, var(--fw-ink)); }
+.fw-fill-identity .fw-row[data-tone="6"] { --fw-agent-ink: var(--chart-series-7, var(--fw-ink)); }
+.fw-fill-identity .fw-row[data-tone="7"] { --fw-agent-ink: var(--chart-series-8, var(--fw-ink)); }
+.fw-fill-identity .fw-row[data-tone="8"] { --fw-agent-ink: var(--chart-series-1, var(--fw-ink)); }
+.fw-fill-identity .fw-view-agents .fw-agent-row .fw-strong { color: color-mix(in oklab, var(--fw-agent-ink) 74%, var(--fw-text)); }
+.fw-fill-identity .fw-view-agents .fw-bar.fw-k-pipeline { background: color-mix(in oklab, var(--fw-agent-ink) 23%, var(--fw-surface)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--fw-agent-ink) 38%, transparent); }
+.fw-fill-identity .fw-view-agents .fw-seg:not(.fw-seg-failed) { background: var(--fw-agent-ink); }
+.fw-fill-identity .fw-view-agents .fw-row[data-running] .fw-bar.fw-k-pipeline { border-inline-end: 2px solid var(--fw-live-mark); }
+.fw-fill-identity .fw-kinds .fw-swatch-ink { background: linear-gradient(90deg, var(--chart-series-1) 33%, var(--chart-series-2) 33% 66%, var(--chart-series-3) 66%); }
 .fw-root.fw-root .fw-agent-dot[data-outcome] { --tone: var(--outcome-tone); }
 .fw-root .fw-legend { display: flex; flex-wrap: nowrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--fw-muted); font-size: 14px; line-height: 18px; }
 .fw-root .fw-legend li { display: inline-flex; align-items: center; gap: 8px; flex: none; white-space: nowrap; }

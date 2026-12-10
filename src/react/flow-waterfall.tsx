@@ -52,8 +52,8 @@ export interface FlowWaterfallProps {
   position?: number | null
   /** How an agent lane reads. Every lane is a faint lifetime track with its steps in one ink. `outcome` (default): a failed lane
    *  takes the danger tint and an end mark, a running lane the live edge, a finished one stays neutral. `muted`: state on the row
-   *  dot only. (Round s-tier: per-agent hues and hatching read as muddy and conflated waiting with missing telemetry.) */
-  agentFill?: 'muted' | 'outcome'
+   *  dot only. Identity pairs each agent name and its observed steps with a series color. */
+  agentFill?: 'muted' | 'outcome' | 'identity'
   /** One line beside the title saying what the run was for, such as its goal. */
   description?: string
   /** The row the host has selected, such as the agent whose transcript is open: it lifts and, in the agent view, its peers dim.
@@ -123,10 +123,10 @@ function summaryCells(trace: FlowTrace, at: ReturnType<typeof totalsAt> | undefi
 }
 const TONE_ORDER = ['failed', 'warn', 'live', 'neutral', 'ok']
 /** The agent view's key: steps in ink over a lifetime track. Lanes without step telemetry are said once, only when there are any. */
-function LaneLegend({ agents }: { agents: FlowWaterfallRow[] }) {
+function LaneLegend({ agents, identity }: { agents: FlowWaterfallRow[]; identity: boolean }) {
   const silent = agents.filter(row => row.own.length === 0 && !row.hasAgents).length
   return <ul className="fw-legend fw-kinds" aria-label="Key">
-    <li><span className="fw-swatch-ink" aria-hidden />Step</li>
+    <li><span className="fw-swatch-ink" aria-hidden />{identity ? 'Step by agent' : 'Step'}</li>
     <li><span className="fw-swatch-track" aria-hidden />Lifetime{silent > 0 && <span title="These agents reported no model or tool steps, so only their lifetime is drawn"> · {silent} without step telemetry</span>}</li>
   </ul>
 }
@@ -342,7 +342,7 @@ export function FlowWaterfall({
             {view !== 'graph' && quietAgents > 0 && <button type="button" className="fw-text-button fw-quiet" aria-pressed={filter === "__quiet"} onClick={() => applyFilter("__quiet")}>{quietAgents} quiet</button>}
             {isLive && <span className="fw-state fw-state-live" data-motion="essential">Live</span>}
           </div>
-          {view !== 'graph' && <div className="fw-legends" role="region" aria-label="Timeline key" tabIndex={0}>{view === 'agents' && <LaneLegend agents={agents} />}<OutcomeLegend agents={agents} neutral={visible.some(row => row.kind === "pipeline" && !row.span.outcome && !row.outcomes?.length)} selected={filter} onFilter={applyFilter} /><MarkerLegend markers={markers} /></div>}
+          {view !== 'graph' && <div className="fw-legends" role="region" aria-label="Timeline key" tabIndex={0}>{view === 'agents' && <LaneLegend agents={agents} identity={agentFill === 'identity'} />}<OutcomeLegend agents={agents} neutral={visible.some(row => row.kind === "pipeline" && !row.span.outcome && !row.outcomes?.length)} selected={filter} onFilter={applyFilter} /><MarkerLegend markers={markers} /></div>}
         </div>
         <div className="fw-tools">
           <ViewControl view={view} graph={graph != null} onChange={option => { setView(option); setNameWidth(NAME_WIDTH[option]); setCard(null) }} />
