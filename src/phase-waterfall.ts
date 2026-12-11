@@ -2,7 +2,7 @@
 import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
 import { hatch, line, NARROW, rect, svgRoot, text, titled, WIDE } from "./svg.js";
 import { table } from "./table.js";
-import { capitalize, plural, wrap } from "./text.js";
+import { capitalize, plural, textWidth, wrap } from "./text.js";
 import type { Figure, Refusal } from "./types.js";
 
 export interface WaterfallPhase { id: string; label: string; ms: number; kind?: "measured" | "unaccounted" }
@@ -62,29 +62,37 @@ function phaseWaterfallFigure(phases: WaterfallPhase[], o: PhaseWaterfallOptions
 }
 
 function draw(rows: Array<WaterfallPhase & { start: number }>, total: number, width: number, short: (ms: number) => string, highlight: { ids: ReadonlySet<string>; ms: number; label: string } | null): string {
-  const phone = width === NARROW, left = phone ? 12 : 190, right = phone ? 52 : 64;
-  const plotW = width - left - right, rowH = phone ? 42 : 24, top = 27;
+  const stacked = width < 570;
+  const typeSize = 14;
+  const valueWidth = Math.max(...rows.map(row => textWidth(short(row.ms), typeSize, "mono")),
+    highlight ? textWidth(short(highlight.ms), typeSize, "mono") : 0);
+  const right = Math.ceil(valueWidth) + 12, left = stacked ? 6 : 175;
+  const plotW = width - left - right, rowH = stacked ? 47 : 31, top = 31;
+  const tick = (fraction: number) => `${Number((total * fraction / 1000).toFixed(2))} s`;
+  const labelWidth = Math.max(...[0, .25, .5, .75, 1].map(f => textWidth(tick(f), typeSize, "mono")));
+  // Edge labels point into the plot; leave the space for a full edge label and half of its neighbour.
+  const divisions = plotW / 4 >= labelWidth * 1.5 + 10 ? 4 : plotW / 2 >= labelWidth * 1.5 + 10 ? 2 : 1;
   let body = "";
-  for (let i = 0; i <= 4; i++) {
-    const x = left + plotW * i / 4;
+  for (let i = 0; i <= divisions; i++) {
+    const fraction = i / divisions, x = left + plotW * fraction;
     body += line(x, top - 4, x, top + rows.length * rowH, "tgc-gridline");
-    body += text(x, 15, `${Number((total * i / 4000).toFixed(2))} s`, { size: 12, cls: "tgc-ink-muted tgc-num", anchor: i === 0 ? "start" : i === 4 ? "end" : "middle" });
+    body += text(x, 17, tick(fraction), { size: typeSize, cls: "tgc-ink-muted tgc-num", anchor: i === 0 ? "start" : i === divisions ? "end" : "middle" });
   }
   rows.forEach((p, i) => {
     const y = top + i * rowH, start = left + p.start / total * plotW, w = p.ms / total * plotW;
-    const label = wrap(p.label, phone ? width - 65 : left - 6, 12, "sans", 1);
-    body += titled(p.label, text(phone ? 12 : 2, y + (phone ? 13 : 18), label.lines[0]!, { size: 12, cls: p.id === "__unaccounted" ? "tgc-ink-muted" : "tgc-ink" }));
-    const barY = y + (phone ? 21 : 5), barW = Math.max(p.ms > 0 ? 1 : 0, w);
+    const label = wrap(p.label, stacked ? width - 12 : left - 6, typeSize, "sans", 1);
+    body += titled(p.label, text(stacked ? 6 : 2, y + (stacked ? 15 : 19), label.lines[0]!, { size: typeSize, cls: p.id === "__unaccounted" ? "tgc-ink-muted" : "tgc-ink" }));
+    const barY = y + (stacked ? 23 : 7), barW = Math.max(p.ms > 0 ? 1 : 0, w);
     const bar = p.kind === "unaccounted" ? hatch(start, barY, barW, 13, "tgc-waterfall-unaccounted") : rect(start, barY, barW, 13, highlight && !highlight.ids.has(p.id) ? "tgc-span-muted" : "tgc-waterfall-bar", 'rx="2"');
     body += titled(`${p.label}: ${short(p.ms)}; cumulative ${((p.start + p.ms) / 1000).toFixed(2)} s`, bar);
-    body += text(width - 2, barY + 11, short(p.ms), { size: phone ? 10 : 11, cls: "tgc-ink tgc-num", anchor: "end" });
+    body += text(width - 2, barY + 11, short(p.ms), { size: typeSize, cls: "tgc-ink tgc-num", anchor: "end" });
   });
   if (highlight) {
-    const y = top + rows.length * rowH + 8, barY = y + (phone ? 21 : 5), shareW = highlight.ms / total * plotW;
+    const y = top + rows.length * rowH + 8, barY = y + (stacked ? 23 : 7), shareW = highlight.ms / total * plotW;
     body += line(0, y - 4, width, y - 4, "tgc-rule");
-    body += text(phone ? 12 : 2, y + (phone ? 13 : 18), `${highlight.label}: ${Number((highlight.ms / total * 100).toPrecision(2))}%`, { size: 12, weight: 600 });
+    body += text(stacked ? 6 : 2, y + (stacked ? 15 : 19), `${highlight.label}: ${Number((highlight.ms / total * 100).toPrecision(2))}%`, { size: typeSize, weight: 600 });
     body += rect(left, barY, plotW, 13, "tgc-hatch-bg", 'rx="2"') + rect(left, barY, shareW, 13, "tgc-waterfall-bar", 'rx="2"');
-    body += text(width - 2, barY + 11, short(highlight.ms), { size: phone ? 10 : 11, cls: "tgc-ink tgc-num", anchor: "end" });
+    body += text(width - 2, barY + 11, short(highlight.ms), { size: typeSize, cls: "tgc-ink tgc-num", anchor: "end" });
     return svgRoot(width, y + rowH + 2, body);
   }
   return svgRoot(width, top + rows.length * rowH + 2, body);

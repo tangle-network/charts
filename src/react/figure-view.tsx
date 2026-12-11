@@ -6,7 +6,7 @@ import { NARROW, WIDE } from '../svg.js'
 import { type Figure, isRefusal, type Refusal } from '../types.js'
 import { useWidth } from './live-presentation.js'
 
-/** A figure drawn for a width: FigureView calls it with its container's measured width (at least 720 px). */
+/** A figure drawn for a width: FigureView calls it with its container's measured width, with a 720 px default or a 300 px floor when fitContainer is set. */
 export type FigureAtWidth = (width: number) => Figure | Refusal
 
 export interface FigureViewProps {
@@ -18,18 +18,21 @@ export interface FigureViewProps {
   figure: Figure | Refusal | FigureAtWidth
   /** `chart` (default) keeps the lede, reading and method in the disclosure; `report` also shows the finding and lede. */
   presentation?: 'chart' | 'report'
+  /** Draw a width-aware figure at the measured container width down to 300 px. Static figures keep their phone/table fallback. */
+  fitContainer?: boolean
   /** timeSeries valued-point index, in row order. Hover/click choose the nearest mark; Enter/Space activate the focused mark. */
   onPointSelect?: (index: number) => void
 }
 
-export function FigureView({ figure: given, presentation = 'chart', onPointSelect }: FigureViewProps) {
+export function FigureView({ figure: given, presentation = 'chart', fitContainer = false, onPointSelect }: FigureViewProps) {
   const [ref, width] = useWidth<HTMLElement>()
   // Before measurement, functions and SSR/print use the 720px wide render.
-  const drawn = width >= WIDE ? Math.floor(width / 32) * 32 : WIDE
+  const measured = fitContainer && typeof given === 'function' && width >= 300
+  const drawn = measured ? Math.floor(width) : width >= WIDE ? Math.floor(width / 32) * 32 : WIDE
   const figure = useMemo(() => (typeof given === 'function' ? given(drawn) : given), [given, drawn])
   if (isRefusal(figure)) return <p className="ov-refusal" role="note" data-refused={figure.id}>{figure.refused}</p>
   const interactive = Boolean(figure.svg.interactive || onPointSelect)
-  const layout = width > 0 && width < WIDE ? (figure.svg.narrow ? 'narrow' : 'table') : 'wide'
+  const layout = !measured && width > 0 && width < WIDE ? (figure.svg.narrow ? 'narrow' : 'table') : 'wide'
   const plot = layout === 'wide' ? figure.svg.wide : layout === 'narrow' ? figure.svg.narrow! : figure.table
   const method = [figure.note.method, figure.note.n, ...figure.note.exclusions].join(' ')
   let context: string, sources: string

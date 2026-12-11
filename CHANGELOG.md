@@ -1,3 +1,7 @@
+## 4.0.36
+
+- Phase waterfalls fit intermediate workspace columns and phone cards. The elapsed-time axis leaves room between labels, with 14 px phase names and values. Width-aware figure callbacks can opt into their measured container with `fitContainer`.
+
 ## 4.0.34
 
 - `StackedBarChart` fits a container narrower than its drawing (a phone card) instead of scrolling sideways: it measures the container and draws at that width with narrower bars, so the newest bars stay on screen and labels keep their drawn size. It used to keep a 400px minimum width, so on a 390px phone the chart scrolled with the latest days hidden past the edge and its labels shrank to about 6px. Containers as wide as the drawing render as before.
