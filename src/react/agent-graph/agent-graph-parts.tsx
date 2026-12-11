@@ -177,7 +177,7 @@ export function AgentFrameBox({ data }: NodeProps<AgentFrameNode>) {
 }
 
 export type AgentMessageEdge = Edge<
-  { kind: Exclude<AgentGraphEdgeKind, "spawn">; count?: number; label?: string },
+  { kind: Exclude<AgentGraphEdgeKind, "spawn">; count?: number; label?: string; planned?: boolean; title?: string; lastEventAt?: number; onOpen?: () => void },
   "agentMessage"
 >;
 
@@ -245,18 +245,24 @@ export function AgentMessageEdgeView({ id, source, target, data, markerEnd }: Ed
   const { path, mid } = messageCurve(boxOf(from), boxOf(to));
   const color = MESSAGE_EDGE_COLOR[data.kind] ?? MESSAGE_EDGE_COLOR.message;
   const count = data.count ?? 1;
+  const fresh = !data.planned && !!data.lastEventAt && Math.abs(Date.now() - data.lastEventAt) < 5000;
+  const Badge = data.onOpen ? "button" : "div";
   return (
     <>
       <BaseEdge
         id={id}
         path={path}
         markerEnd={markerEnd}
-        interactionWidth={10}
-        style={{ stroke: color, strokeWidth: 1.25, fill: "none" }}
+        key={data.lastEventAt || id}
+        className={fresh ? "ag-message-arrived" : undefined}
+        interactionWidth={data.onOpen ? 20 : 10}
+        style={{ stroke: color, strokeWidth: 1.25, strokeDasharray: data.planned ? "4 5" : undefined, fill: "none" }}
       />
-      {count > 1 && (
+      {(count > 1 || data.onOpen) && (
         <EdgeLabelRenderer>
-          <div
+          <Badge
+            aria-label={data.onOpen ? data.title : undefined}
+            onClick={data.onOpen}
             title={data.label ? `${data.label} ×${count}` : `${count} ${data.kind}s`}
             className="nodrag nopan pointer-events-auto absolute rounded-full border bg-card px-1.5 font-medium text-[10px] text-muted-foreground tabular-nums leading-4 shadow-sm"
             style={{
@@ -264,8 +270,8 @@ export function AgentMessageEdgeView({ id, source, target, data, markerEnd }: Ed
               borderColor: color,
             }}
           >
-            ×{count}
-          </div>
+            {data.planned ? "Planned" : count > 1 ? `×${count}` : "→"}
+          </Badge>
         </EdgeLabelRenderer>
       )}
     </>

@@ -86,3 +86,10 @@
 .agent-graph[data-highlight="needs-you"] :is(.react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-list > li, .ag-grid > li):not(:has([data-status="needs-you"])),
 .agent-graph[data-highlight="quiet"] :is(.react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-list > li, .ag-grid > li):not(:has([data-activity="quiet"])) { opacity: .3; }
 .ag-status-button[aria-pressed="true"] { background: color-mix(in oklab, currentColor 14%, transparent); border-color: currentColor; }
+
+@keyframes ag-message-arrival {
+  from { stroke: var(--accent, currentColor); stroke-width: 4; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ag-message-arrived { animation: ag-message-arrival 2s ease-out; }
+}

@@ -29,6 +29,8 @@ export interface AgentGraphProps extends GraphMarks {
   edges: readonly AgentGraphEdge[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  /** Expose communication edges throughout the tree and open their directional exchange. */
+  onInspectEdge?: (from: string, to: string) => void;
   /** Tree direction. Default `TB` (root at the top). */
   direction?: AgentGraphDirection;
   /** Sizes the canvas; the graph fills it. Give it a height. */
