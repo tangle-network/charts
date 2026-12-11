@@ -177,7 +177,7 @@ export function AgentFrameBox({ data }: NodeProps<AgentFrameNode>) {
 }
 
 export type AgentMessageEdge = Edge<
-  { kind: Exclude<AgentGraphEdgeKind, "spawn">; count?: number; label?: string; planned?: boolean; title?: string; lastEventAt?: number; onOpen?: () => void },
+  { kind: Exclude<AgentGraphEdgeKind, "spawn">; count?: number; label?: string; planned?: boolean; title?: string; fresh?: boolean; onOpen?: () => void },
   "agentMessage"
 >;
 
@@ -245,7 +245,7 @@ export function AgentMessageEdgeView({ id, source, target, data, markerEnd }: Ed
   const { path, mid } = messageCurve(boxOf(from), boxOf(to));
   const color = MESSAGE_EDGE_COLOR[data.kind] ?? MESSAGE_EDGE_COLOR.message;
   const count = data.count ?? 1;
-  const fresh = !data.planned && !!data.lastEventAt && Math.abs(Date.now() - data.lastEventAt) < 5000;
+
   const Badge = data.onOpen ? "button" : "div";
   return (
     <>
@@ -253,10 +253,8 @@ export function AgentMessageEdgeView({ id, source, target, data, markerEnd }: Ed
         id={id}
         path={path}
         markerEnd={markerEnd}
-        key={data.lastEventAt || id}
-        className={fresh ? "ag-message-arrived" : undefined}
         interactionWidth={data.onOpen ? 20 : 10}
-        style={{ stroke: color, strokeWidth: 1.25, strokeDasharray: data.planned ? "4 5" : undefined, fill: "none" }}
+        style={{ stroke: data.fresh ? "var(--surface-info-text)" : color, strokeWidth: data.fresh ? 3 : 1.25, strokeDasharray: data.planned ? "4 5" : undefined, fill: "none" }}
       />
       {(count > 1 || data.onOpen) && (
         <EdgeLabelRenderer>

@@ -202,12 +202,12 @@ export function AgentGraphCanvas({
         markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color },
         ariaLabel: `${e.kind === "delegation" ? "Delegation" : "Message"} from ${byId.get(e.from)?.label ?? e.from} to ${byId.get(e.to)?.label ?? e.to}${count > 1 ? `, ${count} times` : ""}`,
         data: { kind: e.kind, count, label: e.label ?? prior?.data?.label, title, planned: e.planned,
-          lastEventAt: Math.max(prior?.data?.lastEventAt ?? 0, e.lastEventAt ?? 0),
+          fresh: prior?.data?.fresh || (!e.planned && !!e.lastEventAt && clock >= e.lastEventAt && clock - e.lastEventAt < 5000),
           onOpen: onInspectEdge ? () => onInspectEdge(e.from, e.to) : undefined },
       });
     }
     return [...out, ...messages.values()];
-  }, [layout, topology, edges, byId, selectedId, hovered, onInspectEdge]);
+  }, [layout, topology, edges, byId, selectedId, hovered, onInspectEdge, clock]);
   const [ready, setReady] = useState(false);
   const [shown, setShown] = useState(false);
   const selection = useRef(selectedId);
