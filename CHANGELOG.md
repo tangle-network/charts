@@ -1,3 +1,7 @@
+## 4.0.37
+
+- Agent graphs can open a directional conversation from a connection or its keyboard-accessible badge. Timestamped messages highlight their route on arrival. Declared routes can be marked as planned.
+
 ## 4.0.36
 
 - Phase waterfalls fit intermediate workspace columns and phone cards. The elapsed-time axis leaves room between labels, with 14 px phase names and values. Width-aware figure callbacks can opt into their measured container with `fitContainer`.

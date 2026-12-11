@@ -59,6 +59,10 @@ export interface AgentGraphEdge {
   /** How many times it happened; a badge shows counts above one. */
   count?: number;
   label?: string;
+  /** Declared route with no recorded exchange. */
+  planned?: boolean;
+  /** Timestamp of the newest recorded exchange, in milliseconds. */
+  lastEventAt?: number;
 }
 
 export type AgentGraphDirection = "TB" | "LR";

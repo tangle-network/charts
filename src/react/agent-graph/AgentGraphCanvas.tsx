@@ -62,7 +62,7 @@ function revealSelection(inst: ReactFlowInstance, wrapper: HTMLDivElement | null
 }
 
 export function AgentGraphCanvas({
-  nodes, edges, selectedId, onSelect, direction = "TB", className, emptyState,
+  nodes, edges, selectedId, onSelect, onInspectEdge, direction = "TB", className, emptyState,
   live = false, renderEventIcon, showLatestEvents = true, now, wholeClaims = false,
 }: AgentGraphProps) {
   const clock = useRunNow(now);
@@ -185,11 +185,12 @@ export function AgentGraphCanvas({
     const messages = new Map<string, AgentMessageEdge>();
     for (const e of edges) {
       if (e.kind === "spawn" || e.from === e.to || !ids.has(e.from) || !ids.has(e.to)) continue;
-      if (![selectedId, hovered?.id].some(id => id === e.from || id === e.to)) continue;
-      const id = `${e.kind}:${e.from}:${e.to}`;
+      if (!onInspectEdge && ![selectedId, hovered?.id].some(id => id === e.from || id === e.to)) continue;
+      const id = JSON.stringify([e.kind, e.from, e.to, !!e.planned]);
       const prior = messages.get(id);
       const count = (prior?.data?.count ?? 0) + Math.max(1, e.count ?? 1);
       const color = MESSAGE_EDGE_COLOR[e.kind] ?? MESSAGE_EDGE_COLOR.message;
+      const title = `${e.planned ? "Planned route" : e.kind === "delegation" ? "Delegation" : "Message"} from ${label(e.from)} to ${label(e.to)}`;
       messages.set(id, {
         id,
         source: e.from,
@@ -200,11 +201,13 @@ export function AgentGraphCanvas({
         zIndex: 0,
         markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color },
         ariaLabel: `${e.kind === "delegation" ? "Delegation" : "Message"} from ${byId.get(e.from)?.label ?? e.from} to ${byId.get(e.to)?.label ?? e.to}${count > 1 ? `, ${count} times` : ""}`,
-        data: { kind: e.kind, count, label: e.label ?? prior?.data?.label },
+        data: { kind: e.kind, count, label: e.label ?? prior?.data?.label, title, planned: e.planned,
+          fresh: prior?.data?.fresh || (!e.planned && !!e.lastEventAt && clock >= e.lastEventAt && clock - e.lastEventAt < 5000),
+          onOpen: onInspectEdge ? () => onInspectEdge(e.from, e.to) : undefined },
       });
     }
     return [...out, ...messages.values()];
-  }, [layout, topology, edges, byId, selectedId, hovered]);
+  }, [layout, topology, edges, byId, selectedId, hovered, onInspectEdge, clock]);
   const [ready, setReady] = useState(false);
   const [shown, setShown] = useState(false);
   const selection = useRef(selectedId);
@@ -344,6 +347,7 @@ export function AgentGraphCanvas({
         minZoom={minZoom}
         maxZoom={1.75}
         aria-label="Agent topology"
+        onEdgeClick={onInspectEdge ? (_, edge) => { if (edge.type === "agentMessage") onInspectEdge(edge.source, edge.target); } : undefined}
       >
         <Background bgColor="var(--bg-root)" gap={16} size={1} color="hsl(var(--foreground) / 0.06)" />
         <Controls
