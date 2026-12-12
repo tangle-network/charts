@@ -153,7 +153,7 @@ const logs = [], checks = []
 server.stdout.on('data', bytes => logs.push(String(bytes)))
 server.stderr.on('data', bytes => logs.push(String(bytes)))
 let base
-let browser, currentPage
+let browser, currentPage, pageErrors
 try {
   const deadline = Date.now() + 120000
   while (true) {
@@ -167,6 +167,7 @@ try {
     const context = await browser.newContext({ viewport: { width, height: 982 }, reducedMotion: 'reduce', recordVideo: { dir: output, size: { width, height: 982 } } })
     const page = await context.newPage(), errors = []
     currentPage = page
+    pageErrors = errors
     page.on('pageerror', error => errors.push(error.message))
     const ready = () => page.locator(`.agent-graph[data-layout="${width < 600 ? 'list' : 'ready'}"]`).waitFor()
     if (width > 600) await proveNestedTeam(page, theme, output)
@@ -293,7 +294,7 @@ try {
 } catch (error) {
   if (currentPage && !currentPage.isClosed()) {
     await currentPage.screenshot({ path: `${output}/failure.png`, fullPage: true })
-    await writeFile(`${output}/failure.json`, JSON.stringify({ message: String(error), url: currentPage.url(), text: await currentPage.locator('body').innerText(), focus: await currentPage.evaluate(() => document.activeElement?.parentElement?.outerHTML), dialogs: await currentPage.getByRole('dialog').evaluateAll(elements => elements.map(element => ({ html: element.outerHTML.slice(0, 700), bounds: element.getBoundingClientRect().toJSON() }))) }, null, 2))
+    await writeFile(`${output}/failure.json`, JSON.stringify({ message: String(error), pageErrors, url: currentPage.url(), text: await currentPage.locator('body').innerText(), focus: await currentPage.evaluate(() => document.activeElement?.parentElement?.outerHTML), dialogs: await currentPage.getByRole('dialog').evaluateAll(elements => elements.map(element => ({ html: element.outerHTML.slice(0, 700), bounds: element.getBoundingClientRect().toJSON() }))) }, null, 2))
   }
   throw error
 } finally {

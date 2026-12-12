@@ -224,7 +224,8 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
         </span>
       </header>
       <div ref={wrap} className={`ag-canvas-wrap${list ? " ag-list-mode" : ""}`} style={list ? undefined : { height: naturalHeight }} onKeyDown={(e) => { if (e.key === "Escape") setSelection(null); }}>
-        {list ? <><ul className="ag-mobile">{[...entities.values()].filter(e => e.agent).sort((a, b) => {
+        {/* The host can start hidden. Route and paint the canvas on the same measurement. */}
+        {!width ? null : list ? <><ul className="ag-mobile">{[...entities.values()].filter(e => e.agent).sort((a, b) => {
           const rank = (e: HubEntity) => e.status === "needs-you" ? 0 : e.status === "failed" ? 1 : e.quiet ? 2 : e.status === "waiting" ? 3 : e.status === "running" ? 4 : 5;
           return rank(a) - rank(b);
         }).map(entity => <li key={entity.id}>
