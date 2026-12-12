@@ -110,6 +110,7 @@ export interface AgentTopology {
 export function buildAgentTopology(
   nodes: readonly AgentGraphNode[],
   edges: readonly AgentGraphEdge[],
+  inspectRoutes = false,
 ): AgentTopology {
   const ids = new Set<string>();
   const agentIds: string[] = [];
@@ -138,13 +139,15 @@ export function buildAgentTopology(
     const leaves = (children.get(parentId) ?? []).filter(
       (c) => !children.has(c) && parentCount.get(c) === 1,
     );
-    if (leaves.length < GRID_MIN_LEAVES) continue;
+    // Leave room for the route buttons in an inspectable, single-screen
+    // team. Decide from the spawn tree so the first message never moves it.
+    if (leaves.length < GRID_MIN_LEAVES || (inspectRoutes && leaves.length <= 6)) continue;
     const id = `agent-group:${parentId}`;
     groups.push({ id, parentId, memberIds: leaves });
     for (const leaf of leaves) groupOf.set(leaf, id);
   }
   return {
-    key: JSON.stringify([agentIds, spawns.map((s) => [s.from, s.to])]),
+    key: JSON.stringify([agentIds, spawns.map((s) => [s.from, s.to]), inspectRoutes]),
     agentIds,
     spawns,
     groups,
@@ -206,6 +209,7 @@ async function placeWithElk(
   units: readonly Unit[],
   links: readonly { from: string; to: string }[],
   direction: AgentGraphDirection,
+  gap: number,
 ): Promise<Map<string, { x: number; y: number }> | null> {
   const elk = await loadElk();
   if (!elk) return null;
@@ -217,7 +221,7 @@ async function placeWithElk(
       "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
       "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
       "elk.layered.nodePlacement.bk.fixedAlignment": "BALANCED",
-      "elk.layered.spacing.nodeNodeBetweenLayers": String(LAYER_GAP),
+      "elk.layered.spacing.nodeNodeBetweenLayers": String(gap),
       "elk.spacing.nodeNode": String(SIBLING_GAP),
       "elk.spacing.componentComponent": String(SIBLING_GAP * 2),
       "elk.separateConnectedComponents": "true",
@@ -241,6 +245,7 @@ function placeByDepth(
   units: readonly Unit[],
   links: readonly { from: string; to: string }[],
   direction: AgentGraphDirection,
+  gap: number,
 ): Map<string, { x: number; y: number }> {
   const parents = new Map<string, string[]>();
   for (const l of links) parents.set(l.to, [...(parents.get(l.to) ?? []), l.from]);
@@ -271,7 +276,7 @@ function placeByDepth(
       at.set(u.id, direction === "TB" ? { x: cursor, y: offset } : { x: offset, y: cursor });
       cursor += along(u) + SIBLING_GAP;
     }
-    offset += Math.max(...layer.map(across)) + LAYER_GAP;
+    offset += Math.max(...layer.map(across)) + gap;
   });
   return at;
 }
@@ -284,10 +289,11 @@ export async function layoutAgents(
   card: CardSize = AGENT_CARD,
   collapsed: ReadonlySet<string> = new Set(),
   groupParents = true,
+  gap = LAYER_GAP,
 ): Promise<AgentLayout> {
   const { units, links } = layoutUnits(topology, columns, card, collapsed, groupParents);
   const placed =
-    (await placeWithElk(units, links, direction)) ?? placeByDepth(units, links, direction);
+    (await placeWithElk(units, links, direction, gap)) ?? placeByDepth(units, links, direction, gap);
   const positions = new Map<string, { x: number; y: number }>();
   const frames: AgentFrame[] = [];
   let width = 0;

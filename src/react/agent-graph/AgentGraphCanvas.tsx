@@ -1,5 +1,6 @@
 import { Background, Controls, type Edge, MarkerType, type Node, ReactFlow, type ReactFlowInstance } from "@xyflow/react";
 import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { AgentGraphProps } from "./AgentGraph";
 import { HoverCard, HoverCardContent } from "@tangle-network/ui/primitives/hover-card";
 import { hubAgentId } from "./agent-hub-layout";
@@ -62,6 +63,29 @@ function revealSelection(inst: ReactFlowInstance, wrapper: HTMLDivElement | null
   if (x !== current.x || y !== current.y || zoom !== current.zoom) void inst.setViewport({ x, y, zoom });
 }
 
+/** Fold the same directed records for the canvas and its compact list. */
+function messageRoutes(edges: AgentGraphProps["edges"], nodes: ReadonlyMap<string, AgentGraphProps["nodes"][number]>) {
+  const routes = new Map<string, {
+    id: string; from: string; to: string; kind: "message" | "delegation";
+    count: number; title: string; label?: string; planned?: boolean; at: number;
+  }>();
+  for (const e of edges) {
+    const source = nodes.get(e.from), target = nodes.get(e.to);
+    if (e.kind === "spawn" || e.from === e.to || !source || !target) continue;
+    const id = JSON.stringify([e.kind, e.from, e.to]);
+    const prior = routes.get(id);
+    if (e.planned && prior) continue;
+    const count = e.planned ? 0 : (prior?.count ?? 0) + Math.max(1, e.count ?? 1);
+    const kind = e.planned ? "Planned route" : e.kind === "delegation" ? "Delegation" : "Message";
+    routes.set(id, {
+      id, from: e.from, to: e.to, kind: e.kind, count, label: e.label ?? prior?.label, planned: e.planned,
+      title: `${kind} from ${source.label} to ${target.label}`,
+      at: Math.max(prior?.at ?? 0, e.lastEventAt ?? 0),
+    });
+  }
+  return Array.from(routes.values());
+}
+
 export function AgentGraphCanvas({
   nodes, edges, selectedId, onSelect, onInspectEdge, direction = "TB", className, emptyState,
   live = false, renderEventIcon, showLatestEvents = true, now, wholeClaims = false,
@@ -81,7 +105,8 @@ export function AgentGraphCanvas({
   const [canvas, measureCanvas] = useCanvasSize();
   const colorMode = useColorMode(wrapperRef, nodes.length > 0);
   const narrow = canvas !== null && canvas.width < 600;
-  const nextTopology = buildAgentTopology(nodes, edges);
+  const inspectRoutes = !!onInspectEdge && direction === "LR";
+  const nextTopology = buildAgentTopology(nodes, edges, inspectRoutes);
   const topologyRef = useRef(nextTopology);
   if (topologyRef.current.key !== nextTopology.key) topologyRef.current = nextTopology;
   const topology = topologyRef.current;
@@ -98,7 +123,7 @@ export function AgentGraphCanvas({
   const card = cardRef.current.size;
   const columnKey = `${direction}:${live}:${topology.key}`;
   const columnRef = useRef<{ key: string; columns: number } | null>(null);
-  if (canvas && !narrow && columnRef.current?.key !== columnKey) columnRef.current = { key: columnKey, columns: Math.max(1, Math.min(6, Math.floor((canvas.width - 2 * FIT_PADDING - (!live && direction === "LR" ? card.width + 70 : 0)) / (card.width + 10)))) };
+  if (canvas && !narrow && columnRef.current?.key !== columnKey) columnRef.current = { key: columnKey, columns: Math.max(1, Math.min(6, Math.floor((canvas.width - 2 * FIT_PADDING - (!live && direction === "LR" ? card.width + (inspectRoutes ? 176 : 70) : 0)) / (card.width + 10)))) };
   const columns = columnRef.current?.columns ?? 1;
   const layoutKey = JSON.stringify([direction, live, topology.key, columns, [...collapsed]]);
   const [placed, setPlaced] = useState<{ key: string; layout: AgentLayout } | null>(null);
@@ -106,8 +131,8 @@ export function AgentGraphCanvas({
     if (narrow) return;
     let active = true;
     void (async () => {
-      let layout = await layoutAgents(topology, direction, columns, card, collapsed, live);
-      for (let cols = columns - 1; direction === "TB" && cols >= 2 && canvas && layout.width * READABLE_ZOOM > canvas.width - 2 * FIT_PADDING; cols--) layout = await layoutAgents(topology, direction, cols, card, collapsed, live);
+      let layout = await layoutAgents(topology, direction, columns, card, collapsed, live, inspectRoutes ? 160 : undefined);
+      for (let cols = columns - 1; direction === "TB" && cols >= 2 && canvas && layout.width * READABLE_ZOOM > canvas.width - 2 * FIT_PADDING; cols--) layout = await layoutAgents(topology, direction, cols, card, collapsed, live, inspectRoutes ? 160 : undefined);
       if (active) setPlaced({ key: layoutKey, layout });
     })();
     return () => { active = false; };
@@ -118,6 +143,20 @@ export function AgentGraphCanvas({
     if (group) setCollapsed(current => { if (!current.has(group)) return current; const next = new Set(current); next.delete(group); return next; });
   }, [selectedId, topology.key]);
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+  const messages = useMemo(() => messageRoutes(edges, byId), [edges, byId]);
+  // Show each direction once. Keep a child's conversation with its parent on
+  // the child so the lead card never becomes a directory of every report.
+  const compactRoutes = useMemo(() => {
+    const routed = new Map<string, typeof messages>();
+    if (!narrow || !onInspectEdge) return routed;
+    const parents = new Map(topology.spawns.map(s => [s.to, s.from]));
+    for (const route of messages) {
+      const id = parents.get(route.to) === route.from ? route.to : route.from;
+      if (!routed.has(id)) routed.set(id, []);
+      routed.get(id)!.push(route);
+    }
+    return routed;
+  }, [narrow, !!onInspectEdge, topology, messages]);
   const rfRef = useRef<ReactFlowInstance | null>(null);
   const flowNodes = useMemo((): Node[] => {
     if (!layout) return [];
@@ -163,8 +202,18 @@ export function AgentGraphCanvas({
     const out: Edge[] = [];
     const seen = new Set<string>();
     const label = (id: string) => byId.get(id)?.label ?? id;
+    const parent = new Map(topology.spawns.map(s => [s.to, s.from]));
     const team = (id: string) => { const group = topology.groups.find(g => g.id === id); return group ? `${label(group.parentId)} team` : label(id); };
+    const routed = new Set<string>();
+    if (inspectRoutes) {
+      for (const { from, to } of messages) {
+        if (parent.get(to) === from) routed.add(to);
+        else if (parent.get(from) === to) routed.add(from);
+      }
+    }
     for (const s of topology.spawns) {
+      // The message already joins this pair. Avoid a third rail through the controls.
+      if (routed.has(s.to) && !topology.groupOf.has(s.to)) continue;
       const source = (live && topology.groups.find(group => group.parentId === s.from)?.id) || s.from, target = topology.groupOf.get(s.to) ?? s.to;
       if (source === target) continue;
       const id = `spawn:${source}:${target}`;
@@ -183,17 +232,17 @@ export function AgentGraphCanvas({
       } as Edge);
     }
     const ids = new Set(layout.positions.keys());
-    const messages = new Map<string, AgentMessageEdge>();
-    for (const e of edges) {
-      if (e.kind === "spawn" || e.from === e.to || !ids.has(e.from) || !ids.has(e.to)) continue;
+    for (const e of messages) {
+      if (!ids.has(e.from) || !ids.has(e.to)) continue;
       if (!onInspectEdge && ![selectedId, hovered?.id].some(id => id === e.from || id === e.to)) continue;
-      const id = JSON.stringify([e.kind, e.from, e.to, !!e.planned]);
-      const prior = messages.get(id);
-      const count = (prior?.data?.count ?? 0) + Math.max(1, e.count ?? 1);
-      const color = MESSAGE_EDGE_COLOR[e.kind] ?? MESSAGE_EDGE_COLOR.message;
-      const title = `${e.planned ? "Planned route" : e.kind === "delegation" ? "Delegation" : "Message"} from ${label(e.from)} to ${label(e.to)}`;
-      messages.set(id, {
-        id,
+      const child = parent.get(e.to) === e.from ? e.to : parent.get(e.from) === e.to ? e.from : null;
+      const lane = inspectRoutes && child && !topology.groupOf.has(child)
+        ? child === e.to ? "out" : "in"
+        : undefined;
+      const color = MESSAGE_EDGE_COLOR[e.kind];
+      const fresh = !e.planned && !!e.at && clock >= e.at && clock - e.at < 5000;
+      const edge: AgentMessageEdge = {
+        id: e.id,
         source: e.from,
         target: e.to,
         type: "agentMessage",
@@ -201,14 +250,14 @@ export function AgentGraphCanvas({
         focusable: false,
         zIndex: 0,
         markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color },
-        ariaLabel: `${e.kind === "delegation" ? "Delegation" : "Message"} from ${byId.get(e.from)?.label ?? e.from} to ${byId.get(e.to)?.label ?? e.to}${count > 1 ? `, ${count} times` : ""}`,
-        data: { kind: e.kind, count, label: e.label ?? prior?.data?.label, title, planned: e.planned,
-          fresh: prior?.data?.fresh || (!e.planned && !!e.lastEventAt && clock >= e.lastEventAt && clock - e.lastEventAt < 5000),
+        ariaLabel: e.count > 1 ? `${e.title}, ${e.count} times` : e.title,
+        data: { kind: e.kind, lane, count: e.count, label: e.label, title: e.title, planned: e.planned, fresh,
           onOpen: onInspectEdge ? () => onInspectEdge(e.from, e.to) : undefined },
-      });
+      };
+      out.push(edge);
     }
-    return [...out, ...messages.values()];
-  }, [layout, topology, edges, byId, selectedId, hovered, onInspectEdge, clock]);
+    return out;
+  }, [layout, topology, messages, byId, selectedId, hovered, onInspectEdge, inspectRoutes, clock, live]);
   const [ready, setReady] = useState(false);
   const [shown, setShown] = useState(false);
   const selection = useRef(selectedId);
@@ -328,6 +377,19 @@ export function AgentGraphCanvas({
               ? <LiveAgentCardView agent={agent} parentLabel={byId.get(parentOf.get(agent.id) ?? "")?.label} selected={selectedId === agent.id} now={clock} renderEventIcon={renderEventIcon} onOpen={onSelect ? () => select(agent.id) : undefined} whole={wholeClaims} />
               : <AgentCardView agent={agent} parentLabel={byId.get(parentOf.get(agent.id) ?? "")?.label} selected={selectedId === agent.id} now={clock} direction={direction} onOpen={onSelect ? () => select(agent.id) : undefined} whole={wholeClaims} />}
           </div>
+          {compactRoutes.has(agent.id) && <div className="ag-phone-routes">
+            {compactRoutes.get(agent.id)?.map(route => {
+              const incoming = route.to === agent.id;
+              const peer = byId.get(incoming ? route.from : route.to)!;
+              const title = route.planned ? route.title : `${route.title} · ${route.count}`;
+              return <button type="button" key={route.id} aria-label={title} title={title}
+                onClick={() => onInspectEdge?.(route.from, route.to)}>
+                {incoming ? <ArrowLeft aria-hidden size={14} /> : <ArrowRight aria-hidden size={14} />}
+                <span>{incoming ? "From" : "To"} {peer.label}</span>
+                <b>{route.planned ? "Planned" : route.count}</b>
+              </button>;
+            })}
+          </div>}
         </li>)}
         {nodes.length > PHONE_PAGE && <li className="flex items-center justify-between gap-2 border-t border-border pt-3 text-sm" aria-label="Agent pages">
           <button type="button" className="rounded px-2 py-1 hover:bg-muted disabled:opacity-40 focus-visible:outline" disabled={!first} onClick={() => { setPhonePage(page => page - 1); wrapperRef.current?.querySelector(".ag-phone-list")?.scrollTo({ top: 0 }); }}>Previous</button><span>{first + 1}–{Math.min(nodes.length, first + PHONE_PAGE)} of {nodes.length}</span><button type="button" className="rounded px-2 py-1 hover:bg-muted disabled:opacity-40 focus-visible:outline" disabled={first + PHONE_PAGE >= nodes.length} onClick={() => { setPhonePage(page => page + 1); wrapperRef.current?.querySelector(".ag-phone-list")?.scrollTo({ top: 0 }); }}>Next</button>

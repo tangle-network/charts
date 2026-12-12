@@ -1,3 +1,8 @@
+## 4.0.43
+
+- In left-to-right trees with message inspection, each direction of a conversation gets its own route and count. Small teams keep all their agents visible.
+- Waterfall and version graph rows read motion timing from the mounted chart. Selecting an agent or moving the cursor no longer measures those CSS tokens on every render.
+
 ## 4.0.42
 
 - Trace views and playback speeds use the same segmented control as graph layouts. Tab enters each group on the current selection. Arrow keys, Home and End change it without moving the replay position. The graph labels a single agent in the singular.
