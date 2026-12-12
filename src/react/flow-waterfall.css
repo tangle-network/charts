@@ -63,9 +63,28 @@
 .fw-root .fw-headline { color: var(--fw-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .fw-root .fw-headline::before { content: "·"; margin-right: 8px; }
 .fw-root .fw-tools { display: flex; align-items: center; gap: 8px; }
-.fw-root .fw-views { display: inline-flex; padding: 4px; border-radius: var(--radius-control); background: var(--fw-well); border: 1px solid var(--fw-border); }
-.fw-root .fw-view-button { appearance: none; border: 0; background: transparent; height: 24px; padding: 0 12px; border-radius: var(--radius-tag); font-size: 14px; color: var(--fw-muted); cursor: pointer; transition: background-color var(--motion-control), color var(--motion-control); }
-.fw-root .fw-view-button[aria-checked="true"] { opacity: 1; cursor: default; background: var(--fw-surface); color: var(--fw-text); box-shadow: var(--shadow-card), 0 0 0 1px var(--fw-border); }
+/* Packaged charts also render without a host Tailwind build. Keep view,
+   layout and speed controls on the same surface and type scale there. */
+.fw-root :is(.fw-tools > [role="radiogroup"], .fw-segmented) {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px;
+  border: 1px solid var(--fw-border); border-radius: var(--radius-control); background: var(--fw-well);
+}
+.fw-root :is(.fw-tools, .fw-segmented) [role="radio"] {
+  display: inline-flex; align-items: center; justify-content: center; appearance: none;
+  min-width: 36px; min-height: 30px; padding: 0 12px; white-space: nowrap;
+  font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums;
+  border: 1px solid transparent; border-radius: var(--radius-tag);
+  background: transparent; color: var(--fw-muted); cursor: pointer;
+  transition: background-color var(--motion-control), color var(--motion-control);
+}
+.fw-root :is(.fw-tools, .fw-segmented) [role="radio"][aria-checked="true"] {
+  cursor: default; background: var(--fw-surface); color: var(--fw-accent);
+  border-color: var(--fw-border); box-shadow: var(--shadow-card);
+}
+@media (hover: hover) {
+  .fw-root :is(.fw-tools, .fw-segmented) [role="radio"][aria-checked="false"]:hover { color: var(--fw-text); background: var(--fw-hover); }
+}
+.fw-root :is(.fw-tools, .fw-segmented) [role="radio"][aria-checked="false"]:active { background: var(--fw-border); }
 .fw-root .fw-search { position: relative; display: flex; align-items: center; }
 .fw-root .fw-search-glyph { position: absolute; left: 8px; display: inline-flex; color: var(--fw-muted); pointer-events: none; }
 .fw-root .fw-search-input { appearance: none; width: 200px; height: 32px; padding: 0 12px 0 28px; border: 1px solid var(--fw-border); border-radius: var(--radius-control); background: var(--fw-well); font-size: 14px; }
@@ -362,9 +381,6 @@
 }
 .fw-playback-compact .fw-overview-marks { top: 0; height: 2px; box-shadow: none; }
 .fw-playback-compact .fw-overview-marks > * { display: none; }
-.fw-root .fw-segmented { display: inline-flex; padding: 4px; border-radius: var(--radius-control); background: var(--fw-well); border: 1px solid var(--fw-border); }
-.fw-root .fw-segmented button { appearance: none; border: 0; background: transparent; height: 26px; min-width: 36px; padding: 0 12px; border-radius: var(--radius-tag); font-size: 14px; color: var(--fw-muted); cursor: pointer; font-variant-numeric: tabular-nums; transition: background-color var(--motion-control), color var(--motion-control); }
-.fw-root .fw-segmented button[aria-checked="true"] { background: var(--fw-surface); color: var(--fw-text); box-shadow: var(--shadow-card), 0 0 0 1px var(--fw-border); }
 
 .fw-root .fw-legend button { display: inline-flex; align-items: center; gap: 8px; border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; }
 .fw-root .fw-legend button:is(:hover,:focus-visible) { color: var(--fw-text); border-radius: var(--radius-tag); background: var(--fw-hover); box-shadow: 0 0 0 3px var(--fw-hover); }
@@ -403,12 +419,13 @@
   .fw-root .fw-legends { grid-area: 3 / 1 / auto / -1; margin: 0; gap: 2px 12px; }
   .fw-root .fw-legend { gap: 2px 12px; }
   .fw-root .fw-legend button { min-height: 24px; }
-  .fw-root .fw-tools { grid-area: 2 / 1 / auto / -1; flex-wrap: wrap; }
-  .fw-root .fw-segmented { padding: 2px; }
-  .fw-root .fw-segmented button { min-width: 28px; padding: 0 6px; }
+  .fw-root .fw-tools { grid-area: 2 / 1 / auto / -1; flex-wrap: wrap; gap: 6px; }
+  .fw-root .fw-tools > [role="radiogroup"] { flex: auto; }
+  .fw-root .fw-tools [role="radio"] { flex: 1 0 auto; padding-inline: 2px; }
+  .fw-root .fw-segmented [role="radio"] { min-width: 32px; padding-inline: 5px; }
   .fw-root .fw-playback.fw-playback-compact { padding: 8px; gap: 2px 6px; }
   .fw-root .fw-playback-compact .fw-overview { margin-top: 0; }
-  .fw-root .fw-search-input { width: 120px; }
+  .fw-root .fw-search-input { width: clamp(104px, 35cqi, 120px); }
   .fw-root .fw-axis-label { border: 0; padding: 0; }
   .fw-root :is(.fw-tick:not(:first-child), .fw-tick-utc:not([data-lead])) { transform: translate(-50%, -50%); }
   .fw-root .fw-row { transform: none; top: var(--row-y); contain: style; }

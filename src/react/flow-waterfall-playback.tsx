@@ -1,4 +1,5 @@
 import type { CSSProperties, RefObject } from 'react'
+import { SegmentedControl } from '@tangle-network/ui/primitives'
 import { EndGlyph, FitGlyph, PauseGlyph, PlayGlyph, RestartGlyph, ZoomInGlyph, ZoomOutGlyph } from './flow-waterfall-icons.js'
 import { type FlowSegment, formatSpanDuration, toneKey } from './flow-waterfall-model.js'
 import type { FlowView } from './flow-waterfall-row.js'
@@ -50,9 +51,9 @@ export function PlaybackBar({ view, playing, limit, clockMs, speed, zoom, marks,
       <button type="button" className="fw-icon-button" aria-label="Restart" title="Replay from the start" disabled={limit === 0}
         onClick={onRestart}><RestartGlyph /></button>
       {compact
-        ? <div className="fw-segmented" role="radiogroup" aria-label="Playback speed">
-          {speeds.map(value => <button key={value} type="button" role="radio" aria-checked={speed === value} onClick={() => onSpeed(value)}>{value}x</button>)}
-        </div>
+        ? <SegmentedControl className="fw-segmented" aria-label="Playback speed" value={String(speed)}
+          onValueChange={value => onSpeed(Number(value))}
+          options={speeds.map(value => ({ value: String(value), label: value + 'x' }))}/>
         : <label className="fw-speed"><span className="fw-sr-only">Playback speed</span>
           <select aria-label="Playback speed" value={speed} onChange={event => onSpeed(Number(event.target.value))}>
             {speeds.map(value => <option key={value} value={value}>{value}x</option>)}

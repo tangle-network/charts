@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { statusMeta } from '@tangle-network/ui/run/status-meta'
+import { SegmentedControl } from '@tangle-network/ui/primitives'
 import { type FlowMarker, type FlowSpan, type FlowTrace, reportedCount, sumReportedCounts } from '../flow-trace.js'
 import { FlowBody, ROW_HEIGHT } from './flow-waterfall-body.js'
 import { SpanCard } from './flow-waterfall-card.js'
@@ -169,10 +170,9 @@ function OutcomeLegend({ agents, selected, onFilter, neutral }: { neutral: boole
   </ul>
 }
 function ViewControl({ view, graph, onChange }: { view: FlowView; graph: boolean; onChange: (view: FlowView) => void }) {
-  return <div className="fw-views" role="radiogroup" aria-label="Trace view">
-    {(['agents', 'spans', ...(graph ? ['graph'] : [])] as FlowView[]).map(option => <button key={option} type="button" role="radio" aria-checked={view === option} disabled={view === option}
-      className="fw-view-button" onClick={() => onChange(option)}>{option === 'agents' ? 'Agents' : option === 'spans' ? 'Steps' : 'Graph'}</button>)}
-  </div>
+  const options: { value: FlowView; label: string }[] = [{ value: 'agents', label: 'Agents' }, { value: 'spans', label: 'Steps' }]
+  if (graph) options.push({ value: 'graph', label: 'Graph' })
+  return <SegmentedControl className="fw-views" aria-label="Trace view" value={view} onValueChange={onChange} options={options}/>
 }
 /** Shared trace inspector: the agent timeline and the span waterfall over one clock.
  * Data remains producer-owned; playback, zoom and folding change presentation only. */
