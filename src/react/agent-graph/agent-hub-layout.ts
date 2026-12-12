@@ -57,11 +57,29 @@ export interface HubMetrics {
   cellY: number;
   tile: number;
   hubTile: number;
-  /** Room under a tile for its two label lines. */
+  /** Room below the tile for its name and caption. */
   label: number;
 }
 
-export const HUB_METRICS: HubMetrics = { cellX: 184, cellY: 140, tile: 48, hubTile: 60, label: 34 };
+/** Cell pitch leaves an open routing channel between the 176px names.
+ * When space is scarce, shorten the caption and the tile before the type.
+ * Never feed the measured height back into the intrinsic height of a flex
+ * child. The parent may constrain the graph or allow it to size itself. */
+export function hubFrame(layout: Pick<HubLayout, "minCol" | "maxCol" | "minRow" | "maxRow">, width: number, height: number) {
+  const columns = Math.max(1, layout.maxCol - layout.minCol + 1);
+  const rows = Math.max(1, layout.maxRow - layout.minRow + 1);
+  const cellX = Math.max(202, Math.min(268, Math.floor(width / columns)));
+  const w = columns * cellX;
+  const list = width > 0 && (width < 600 || width / w < .82);
+  const scale = width ? Math.max(.82, Math.min(1, width / w)) : 1;
+  const naturalHeight = Math.ceil(rows * 154 * scale);
+  const cellY = Math.max(116, Math.min(178, Math.floor((height || naturalHeight) / scale / rows)));
+  const compact = cellY < 150;
+  const metrics: HubMetrics = compact
+    ? { cellX, cellY, tile: 40, hubTile: 46, label: 46 }
+    : { cellX, cellY, tile: 48, hubTile: 58, label: 78 };
+  return { w, h: rows * cellY, metrics, list, compact, naturalHeight, scale };
+}
 
 const key = (col: number, row: number) => `${col},${row}`;
 

@@ -5,7 +5,7 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayou
 import type { AgentGraphEdge, AgentGraphNode } from "./agent-graph-layout";
 import { AGENT_HUB_CSS } from "./agent-hub-css";
 import {
-  type AgentGraphCall, type AgentGraphTool, HUB_METRICS as metrics, type HubMetrics, layoutHub, orthogonalPath, YOU_ID,
+  type AgentGraphCall, type AgentGraphTool, hubFrame, layoutHub, orthogonalPath, YOU_ID,
 } from "./agent-hub-layout";
 import { CALL_COLOR, CALL_LABEL, type HubEntity, HubNode, HubPopover } from "./agent-hub-parts";
 import { agentQuietActivity, tokenMilliseconds, useMotionAllowed } from "./run-ui-state";
@@ -13,9 +13,6 @@ import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
 import { RunStatusIcon, statusMeta } from "@tangle-network/ui/run/status-meta";
 import { fmtCost } from "./format";
 import { cornerAnchor } from "./canvas-theme";
-
-const PAD_X = 84;
-const PAD_Y = 36;
 
 export interface AgentHubCanvasProps {
   nodes: readonly AgentGraphNode[];
@@ -32,17 +29,21 @@ export interface AgentHubCanvasProps {
   className?: string;
 }
 
-function useWidth(ref: RefObject<HTMLElement | null>) {
-  const [width, setWidth] = useState(0);
+function useCanvasBox(ref: RefObject<HTMLElement | null>) {
+  const [box, setBox] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    setWidth(el.clientWidth);
-    const observer = new ResizeObserver(([entry]) => setWidth(entry!.contentRect.width));
+    const measure = () => {
+      const width = el.clientWidth, height = el.clientHeight;
+      setBox(old => old.width === width && old.height === height ? old : { width, height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
   }, [ref]);
-  return width;
+  return box;
 }
 
 function CallStroke({ call, d, length, now, forward, animate }: { call: AgentGraphCall; d: string; length: number; now: number; forward: boolean; animate: boolean }) {
@@ -81,7 +82,7 @@ function CallStroke({ call, d, length, now, forward, animate }: { call: AgentGra
 export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const { nodes, edges, tools = [], calls = [], you, now: nowProp, title = "Agent graph", selectedId, onSelect, className } = props;
   const wrap = useRef<HTMLDivElement>(null);
-  const width = useWidth(wrap);
+  const { width, height } = useCanvasBox(wrap);
   const now = useRunNow(nowProp);
   const [hover, setHover] = useState<string | null>(null);
   const [selection, setSelection] = useState<{ id: string; invoker?: HTMLButtonElement } | null>(selectedId ? { id: selectedId } : null);
@@ -104,10 +105,9 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
     return summaries;
   }, [visibleCalls]);
 
-  const span = (m: HubMetrics) => ({ w: (layout.maxCol - layout.minCol) * m.cellX + PAD_X * 2, h: (layout.maxRow - layout.minRow) * m.cellY + PAD_Y * 2 + m.hubTile + m.label });
-  const { w, h } = span(metrics);
-  const list = width > 0 && (width < 600 || width / w < .85);
-  const scale = width ? Math.max(.85, Math.min(1, width / w)) : 1;
+  const { w, h, scale, list, metrics, compact, naturalHeight } = useMemo(
+    () => hubFrame(layout, width, height), [layout, width, height],
+  );
 
   const entities = useMemo(() => {
     const map = new Map<string, HubEntity>();
@@ -125,8 +125,10 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   }, [layout, nodes, tools, you, now, callSummaries]);
 
   const { positions, routes } = useMemo(() => {
-    const positions = new Map(layout.placements.map(p => [p.id, { x: (p.col - layout.minCol) * metrics.cellX + PAD_X, y: (p.row - layout.minRow) * metrics.cellY + PAD_Y + metrics.hubTile / 2, tile: p.kind === "hub" ? metrics.hubTile : p.kind === "you" ? metrics.tile - 8 : metrics.tile }]));
-    const bounds = layout.placements.map(p => { const { x, y, tile } = positions.get(p.id)!; return { id: p.id, tile: { left: x - tile / 2 - 4, right: x + tile / 2 + 4, top: y - tile / 2 - 4, bottom: y + tile / 2 + 4 }, label: { left: x - (p.kind === "tool" || p.kind === "you" ? 70 : 92), right: x + (p.kind === "tool" || p.kind === "you" ? 70 : 92), top: y + tile / 2 + 4, bottom: y + tile / 2 + (p.kind === "tool" || p.kind === "you" ? 30 : 64) } }; });
+    const positions = new Map(layout.placements.map(p => [p.id, { x: (p.col - layout.minCol + .5) * metrics.cellX, y: (p.row - layout.minRow + .5) * metrics.cellY - metrics.label / 2, tile: p.kind === "hub" ? metrics.hubTile : p.kind === "you" ? metrics.tile - 8 : metrics.tile }]));
+    // Phone lists keep keyboard positions without routing hidden SVGs.
+    if (list || !width) return { positions, routes: new Map<string, ReturnType<typeof orthogonalPath>>() };
+    const bounds = layout.placements.map(p => { const { x, y, tile } = positions.get(p.id)!; return { id: p.id, tile: { left: x - tile / 2 - 4, right: x + tile / 2 + 4, top: y - tile / 2 - 4, bottom: y + tile / 2 + 4 }, label: { left: x - (p.kind === "tool" || p.kind === "you" ? 70 : 92), right: x + (p.kind === "tool" || p.kind === "you" ? 70 : 92), top: y + tile / 2 + 4, bottom: y + tile / 2 + metrics.label } }; });
     let lanes = 0;
     const routes = new Map(layout.links.map(link => {
       const a = positions.get(link.from)!, b = positions.get(link.to)!;
@@ -135,7 +137,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
       return [`${link.from}|${link.to}`, orthogonalPath(a, b, b.y < a.y, lane, 10, bounds.flatMap(rect => [...(rect.id === link.from || rect.id === link.to ? [] : [rect.tile]), rect.label]))];
     }));
     return { positions, routes };
-  }, [layout, metrics]);
+  }, [layout, metrics, list, width]);
   const at = (id: string) => positions.get(id)!;
 
   const edgeState = (from: string, to: string) => {
@@ -221,7 +223,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
           {cost !== undefined && cost > 0 && <span title="Total recorded agent cost"><b>{fmtCost(cost)}</b> cost</span>}
         </span>
       </header>
-      <div ref={wrap} className={`ag-canvas-wrap${list ? " ag-list-mode" : ""}`} style={list ? undefined : { height: h * scale }} onKeyDown={(e) => { if (e.key === "Escape") setSelection(null); }}>
+      <div ref={wrap} className={`ag-canvas-wrap${list ? " ag-list-mode" : ""}`} style={list ? undefined : { height: naturalHeight }} onKeyDown={(e) => { if (e.key === "Escape") setSelection(null); }}>
         {list ? <><ul className="ag-mobile">{[...entities.values()].filter(e => e.agent).sort((a, b) => {
           const rank = (e: HubEntity) => e.status === "needs-you" ? 0 : e.status === "failed" ? 1 : e.quiet ? 2 : e.status === "waiting" ? 3 : e.status === "running" ? 4 : 5;
           return rank(a) - rank(b);
@@ -231,7 +233,9 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
             onOpen={element => openNode(entity.id, element)} onHover={() => {}} onKeyDown={keydown(entity.id)} />
           <div className="ag-tools">{tools.filter(t => visibleCalls.some(c => c.from === entity.id && c.to === t.id || c.to === entity.id && c.from === t.id)).map(t =>
             <button ref={buttonRef(t.id)} type="button" key={t.id} onClick={event => openNode(t.id, event.currentTarget)}>{t.label}</button>)}</div>
-        </li>)}</ul>{availableTools.length > 0 && <div className="ag-available"><span>Available tools</span><div className="ag-tools">{availableTools.map(tool => <button ref={buttonRef(tool.id)} type="button" key={tool.id} onClick={event => openNode(tool.id, event.currentTarget)}>{tool.label}</button>)}</div></div>}</> : <div className="ag-canvas" style={{ width: w, height: h, transform: `scale(${scale})` }}>
+        </li>)}</ul>{availableTools.length > 0 && <div className="ag-available"><span>Available tools</span><div className="ag-tools">{availableTools.map(tool => <button ref={buttonRef(tool.id)} type="button" key={tool.id} onClick={event => openNode(tool.id, event.currentTarget)}>{tool.label}</button>)}</div></div>}</> : (
+          <div className="ag-stage" data-density={compact ? "compact" : "full"} style={{ width: w * scale, height: h * scale }}>
+          <div className="ag-canvas" style={{ width: w, height: h, transform: `scale(${scale})` }}>
           <svg className="ag-edges" width={w} height={h} aria-hidden>
             {layout.links.map((l) => {
               const { d, length } = routes.get(`${l.from}|${l.to}`)!;
@@ -254,10 +258,10 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
               selected={open === p.id} buttonRef={buttonRef(p.id)}
               onOpen={element => openNode(p.id, element)} onHover={(on) => setHover((prev) => (on ? p.id : prev === p.id ? null : prev))} onKeyDown={keydown(p.id)} />;
           })}
-        </div>}
+          </div></div>)}
         {popover}
       </div>
-      {!list && <ul className="ag-legend" aria-label="Edge colours">
+      {!list && visibleCalls.length > 0 && <ul className="ag-legend" aria-label="Edge colours">
         {(["call", "answer", "needs-you", "failed"] as const).map((k) => <li key={k}><span className="ag-legend-line" style={{ background: CALL_COLOR[k] }} />{CALL_LABEL[k]}</li>)}
       </ul>}
     </section></HoverCard>

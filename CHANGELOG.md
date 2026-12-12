@@ -1,3 +1,8 @@
+## 4.0.38
+
+- Hub arranges agents around the center of the available space. Constrained panes use shorter captions to keep agent names and status marks visible. The legend appears when there are calls to explain.
+- Wide trees open on the lead at readable scale and retain the user's position as activity arrives.
+
 ## 4.0.37
 
 - Agent graphs can open a directional conversation from a connection or its keyboard-accessible badge. Timestamped messages highlight their route on arrival. Declared routes can be marked as planned.

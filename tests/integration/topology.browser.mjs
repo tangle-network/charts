@@ -4,6 +4,32 @@ import { spawn } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 
+async function proveNestedTeam(page, theme, output) {
+  await page.goto(`${base}/?id=topology&team=1&layout=hub&globals=agent-${theme}`)
+  const viewport = page.locator('.ag-canvas-wrap')
+  await page.waitForFunction(() => document.querySelectorAll('.ag-stage .ag-node').length === 22)
+  const bounds = await viewport.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    const nodes = [...el.querySelectorAll('.ag-node')].map(node => node.getBoundingClientRect())
+    const left = Math.min(...nodes.map(n => n.left)) - box.left
+    const right = box.right - Math.max(...nodes.map(n => n.right))
+    const cut = nodes.filter(n => n.left < box.left || n.right > box.right || n.top < box.top || n.bottom > box.bottom)
+    return { left, right, cut: cut.length, overflow: el.scrollHeight - el.clientHeight }
+  })
+  assert.ok(Math.abs(bounds.left - bounds.right) < 2 && bounds.cut === 0 && bounds.overflow <= 1, JSON.stringify(bounds))
+  await page.screenshot({ path: `${output}/nested-hub-${theme}.png` })
+  await page.getByRole('button', { name: 'Switch layout', exact: true }).click()
+  await page.locator('.agent-graph[data-layout="ready"]').waitFor()
+  const lead = page.locator('.react-flow__node[data-id="agent-0"]')
+  await lead.waitFor()
+  await page.waitForFunction(() => {
+    const v = document.querySelector('.ag-graph-viewport')?.getBoundingClientRect()
+    const n = document.querySelector('.react-flow__node[data-id="agent-0"]')?.getBoundingClientRect()
+    return n?.width && v?.width && n.left >= v.left && n.right <= v.right && n.top >= v.top && n.bottom <= v.bottom
+  })
+  await page.screenshot({ path: `${output}/nested-tree-${theme}.png` })
+}
+
 async function proveCompactTopology(page, width, theme, output) {
   await page.goto(`${base}/?id=topology&compact=1&large=1&quiet=1&globals=agent-${theme}`)
   await page.locator(`.ag-topology[data-layout="${width < 600 ? 'list' : 'ready'}"]`).waitFor()
@@ -143,6 +169,7 @@ try {
     currentPage = page
     page.on('pageerror', error => errors.push(error.message))
     const ready = () => page.locator(`.agent-graph[data-layout="${width < 600 ? 'list' : 'ready'}"]`).waitFor()
+    if (width > 600) await proveNestedTeam(page, theme, output)
     await page.goto(`${base}/?id=topology&globals=agent-${theme}`)
     await ready()
     assert.deepEqual(await page.locator('[data-host-canary]').evaluate(el => ({ display: getComputedStyle(el).display, fontSize: getComputedStyle(el).fontSize })), { display: 'flex', fontSize: '17px' }, 'graph CSS preserves host utilities')
