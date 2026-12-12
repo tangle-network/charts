@@ -14,6 +14,8 @@ A row in `HBars` can include `reference: { label: "Target", value: 15 }`. The ch
 
 `FlowWaterfall` accepts optional `graph` and `latestEvents` React nodes. Supplying `graph` adds Graph to its existing Agents/Steps view control, including `defaultView="graph"`. The trace clock and controlled selection survive switches. Graph hides waterfall-only controls; `latestEvents` stays mounted in the header across all views. With `startedAt` (epoch ms of trace time 0) the axis adds a row of UTC wall-clock ticks (`HH:MMZ`, one per minute) under its relative ticks.
 
+When `onSelect` opens your own agent reader, pass `externalAgentReader` to both `FlowWaterfall` and `AgentGraph`. Pointer and keyboard activation can reopen the same agent immediately. The waterfall keeps hover previews and preserves your zoom while you inspect a span.
+
 Five figures cover the decisions a benchmark reader makes:
 
 | Figure | Question |

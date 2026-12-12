@@ -1,3 +1,7 @@
+## 4.0.40
+
+- A timeline can open a host agent reader on every click, Enter or Space. With `externalAgentReader` and `onSelect`, inspecting a span keeps the current zoom and clears the hover preview.
+
 ## 4.0.39
 
 - Compare an individual horizontal bar with a labeled reference value. The tick and its text use the same scale and formatter as the measurements.
