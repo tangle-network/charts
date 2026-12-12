@@ -12,7 +12,7 @@ import {
   useInternalNode,
 } from "@xyflow/react";
 import { RunStatusIcon, statusMeta } from "@tangle-network/ui/run/status-meta";
-import { ChevronDown } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
 import { ambientStyle, syncAmbient, agentQuietActivity } from "./run-ui-state";
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
 import { MOTION_CONTROL } from "./motion";
@@ -191,7 +191,7 @@ export function AgentFrameBox({ data }: NodeProps<AgentFrameNode>) {
 }
 
 export type AgentMessageEdge = Edge<
-  { kind: Exclude<AgentGraphEdgeKind, "spawn">; count?: number; label?: string; planned?: boolean; title?: string; fresh?: boolean; onOpen?: () => void },
+  { kind: Exclude<AgentGraphEdgeKind, "spawn">; count?: number; label?: string; planned?: boolean; title?: string; fresh?: boolean; lane?: "in" | "out"; onOpen?: () => void },
   "agentMessage"
 >;
 
@@ -252,14 +252,40 @@ export function messageCurve(a: Box, b: Box) {
   };
 }
 
+/** In a left-to-right tree the end of each child's incoming corridor is
+ * exclusive to that child. Anchor both buttons there so that long, sloping
+ * links cannot stack over a sibling, a team caption, or one another. */
+function familyRoute(a: Box, b: Box, lane: "in" | "out") {
+  const outgoing = lane === "out";
+  const parent = outgoing ? a : b, child = outgoing ? b : a;
+  const x = parent.x + parent.w;
+  const end = child.x;
+  if (end - x < 116) return;
+  const offset = outgoing ? -18 : 18;
+  const startY = parent.y + parent.h / 2 + offset;
+  const endY = child.y + child.h / 2 + offset;
+  const turn = end - 78;
+  const one = x + (turn - x) / 2;
+  return {
+    path: outgoing
+      ? `M${x + 3},${startY} C${one},${startY} ${one},${endY} ${turn},${endY} H${end - 5}`
+      : `M${end - 3},${endY} H${turn} C${one},${endY} ${one},${startY} ${x + 5},${startY}`,
+    mid: { x: end - 44, y: endY },
+  };
+}
+
 export function AgentMessageEdgeView({ id, source, target, data, markerEnd }: EdgeProps<AgentMessageEdge>) {
   const from = useInternalNode(source);
   const to = useInternalNode(target);
   if (!from || !to || !data) return null;
-  const { path, mid } = messageCurve(boxOf(from), boxOf(to));
+  const a = boxOf(from), b = boxOf(to);
+  const route = data.lane && familyRoute(a, b, data.lane);
+  const { path, mid } = route ?? messageCurve(a, b);
+  const Arrow = data.lane === "in" ? ArrowLeft : ArrowRight;
   const color = MESSAGE_EDGE_COLOR[data.kind] ?? MESSAGE_EDGE_COLOR.message;
   const count = data.count ?? 1;
 
+  const title = data.title && !data.planned ? `${data.title} · ${count}` : data.title;
   const Badge = data.onOpen ? "button" : "div";
   return (
     <>
@@ -273,16 +299,24 @@ export function AgentMessageEdgeView({ id, source, target, data, markerEnd }: Ed
       {(count > 1 || data.onOpen) && (
         <EdgeLabelRenderer>
           <Badge
-            aria-label={data.onOpen ? data.title : undefined}
+            type={data.onOpen ? "button" : undefined}
+            aria-label={data.onOpen ? title : undefined}
             onClick={data.onOpen}
-            title={data.label ? `${data.label} ×${count}` : `${count} ${data.kind}s`}
-            className="nodrag nopan pointer-events-auto absolute rounded-full border bg-card px-1.5 font-medium text-[10px] text-muted-foreground tabular-nums leading-4 shadow-sm"
+            title={title ?? data.label ?? `${count} ${data.kind}s`}
+            className="nodrag nopan pointer-events-auto absolute rounded-full border bg-card px-1.5 font-medium text-muted-foreground tabular-nums leading-4 shadow-sm focus-visible:outline"
+            data-direction={route ? data.lane : undefined}
+            data-fresh={data.fresh || undefined}
             style={{
               transform: `translate(-50%, -50%) translate(${mid.x}px, ${mid.y}px)`,
-              borderColor: color,
+              borderColor: data.fresh ? "var(--surface-info-text)" : color,
+              fontSize: route ? 12 : 10,
+              display: "inline-flex", alignItems: "center", gap: 4,
+              whiteSpace: "nowrap", height: route ? 26 : 20,
+              cursor: data.onOpen ? "pointer" : "default",
+              color: data.fresh ? "var(--surface-info-text)" : undefined,
             }}
           >
-            {data.planned ? "Planned" : count > 1 ? `×${count}` : "→"}
+            {data.planned ? "Planned" : route ? <><Arrow aria-hidden size={13} />{count}</> : count > 1 ? `×${count}` : <ArrowRight aria-hidden size={12} style={{ transform: `rotate(${Math.atan2(b.y + b.h / 2 - a.y - a.h / 2, b.x + b.w / 2 - a.x - a.w / 2)}rad)` }} />}
           </Badge>
         </EdgeLabelRenderer>
       )}

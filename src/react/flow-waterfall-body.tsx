@@ -123,7 +123,7 @@ export function FlowBody(props: BodyProps) {
   const links = useMemo(() => linksFor(rows, props.byId, view), [rows, props.byId, view])
   const matched = useMemo(() => searching ? searchMatchIds(rows, props.query, props.matchSpan) : undefined, [searching, rows, props.query, props.matchSpan])
   const index = useMemo(() => new Map(rows.map((row, i) => [row.id, i])), [rows])
-  const motion = useRowMotion(rows, surface.current)
+  const motion = useRowMotion(rows, surface)
 
   const [jumped, setJumped] = useState<FlowMarker>()
 

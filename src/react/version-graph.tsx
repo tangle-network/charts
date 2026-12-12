@@ -130,7 +130,7 @@ export function VersionGraph({
   const pane = useRef<HTMLDivElement>(null)
   const focusTarget = useRef<string | null>(null)
   const arrived = useRef(new Set<string>())
-  const motion = useRowMotion(model.nodes, pane.current)
+  const motion = useRowMotion(model.nodes, pane)
   const [scrollTop, setScrollTop] = useState(0)
   const first = Math.max(0, tops.findIndex(top => top >= scrollTop) - 7)
   const after = tops.findIndex(top => top > scrollTop + maxHeight)
