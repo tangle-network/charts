@@ -1,3 +1,7 @@
+## 4.0.39
+
+- Compare an individual horizontal bar with a labeled reference value. The tick and its text use the same scale and formatter as the measurements.
+
 ## 4.0.38
 
 - Pick out restarts on a separate amber track and filter to the affected agents. Long recordings offer 60× and 300× playback with an elapsed clock.

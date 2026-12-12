@@ -6,6 +6,10 @@
 .ov-hbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; color: var(--chart-live-fg, var(--text-primary)); }
 .ov-hbar-track { height: 8px; border-radius: 3px; background: color-mix(in srgb, var(--chart-live-faint, var(--text-dim)) 14%, transparent); overflow: hidden; }
 .ov-hbar-track > span { display: block; height: 100%; border-radius: 3px; transform-origin: left center; transition: transform var(--motion-stream); }
+.ov-hbar-track:has(> .ov-hbar-tick) { position: relative; overflow: visible; }
+.ov-hbar-tick { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 2px; height: 16px; border-radius: 1px; background: var(--chart-live-fg, currentColor); box-shadow: 0 0 0 1px var(--chart-live-surface, Canvas); }
+.ov-hbar-reference { grid-column: 2 / -1; padding-top: 2px; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; color: var(--chart-live-muted, currentColor); overflow-wrap: anywhere; }
+@media (forced-colors: active) { .ov-hbar-tick { border-inline-start: 2px solid CanvasText; } }
 .ov-hbar-value { font-size: 14px; line-height: 20px; font-family: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--chart-live-fg, var(--text-primary)); }
 .ov-hbar-note { grid-column: 1 / -1; font-size: 14px; color: var(--chart-live-faint, var(--text-dim)); }
 @media (prefers-reduced-motion: reduce) { .ov-hbar-track > span { transition: none; } }
