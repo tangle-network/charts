@@ -4,7 +4,7 @@ import { BookOpen, Brain, FlaskConical, Hammer, Hourglass, type LucideIcon, Mess
 import type { ReactNode } from "react";
 import { useRef } from "react";
 import type { AgentGraphActivity, AgentGraphDirection, AgentGraphEvent, AgentGraphNode } from "./agent-graph-layout";
-import { agentStatus, agentDescription, failureReason, Handles, knownCost, StatusGlyph, cardBorder } from "./agent-graph-parts";
+import { agentStatus, agentDescription, failureReason, Handles, knownCost, recordedWork, StatusGlyph, cardBorder } from "./agent-graph-parts";
 import { SELECTION_OUTLINE } from "./canvas-theme";
 import { fmtEventTime } from "./format";
 import { shortModel, toolLabel } from "./naming";
@@ -41,7 +41,8 @@ export function LiveAgentCardView({ agent, selected, direction = "TB", now: fixe
   const s = agentStatus(agent.status);
   const meta = [agent.harness, agent.model ? shortModel(agent.model) : undefined, agent.effort].filter(Boolean).join(" · ");
   const events = (agent.events ?? []).slice(-1);
-  const cost = knownCost(agent.costUsd);
+  const cost = knownCost(agent);
+  const work = recordedWork(agent);
   const metrics = [cost, agent.startedAt != null ? `${fmtEventTime(agent.startedAt, now, false)} elapsed` : undefined, Number.isFinite(agent.commits) ? `${agent.commits} ${agent.commits === 1 ? "commit" : "commits"}` : undefined].filter(Boolean).join(" · ");
   const said = failed ? failureReason(agent) : settled ? agent.result ?? undefined : agent.turn ?? undefined;
   return (
@@ -52,12 +53,13 @@ export function LiveAgentCardView({ agent, selected, direction = "TB", now: fixe
         title={agentDescription(agent)}
         style={{ boxShadow: RESTING_SHADOW, ...cardBorder(agent.status), ...(selected ? SELECTION_OUTLINE : {}), ["--ag-status" as string]: s.color }}>
         <div className="ag-live-head">
-          <span className="ag-live-mark grayscale hover:grayscale-0"><AgentMark agent={agent} layout="tree" size={18} /></span>
+          <span className="ag-live-mark"><AgentMark agent={agent} layout="tree" size={18} /></span>
           <span className="ag-live-glyph" title={quiet?.label ?? s.label}><StatusGlyph status={agent.status} size={14} /></span>
           <span className="ag-live-name" title={parentLabel ? `${parentLabel} / ${agent.label}` : agent.label}>{parentLabel && <span className="ag-parent-label">{parentLabel} / </span>}{agent.label}</span>
           {!settled && quiet && <span className="ag-live-quiet">{quiet.label}</span>}
         </div>
         {!settled && (meta || metrics) && <span className="ag-live-meta" title={[meta, metrics].filter(Boolean).join(" · ")}>{[meta, metrics].filter(Boolean).join(" · ")}</span>}
+        {work && <span className="ag-live-work">{work}</span>}
         {(said || cost || !settled) && <div className="ag-live-thinking-row">
           {said && <p className={`ag-live-thinking${failed ? " ag-live-failure" : ""}`} data-whole={whole || undefined} title={said}>{toolLabel(said)}</p>}
           {settled && cost && <span className="ag-live-chip-cost" title="Cost">{cost}</span>}

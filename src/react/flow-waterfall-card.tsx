@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { RunStatusIcon, runStatus, statusMeta } from '@tangle-network/ui/run/status-meta'
 import type { FlowSpan } from '../flow-trace.js'
 import { CloseGlyph, KindGlyph } from './flow-waterfall-icons.js'
-import { type FlowWaterfallRow, agentSummary, percentile, rowCostText, formatCount, formatSpanDuration, spanFact, spanRunning, toneKey } from './flow-waterfall-model.js'
+import { type FlowWaterfallRow, agentSummary, restartCount, percentile, rowCostText, formatCount, formatSpanDuration, spanFact, spanRunning, toneKey } from './flow-waterfall-model.js'
 import { toolLabel } from './agent-graph/naming.js'
 import { HBars } from './live.js'
 
@@ -52,7 +52,7 @@ function metrics(row: FlowWaterfallRow, clockMs: number, withFacts: boolean) {
   if (counts?.model) out.push(['Model calls', counts.model.toLocaleString()])
   if (counts?.tool) out.push(['Tool calls', counts.tool.toLocaleString()])
   if (counts?.failed) out.push(['Failures', plural(counts.failed, 'failed step')])
-  const restarts = span.marks?.filter(mark => mark.kind === 'restart').length ?? 0
+  const restarts = restartCount(row)
   if (counts?.retried || restarts) out.push(['Retries', [counts?.retried ? plural(counts.retried, 'step retried', 'steps retried') : '', restarts ? plural(restarts, 'restart') : ''].filter(Boolean).join(' · ')])
   if (row.hasChildren) out.push(['Steps', row.descendants.toLocaleString()])
 
@@ -88,7 +88,8 @@ export function SpanCard({ id, row, agent, clockMs, mode, onClose, renderIcon, c
     const whoState = runStatus(who.span.status ?? 'unknown')
     const stop = (span: FlowSpan) => spanRunning(span) ? Math.max(span.endMs, clockMs) : span.endMs
     const cost = who.span.costUsd ?? who.rollupCostUsd
-    const facts = [formatSpanDuration(Math.max(0, stop(who.span) - who.span.startMs)), cost ? rowCostText(who, cost) : '', who.span.detail].filter(Boolean).join(' · ')
+    const restarts = restartCount(who)
+    const facts = [formatSpanDuration(Math.max(0, stop(who.span) - who.span.startMs)), cost != null ? rowCostText(who, cost) : '', restarts ? plural(restarts, 'restart') : '', who.span.detail].filter(Boolean).join(' · ')
     const reason = spanFact(who.span, 'Failure') ?? (whoState === 'failed' ? who.span.output : undefined)
     const team = who.id.startsWith('family:') ? agentSummary(who).join(' · ') : undefined
     const kind = span.kind === 'model' ? 'Thinking' : toolLabel(span.name)
@@ -100,7 +101,7 @@ export function SpanCard({ id, row, agent, clockMs, mode, onClose, renderIcon, c
           <span className="fw-card-state" title={statusMeta(whoState).label}>{whoState === 'running' ? <span className="fw-spinner" data-motion="essential" /> : <RunStatusIcon status={whoState} size={14} aria-hidden />}<span className="fw-sr-only">{statusMeta(whoState).label}</span></span>
           {close}
         </div>
-        {facts && <p className="fw-card-line">{facts}</p>}
+        {facts && <p className="fw-card-line" title={facts}>{facts}</p>}
         {reason || failedStep ? <p className="fw-card-error" title={reason ?? failedStep}>{reason ?? failedStep}</p> : team ? <p className="fw-card-line">{team}</p> : last ? <p className="fw-card-line" title={last}>{last}</p> : null}
       </div>
     )

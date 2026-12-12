@@ -18,6 +18,12 @@ export interface AgentGraphNode {
   /** What it is doing now, or did last — one line. */
   turn?: string | null;
   costUsd?: number | null;
+  /** Whether the recorded price covers only part of the agent's usage. */
+  costBound?: "lower";
+  /** Elapsed time recorded at settlement. Never extrapolated from wall time. */
+  durationMs?: number;
+  /** Number of tool starts reported by this agent. */
+  toolCalls?: number;
   tokens?: number | null;
   /** Recorded metrics with units; retained in pointer and keyboard detail cards. */
   facts?: readonly { label: string; value: string }[];

@@ -7,8 +7,8 @@ import { usePlayback, useTraceClock } from './flow-waterfall-clock.js'
 import { FailGlyph, SearchGlyph, TraceGlyph } from './flow-waterfall-icons.js'
 import { PlaybackBar } from './flow-waterfall-playback.js'
 import {
-  quietActivity, agentViewRows, criticalPathIds, defaultOpenFamilies, busyMs, drawnRow, costSummary, type FlowWaterfallRow, flowWaterfallRows, formatCount, formatSpanDuration, slowestRow, spanFailed, spanRunning,
-  totalsAt, visibleFlowWaterfallRows,
+  quietActivity, restartCount, agentViewRows, criticalPathIds, defaultOpenFamilies, busyMs, drawnRow, costSummary, type FlowWaterfallRow, flowWaterfallRows, formatCount, formatSpanDuration, slowestRow, spanFailed, spanRunning,
+  traceAt, visibleFlowWaterfallRows,
 } from './flow-waterfall-model.js'
 import { HoverCard, HoverCardContent } from '@tangle-network/ui/primitives/hover-card'
 import type { FlowView } from './flow-waterfall-row.js'
@@ -33,6 +33,11 @@ export interface FlowWaterfallProps {
   defaultView?: FlowView
   /** Host graph rendered by the same view control, retaining the trace clock and selection. */
   graph?: ReactNode
+  /** Actions for the graph view. Keep them in the toolbar so they wrap with
+   * the view control instead of covering the graph's own status filters. */
+  graphControls?: ReactNode
+  /** Run-wide actions that stay available across views, such as usage and activity. */
+  headerActions?: ReactNode
   /** Shared feed after the active view, kept mounted across Agents, Steps and Graph. */
   latestEvents?: ReactNode
   /** Host brand marks by span; the inspector draws kind glyphs without it. */
@@ -104,30 +109,34 @@ function usual(values: readonly (string | undefined)[]): string | undefined {
   return values.length > 1 && n !== undefined && n >= 2 && n * 2 >= values.length ? top : undefined
 }
 /** The summary strip: as of the playhead while scrubbing, the producer's totals otherwise. */
-function summaryCells(trace: FlowTrace, at: ReturnType<typeof totalsAt> | undefined, durationMs: number) {
-  const cost = costSummary(at ? at.costUsd : trace.costUsd, trace)
-  const tokens = at ? at.tokens : sumReportedCounts([trace.promptTokens, trace.completionTokens])
-  const modelCalls = reportedCount(at ? at.modelCalls : trace.modelCalls)
-  const toolCalls = reportedCount(at ? at.toolCalls : trace.toolCalls)
+function summaryCells(trace: FlowTrace, replay: boolean, durationMs: number) {
+  const cost = costSummary(trace.costUsd, trace)
+  const tokens = sumReportedCounts([trace.promptTokens, trace.completionTokens])
+  const modelCalls = reportedCount(trace.modelCalls)
+  const toolCalls = reportedCount(trace.toolCalls)
   const observedErrors = trace.spans.filter(span => spanFailed(span) && span.kind !== 'pipeline').length || trace.spans.filter(spanFailed).length
-  const errors = at ? at.errors : trace.errors === undefined ? observedErrors || undefined : reportedCount(trace.errors)
+  const errors = trace.errors === undefined ? observedErrors || undefined : reportedCount(trace.errors)
   const summary: [string, ReactNode, string?][] = [
     ['Duration', formatSpanDuration(durationMs)],
     [cost.label, cost.value, cost.title],
-    ['Tokens', tokens === undefined ? '—' : formatCount(tokens), tokens === undefined ? 'Tokens not reported' : `${tokens.toLocaleString()} tokens`],
-    ['Model calls', modelCalls === undefined ? '—' : modelCalls.toLocaleString(), modelCalls === undefined ? 'Model calls not reported' : at ? 'Reported trace total' : undefined],
-    ['Tool calls', toolCalls?.toLocaleString() ?? '—', toolCalls === undefined ? 'Tool calls not reported' : at ? 'Reported trace total' : undefined],
-    ['Errors', errors?.toLocaleString() ?? '—', errors === undefined ? 'Errors not reported' : at ? 'Reported trace total' : undefined],
+    [replay ? 'Tokens in finished steps' : 'Tokens', tokens === undefined ? '—' : formatCount(tokens), tokens === undefined ? 'Tokens not reported' : `${tokens.toLocaleString()} tokens`],
+    [replay ? 'Model steps' : 'Model calls', modelCalls === undefined ? '—' : modelCalls.toLocaleString(), modelCalls === undefined ? 'Model calls not reported' : undefined],
+    [replay ? 'Tool steps' : 'Tool calls', toolCalls?.toLocaleString() ?? '—', toolCalls === undefined ? 'Tool calls not reported' : undefined],
+    ['Errors', errors?.toLocaleString() ?? '—', errors === undefined ? 'Errors not reported' : undefined],
   ]
   return { cost, tokens, errors, summary }
 }
 const TONE_ORDER = ['failed', 'warn', 'live', 'neutral', 'ok']
 /** The agent view's key: steps in ink over a lifetime track. Lanes without step telemetry are said once, only when there are any. */
-function LaneLegend({ agents, identity }: { agents: FlowWaterfallRow[]; identity: boolean }) {
+function LaneLegend({ agents, identity, compact }: { agents: FlowWaterfallRow[]; identity: boolean; compact: boolean }) {
   const silent = agents.filter(row => row.own.length === 0 && !row.hasAgents).length
   return <ul className="fw-legend fw-kinds" aria-label="Key">
-    <li><span className="fw-swatch-ink" aria-hidden />{identity ? 'Step by agent' : 'Step'}</li>
-    <li><span className="fw-swatch-track" aria-hidden />Lifetime{silent > 0 && <span title="These agents reported no model or tool steps, so only their lifetime is drawn"> · {silent} without step telemetry</span>}</li>
+    <li><span className="fw-swatch-ink" aria-hidden />{identity ? compact ? 'Timed step' : 'Step by agent' : 'Step'}</li>
+    <li><span className="fw-swatch-track" aria-hidden />
+      {silent > 0 ? <span title="These agents reported no model or tool steps, so only their lifetime is drawn">
+        {compact ? `${silent} lifetime only` : `Lifetime · ${silent} without step telemetry`}
+      </span> : 'Lifetime'}
+    </li>
   </ul>
 }
 function MarkerLegend({ markers }: { markers?: FlowMarker[] }) {
@@ -146,10 +155,12 @@ function OutcomeLegend({ agents, selected, onFilter, neutral }: { neutral: boole
     items.set(outcome.label, item)
   }
   if (items.size === 0) return null
+  const restarts = agents.reduce((sum, row) => sum + restartCount(row), 0)
   const failedSteps = agents.reduce((sum, row) => sum + row.own.reduce((n, mark) => n + (mark.kind === 'failed' ? mark.count : 0), 0), 0)
   return <ul className="fw-legend" aria-label="Outcomes">
     {neutral && !items.has("Unknown") && <li><button type="button" aria-pressed={selected === null} onClick={() => onFilter("__all")}><span className="fw-swatch" data-tone="0" data-outcome="neutral" data-ring aria-hidden />All outcomes <b>{agents.length}</b></button></li>}
     {[...items].sort(([a, x], [b, y]) => TONE_ORDER.indexOf(x.tone) - TONE_ORDER.indexOf(y.tone) || a.localeCompare(b)).map(([label, item]) => <li key={label}><button type="button" aria-pressed={selected === label} onClick={() => onFilter(label)}><span className="fw-swatch" data-tone="0" data-outcome={item.tone} data-ring={item.ring || undefined} aria-hidden />{label} <b>{item.count}</b></button></li>)}
+    {restarts > 0 && <li><button type="button" aria-pressed={selected === "__restarts"} onClick={() => onFilter("__restarts")} title="Show agents with recorded restarts"><span className="fw-swatch-restart" aria-hidden />Restarts <b>{restarts.toLocaleString()}</b></button></li>}
     {failedSteps > 0 && <li><button type="button" aria-pressed={selected === "__errors"} onClick={() => onFilter("__errors")}><span className="fw-swatch-step" aria-hidden><FailGlyph /></span>Failed step <b>{failedSteps}</b></button></li>}
   </ul>
 }
@@ -162,7 +173,10 @@ function ViewControl({ view, graph, onChange }: { view: FlowView; graph: boolean
 /** Shared trace inspector: the agent timeline and the span waterfall over one clock.
  * Data remains producer-owned; playback, zoom and folding change presentation only. */
 export function FlowWaterfall({
-  trace, live, startedAt, label = 'Trace waterfall', defaultCollapsed = false, defaultView = 'spans', graph, latestEvents, renderIcon, maxHeight, frameless, onSelect, markers, onTimeChange, position: positionProp, agentFill: fillProp, selectedId, onDeselect, description, summary: showSummary = true, criticalPath = false, query: queryProp, onQueryChange, collapsed: collapsedProp, onCollapsedChange, zoom: zoomProp, onZoomChange, matchSpan,
+  trace, live, startedAt, label = 'Trace waterfall', defaultCollapsed = false, defaultView = 'spans', graph, graphControls,
+  headerActions, latestEvents, renderIcon, maxHeight, frameless, onSelect, markers, onTimeChange, position: positionProp, agentFill: fillProp, selectedId, onDeselect, description,
+  summary: showSummary = true, criticalPath = false, query: queryProp, onQueryChange, collapsed: collapsedProp, onCollapsedChange,
+  zoom: zoomProp, onZoomChange, matchSpan,
 }: FlowWaterfallProps) {
   const root = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -205,23 +219,35 @@ export function FlowWaterfall({
   const win = viewAt(clockMs)
   const limit = Math.max(dataEnd, isLive ? clockMs : 0)
   const resolution = 2 ** Math.round(Math.log2(Math.max(1, (win.endMs - win.startMs) / Math.max(200, trackPx) * 1.5)))
-  const rows = useMemo(() => flowWaterfallRows({ ...trace, totalMs: dataEnd }, resolution), [trace, dataEnd, resolution])
+  const instant = position !== null || playing ? clockMs : null
+  const observed = useMemo(() => instant === null || (!isLive && instant >= dataEnd) ? trace : traceAt(trace, instant), [trace, instant, isLive, dataEnd])
+  const rows = useMemo(() => flowWaterfallRows({ ...observed, totalMs: dataEnd }, resolution), [observed, dataEnd, resolution])
   const byId = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows])
   const critical = useMemo(() => criticalPathIds(rows), [rows])
   const agents = useMemo(() => {
     const pipelines = rows.filter(row => row.kind === 'pipeline')
     return pipelines.length ? pipelines : rows.filter(row => !row.parentId)
   }, [rows])
-  const matchesFilter = (row: FlowWaterfallRow) => !filter || (filter === '__quiet' ? quietActivity(row, clockMs).quiet : filter === '__errors' ? row.span.outcome?.tone === 'failed' || !row.ok || Boolean(row.counts?.failed) : (row.span.outcome?.label ?? 'Unknown') === filter)
+  const matchesFilter = (row: FlowWaterfallRow) => {
+    switch (filter) {
+      case null: return true
+      case '__restarts': return restartCount(row) > 0
+      case '__quiet': return quietActivity(row, clockMs).quiet
+      case '__errors': return row.span.outcome?.tone === 'failed' || !row.ok || Boolean(row.counts?.failed)
+      default: return (row.span.outcome?.label ?? 'Unknown') === filter
+    }
+  }
   const filteredAgents = useMemo(() => agents.filter(matchesFilter), [agents, filter, Math.floor(clockMs / 1000)])
   const sharedDetail = usual(agents.map(row => row.span.detail))
   const [flippedFamilies, setFlippedFamilies] = useState<ReadonlySet<string>>(new Set())
   // Teams unfold when every agent fits the rows' height (12 at least), so a tall frame shows which workers failed.
   const [bodyPx, setBodyPx] = useState(0)
   const fitRows = Math.max(UNFOLD_ROWS, Math.floor((typeof maxHeight === 'number' ? maxHeight : bodyPx) / ROW_HEIGHT.agents))
+  // Rewinding can remove the active outcome and its button from the key.
+  useEffect(() => { if (filter && !filteredAgents.length) setFilter(null) }, [filter, filteredAgents.length])
   const openFamilies = useMemo(() => defaultOpenFamilies(filteredAgents, filter ? Infinity : fitRows, flippedFamilies), [filteredAgents, filter, fitRows, flippedFamilies])
   const [openSteps, setOpenSteps] = useState<ReadonlySet<string>>(new Set())
-  const visible = useMemo(() => view === 'agents' ? agentViewRows(filteredAgents, rows, openFamilies, filter ? new Set(filteredAgents.map(row => row.id)) : openSteps) : visibleFlowWaterfallRows(rows, query, collapsed, matchSpan), [view, filteredAgents, filter, rows, openFamilies, openSteps, query, collapsed, matchSpan])
+  const visible = useMemo(() => view === 'agents' ? agentViewRows(filteredAgents, rows, openFamilies, filter && filter !== '__restarts' ? new Set(filteredAgents.map(row => row.id)) : openSteps) : visibleFlowWaterfallRows(rows, query, collapsed, matchSpan), [view, filteredAgents, filter, rows, openFamilies, openSteps, query, collapsed, matchSpan])
   const slowest = view === 'spans' ? slowestRow(rows, clockMs) : undefined
   const rowsHeight = typeof maxHeight === 'number' ? maxHeight : view === 'agents' ? ROW_HEIGHT.agents * AGENT_ROWS : 640
   const resized = useRef(false)
@@ -233,7 +259,7 @@ export function FlowWaterfall({
       if (label) widest = Math.max(widest, name.getBoundingClientRect().right - label.getBoundingClientRect().left + text.scrollWidth - text.clientWidth)
     }
     if (widest > 0) setNameWidth(Math.max(140, Math.min(560, Math.ceil(widest) + 16)))
-  }, [view, agents])
+  }, [view, agents.length, trace])
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (view === 'graph') return
@@ -301,17 +327,15 @@ export function FlowWaterfall({
   }
   const scrubTo = (ms: number) => playbackControl.scrub(ms, clock.limitMs())
   const togglePlay = () => playbackControl.toggle(clock.positionMs(), limit)
-  const scrubbing = position !== null || playing
-  const at = scrubbing ? totalsAt(trace, clockMs) : undefined
-  const { errors, summary } = summaryCells(trace, at, scrubbing ? clockMs : limit)
+  const { errors, summary } = summaryCells(observed, instant !== null, instant ?? limit)
   const busy = agents.reduce((sum, row) => sum + busyMs(row, limit), 0)
   const speedup = limit > 0 ? busy / limit : 0
   const applyFilter = (label: string) => { setFilter(previous => previous === label || label === "__all" ? null : label); setView('agents') }
   const quietAgents = agents.filter(row => quietActivity(row, clockMs).quiet).length
-  const recordedErrors = trace.spans.filter(span => spanFailed(span) && span.kind !== 'pipeline')
-  const errorSpans = recordedErrors.length ? recordedErrors : trace.spans.filter(spanFailed)
+  const recordedErrors = observed.spans.filter(span => spanFailed(span) && span.kind !== 'pipeline')
+  const errorSpans = recordedErrors.length ? recordedErrors : observed.spans.filter(spanFailed)
   const errorEnds = Array.from({ length: errors ?? 0 }, (_, index) => Number.isFinite(errorSpans[index]?.endMs) ? errorSpans[index]!.endMs : undefined)
-  const done = !isLive && !trace.spans.some(spanRunning)
+  const done = instant === null && !isLive && !trace.spans.some(spanRunning)
   const shown = (row?: FlowWaterfallRow) => row && drawnRow(row, visible)
   const cardRow = shown(card ? byId.get(card.target) ?? visible.find(row => row.id === card.target) : undefined)
   const cardAgent = cardRow && (() => {
@@ -330,22 +354,28 @@ export function FlowWaterfall({
   return (
     <HoverCard anchor={cardRow ? card?.anchor : null} open={card?.pinned ? !!cardRow : undefined} onOpenChange={hoverChange}><section ref={root} data-flow-waterfall data-follow-live={isLive && position === null && !playing || undefined} aria-label={label} className={`fw-root fw-root-${view} fw-fill-${agentFill}`} data-selection={selectedId ? '' : undefined} data-fill={fill || undefined} data-frameless={frameless || undefined}
       style={{ '--fw-name-w': `${nameWidth}px`, '--fw-pad': `${LANE_PAD}px`, '--fw-row-h': `${ROW_HEIGHT[view]}px`, '--fw-live': `var(${statusMeta('running').token})`, '--fw-failed': `var(${statusMeta('failed').token})`, '--fw-ok': `var(${statusMeta('done').token})`, '--fw-amber': `var(${statusMeta('needs-you').token})` } as CSSProperties}>
-      <header className="fw-heading">
+      <header className="fw-heading" data-actions={headerActions ? '' : undefined}>
         <div className="fw-title-block">
           <div className="fw-title-line">
             <span className="fw-title-glyph" aria-hidden><TraceGlyph /></span>
             <h3 className="fw-title">{label}</h3>
             {description && <p className="fw-description" title={description}>{description}</p>}
-            {view === 'agents' && <p className="fw-headline" aria-live="polite">
+            {view === 'agents' && !(headerActions && description != null) && <p className="fw-headline" aria-live="polite">
               {agents.length} {agents.length === 1 ? 'agent' : 'agents'}{sharedDetail ? ` · ${agents.every(row => row.span.detail === sharedDetail) ? '' : 'mostly '}${sharedDetail}` : ''}{done && speedup >= 1.05 ? ` · ${speedup.toFixed(1)}x parallel` : ''}
             </p>}
             {view !== 'graph' && quietAgents > 0 && <button type="button" className="fw-text-button fw-quiet" aria-pressed={filter === "__quiet"} onClick={() => applyFilter("__quiet")}>{quietAgents} quiet</button>}
-            {isLive && <span className="fw-state fw-state-live" data-motion="essential">Live</span>}
+            {isLive && instant === null && <span className="fw-state fw-state-live" data-motion="essential">Live</span>}
           </div>
-          {view !== 'graph' && <div className="fw-legends" role="region" aria-label="Timeline key" tabIndex={0}>{view === 'agents' && <LaneLegend agents={agents} identity={agentFill === 'identity'} />}<OutcomeLegend agents={agents} neutral={visible.some(row => row.kind === "pipeline" && !row.span.outcome && !row.outcomes?.length)} selected={filter} onFilter={applyFilter} /><MarkerLegend markers={markers} /></div>}
+          {view !== 'graph' && <div className="fw-legends" role="region" aria-label="Timeline key">
+            {view === 'agents' && <LaneLegend agents={agents} compact={Boolean(headerActions)} identity={agentFill === 'identity'} />}
+            <OutcomeLegend agents={agents} selected={filter} onFilter={applyFilter}
+              neutral={visible.some(row => row.kind === "pipeline" && !row.span.outcome && !row.outcomes?.length)} />
+            <MarkerLegend markers={markers} />
+          </div>}
         </div>
         <div className="fw-tools">
           <ViewControl view={view} graph={graph != null} onChange={option => { setView(option); setNameWidth(NAME_WIDTH[option]); setCard(null) }} />
+          {view === 'graph' && graphControls}
           {view === 'spans' && <div className="fw-search">
             <label htmlFor={searchId} className="fw-sr-only">Search trace</label>
             <span className="fw-search-glyph" aria-hidden><SearchGlyph /></span>
@@ -355,6 +385,7 @@ export function FlowWaterfall({
               }} className="fw-search-input" />
           </div>}
         </div>
+        {headerActions && <div className="fw-actions">{headerActions}</div>}
       </header>
       {view === 'graph' ? <div className="fw-graph">{graph}</div> : <>
       {showSummary && <dl className="fw-summary">
@@ -365,9 +396,9 @@ export function FlowWaterfall({
       </dl>}
       {view === 'agents' && playback}
       <FlowBody rows={visible} byId={byId} totalRows={rows.length} view={view} maxHeight={rowsHeight} fill={fill} onViewport={setBodyPx} collapsed={collapsed} searching={Boolean(query.trim())} query={query} matchSpan={matchSpan}
-        pauses={trace.pauses} errorEnds={errorEnds} cursorLine={isLive || position !== null || playing} expandedIds={view === 'agents' ? new Set([...openFamilies, ...openSteps]) : undefined} startedAt={startedAt} holdHeight={isLive} slowestId={slowest?.id} criticalIds={criticalPath && view === 'spans' ? critical : undefined} activeId={activeId} selectedId={selection} focusId={cardAgent?.id ?? (view === 'agents' ? activeId : undefined)} clockMs={clockMs} window={win}
+        pauses={observed.pauses} errorEnds={errorEnds} cursorLine={isLive || position !== null || playing} expandedIds={view === 'agents' ? new Set([...openFamilies, ...openSteps]) : undefined} startedAt={startedAt} holdHeight={isLive} slowestId={slowest?.id} criticalIds={criticalPath && view === 'spans' ? critical : undefined} activeId={activeId} selectedId={selection} focusId={cardAgent?.id ?? (view === 'agents' ? activeId : undefined)} clockMs={clockMs} window={win}
         trackPx={trackPx} showCursor={showCursor} markers={markers} zoomed={zoom !== null} renderIcon={renderIcon}
-        emptyText={rows.length === 0 ? 'No spans yet. Waiting for trace events.' : `No matching steps for “${query}”.`}
+        emptyText={rows.length === 0 ? instant !== null ? 'No activity by this point.' : 'No spans yet. Waiting for trace events.' : `No matching steps for “${query}”.`}
         onToggle={toggle} onInspect={inspect} onPin={pin} onActivate={row => setActiveId(row.id)}
         onActiveChange={setActiveId} onScrub={scrubTo} onZoom={zoomBy} onPan={pan}
         nameWidth={nameWidth} onNameWidth={px => { resized.current = true; setNameWidth(Math.max(140, Math.min(560, px))) }} onTrack={setLaneElement}

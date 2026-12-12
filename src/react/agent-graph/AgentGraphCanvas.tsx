@@ -2,6 +2,7 @@ import { Background, Controls, type Edge, MarkerType, type Node, ReactFlow, type
 import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AgentGraphProps } from "./AgentGraph";
 import { HoverCard, HoverCardContent } from "@tangle-network/ui/primitives/hover-card";
+import { hubAgentId } from "./agent-hub-layout";
 import { fmtTokenTotal } from "./format";
 import { LatestEvents } from "./latest-events";
 import { AGENT_CARD, FRAME_CAPTION, type AgentGraphStatus, LIVE_AGENT_CARD, type AgentLayout, buildAgentTopology, layoutAgents } from "./agent-graph-layout";
@@ -216,6 +217,7 @@ export function AgentGraphCanvas({
   useEffect(() => { if (narrow) { rfRef.current = null; setReady(false); setShown(false); framed.current = null; } }, [narrow]);
   const layoutIdentity = layout ? `${layoutKey}:${layout.columns}` : null;
   const cameraKey = `${direction}:${topology.key}`;
+  const rootId = hubAgentId(nodes, edges);
   const minZoom = layout && canvas ? Math.max(0.02, Math.min(1, (canvas.width - 2 * FIT_PADDING) / layout.width, (canvas.height - 2 * FIT_PADDING) / layout.height)) : 0.2;
   useEffect(() => {
     const inst = rfRef.current;
@@ -224,18 +226,30 @@ export function AgentGraphCanvas({
     const preserveView = !relayout;
     if (preserveView && !selection.current) return;
     const animate = framed.current !== null && relayout && animateMotion;
-    framed.current = cameraKey;
     const frame = requestAnimationFrame(() => {
+      framed.current = cameraKey;
       if (preserveView) revealSelection(inst, wrapperRef.current, selection.current!);
       else {
         const zoom = Math.min(1, Math.max(READABLE_ZOOM, Math.min((canvas.width - 2 * FIT_PADDING) / layout!.width, (canvas.height - 2 * FIT_PADDING) / layout!.height)));
         const w = layout!.width * zoom, h = layout!.height * zoom;
-        void inst.setViewport({ x: w <= canvas.width - 2 * FIT_PADDING ? (canvas.width - w) / 2 : FIT_PADDING, y: h <= canvas.height - 2 * FIT_PADDING ? (canvas.height - h) / 2 : FIT_PADDING, zoom }, { duration: animate ? tokenMilliseconds("--duration-base", wrapperRef.current) : 0 });
+        // A layout change can put the selected agent beyond the mounted
+        // cards. Frame that selection on entry, otherwise start at the root.
+        const id = selection.current && layout!.positions.has(selection.current) ? selection.current : rootId;
+        const entry = id ? layout!.positions.get(id) : undefined;
+        const owner = live && layout!.frames.find(frame => frame.group.parentId === id);
+        const width = owner ? owner.width - 64 : card.width;
+        const height = owner ? FRAME_CAPTION - 16 : card.height;
+        const entryOffset = (extent: number, available: number, center: number) =>
+          extent <= available - 2 * FIT_PADDING ? (available - extent) / 2
+            : Math.min(FIT_PADDING, Math.max(available - FIT_PADDING - extent, available / 2 - center * zoom));
+        const x = entryOffset(w, canvas.width, (entry?.x ?? 0) + width / 2);
+        const y = entryOffset(h, canvas.height, (entry?.y ?? 0) + height / 2);
+        void inst.setViewport({ x, y, zoom }, { duration: animate ? tokenMilliseconds("--duration-base", wrapperRef.current) : 0 });
       }
       setShown(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, layoutIdentity, cameraKey, canvas, minZoom, animateMotion, selectedId]);
+  }, [ready, layoutIdentity, cameraKey, canvas, minZoom, animateMotion, selectedId, rootId, live, card.width, card.height]);
   const select = useCallback((id: string) => { if (byId.has(id)) { onSelect?.(id); wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }); } }, [byId, onSelect]);
   const handleNodeClick = useCallback((_event: ReactMouseEvent, node: Node) => select(node.id), [select]);
   const handleKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -364,7 +378,7 @@ export function AgentGraphCanvas({
 /** The hover card: three lines like the waterfall's (who and how it ended; model, cost, tokens; why it failed or what it did last), in
  *  the viewport corner across from the hovered card so it never covers that card or its neighbours. */
 function AgentMetrics({ container, place, mode, id, agent, onClose }: { container: HTMLElement | null; place: ReturnType<typeof cornerAnchor>; mode: string; id: string; agent: AgentGraphProps["nodes"][number]; onClose: () => void }) {
-  const line = [agent.model ? shortModel(agent.model) : undefined, knownCost(agent.costUsd), fmtTokenTotal(agent.tokens)].filter(Boolean).join(" · ");
+  const line = [agent.model ? shortModel(agent.model) : undefined, knownCost(agent), fmtTokenTotal(agent.tokens)].filter(Boolean).join(" · ");
   const reason = agent.status === "failed" ? failureReason(agent) : undefined;
   const last = reason ? undefined : agent.turn ?? agent.events?.at(-1)?.label;
   return <HoverCardContent container={container} side={place.side} align={place.align} sideOffset={0} avoidCollisions={false} id={id} data-agent-metrics role="tooltip" tabIndex={0} onWheel={event => event.stopPropagation()} onEscapeKeyDown={event => { event.preventDefault(); onClose(); }} className={`${mode} rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground shadow-xl`} style={{ colorScheme: mode, width: "min(320px, calc(100vw - 24px))" }}>

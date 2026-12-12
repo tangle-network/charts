@@ -4,6 +4,67 @@ import { spawn } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 
+async function proveNestedTeam(page, theme, output) {
+  await page.goto(`${base}/?id=topology&team=1&layout=hub&globals=agent-${theme}`)
+  const viewport = page.locator('.ag-canvas-wrap')
+  await page.waitForFunction(() => document.querySelectorAll('.ag-stage .ag-node').length === 22)
+  const bounds = await viewport.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    const nodes = [...el.querySelectorAll('.ag-node')].map(node => node.getBoundingClientRect())
+    const left = Math.min(...nodes.map(n => n.left)) - box.left
+    const right = box.right - Math.max(...nodes.map(n => n.right))
+    const cut = nodes.filter(n => n.left < box.left || n.right > box.right || n.top < box.top || n.bottom > box.bottom)
+    return { left, right, cut: cut.length, overflow: el.scrollHeight - el.clientHeight }
+  })
+  assert.ok(Math.abs(bounds.left - bounds.right) < 2 && bounds.cut === 0 && bounds.overflow <= 1, JSON.stringify(bounds))
+  const panel = page.locator('.ag-root')
+  await panel.evaluate(element => { element.style.height = '480px' })
+  await page.locator('.ag-stage[data-density="names"]').waitFor()
+  assert.ok(await viewport.evaluate(element => {
+    const box = element.getBoundingClientRect()
+    return element.scrollHeight <= element.clientHeight + 1 && [...element.querySelectorAll('.ag-name')].every(label => {
+      const rect = label.getBoundingClientRect()
+      return rect.height > 0 && rect.top >= box.top && rect.bottom < box.bottom
+    })
+  }), 'a short panel keeps all 22 names inside the graph')
+  await page.screenshot({ path: `${output}/nested-short-${theme}.png` })
+  await panel.evaluate(element => { element.style.removeProperty('height') })
+  await page.getByRole('button', { name: 'Switch layout', exact: true }).click()
+  await page.locator('.agent-graph[data-layout="ready"]').waitFor()
+  const lead = page.locator('.react-flow__node[data-id="agent-0"]')
+  await lead.waitFor()
+  await page.waitForFunction(() => {
+    const v = document.querySelector('.ag-graph-viewport')?.getBoundingClientRect()
+    const n = document.querySelector('.react-flow__node[data-id="agent-0"]')?.getBoundingClientRect()
+    return n?.width && v?.width && n.left >= v.left && n.right <= v.right && n.top >= v.top && n.bottom <= v.bottom
+  })
+  await page.getByRole('button', { name: 'Switch layout', exact: true }).click()
+  const hubAgent = page.locator('[data-agent-graph-node="agent-1"]')
+  await hubAgent.click()
+  assert.equal(await page.getByLabel('Reader selection').textContent(), 'agent-1')
+  assert.equal(await page.locator('.ag-popover').count(), 0, 'only the host reader receives the selection')
+  await hubAgent.press('Enter')
+  assert.equal(await page.locator('.ag-popover').count(), 0)
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: `${output}/nested-hub-${theme}.png` })
+  await page.getByRole('button', { name: 'Switch layout', exact: true }).click()
+  await page.locator('.agent-graph[data-layout="ready"]').waitFor()
+  const caption = page.locator('.ag-frame-owner[data-id="agent-1"]')
+  const name = caption.locator('.ag-live-name'), detail = caption.locator('.ag-live-thinking-row')
+  await name.waitFor()
+  const visible = await caption.evaluate(el => {
+    const view = el.closest('.ag-graph-viewport').getBoundingClientRect()
+    const node = el.getBoundingClientRect()
+    return node.left >= view.left && node.right <= view.right && node.top >= view.top && node.bottom <= view.bottom
+  })
+  assert.ok(visible, 'the selected lead remains visible after changing layouts')
+  const [a, b] = await Promise.all([name.boundingBox(), detail.boundingBox()])
+  assert.ok(a.width >= 85 && b.width >= 85 && a.x + a.width <= b.x,
+    'the team caption reserves distinct space for the name and its last report')
+  assert.match(await detail.innerText(), /≥\$0\.01/, 'a lower bound is never rendered as a final price')
+  await page.screenshot({ path: `${output}/nested-tree-${theme}.png` })
+}
+
 async function proveCompactTopology(page, width, theme, output) {
   await page.goto(`${base}/?id=topology&compact=1&large=1&quiet=1&globals=agent-${theme}`)
   await page.locator(`.ag-topology[data-layout="${width < 600 ? 'list' : 'ready'}"]`).waitFor()
@@ -127,7 +188,7 @@ const logs = [], checks = []
 server.stdout.on('data', bytes => logs.push(String(bytes)))
 server.stderr.on('data', bytes => logs.push(String(bytes)))
 let base
-let browser, currentPage
+let browser, currentPage, pageErrors
 try {
   const deadline = Date.now() + 120000
   while (true) {
@@ -141,8 +202,18 @@ try {
     const context = await browser.newContext({ viewport: { width, height: 982 }, reducedMotion: 'reduce', recordVideo: { dir: output, size: { width, height: 982 } } })
     const page = await context.newPage(), errors = []
     currentPage = page
+    pageErrors = errors
     page.on('pageerror', error => errors.push(error.message))
     const ready = () => page.locator(`.agent-graph[data-layout="${width < 600 ? 'list' : 'ready'}"]`).waitFor()
+    if (width > 600) {
+      await proveNestedTeam(page, theme, output)
+    } else {
+      await page.goto(`${base}/?id=topology&team=1&layout=hub&globals=agent-${theme}`)
+      const child = page.locator('.ag-mobile [data-agent-graph-node="agent-7"]')
+      await child.waitFor()
+      assert.match(await child.getAttribute('aria-label'), /assigned by Documentation review/)
+      await page.screenshot({ path: `${output}/nested-phone-${theme}.png` })
+    }
     await page.goto(`${base}/?id=topology&globals=agent-${theme}`)
     await ready()
     assert.deepEqual(await page.locator('[data-host-canary]').evaluate(el => ({ display: getComputedStyle(el).display, fontSize: getComputedStyle(el).fontSize })), { display: 'flex', fontSize: '17px' }, 'graph CSS preserves host utilities')
@@ -266,7 +337,7 @@ try {
 } catch (error) {
   if (currentPage && !currentPage.isClosed()) {
     await currentPage.screenshot({ path: `${output}/failure.png`, fullPage: true })
-    await writeFile(`${output}/failure.json`, JSON.stringify({ message: String(error), url: currentPage.url(), text: await currentPage.locator('body').innerText(), focus: await currentPage.evaluate(() => document.activeElement?.parentElement?.outerHTML), dialogs: await currentPage.getByRole('dialog').evaluateAll(elements => elements.map(element => ({ html: element.outerHTML.slice(0, 700), bounds: element.getBoundingClientRect().toJSON() }))) }, null, 2))
+    await writeFile(`${output}/failure.json`, JSON.stringify({ message: String(error), pageErrors, url: currentPage.url(), text: await currentPage.locator('body').innerText(), focus: await currentPage.evaluate(() => document.activeElement?.parentElement?.outerHTML), dialogs: await currentPage.getByRole('dialog').evaluateAll(elements => elements.map(element => ({ html: element.outerHTML.slice(0, 700), bounds: element.getBoundingClientRect().toJSON() }))) }, null, 2))
   }
   throw error
 } finally {

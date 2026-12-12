@@ -25,7 +25,7 @@ import type {
 } from "./agent-graph-layout";
 import { shortModel } from "./naming";
 import { SELECTION_OUTLINE } from "./canvas-theme";
-import { fmtCost, fmtTokenTotal } from "./format";
+import { fmtCost, fmtDuration, fmtTokenTotal } from "./format";
 import {
   RESTING_BORDER,
   RESTING_SHADOW,
@@ -45,13 +45,13 @@ export function StatusGlyph({ status, size }: { status: AgentGraphStatus; size: 
 }
 
 export function cardBorder(status: AgentGraphStatus) {
-  if (status === "needs-you" || status === "failed") return { borderColor: agentStatus(status).color, borderWidth: status === "needs-you" ? 1.5 : 1 };
+  if (status === "needs-you") return { borderColor: agentStatus(status).color, borderWidth: 1.5 };
   return { borderColor: RESTING_BORDER };
 }
 
 /** The words a reader without the picture receives for one agent. */
 export function agentDescription(agent: AgentGraphNode): string {
-  const cost = knownCost(agent.costUsd);
+  const cost = knownCost(agent);
   const tokens = fmtTokenTotal(agent.tokens);
   return [
     agent.label,
@@ -60,7 +60,8 @@ export function agentDescription(agent: AgentGraphNode): string {
     agent.model,
     agentStatus(agent.status).label,
     agent.turn,
-    agent.result,
+    agent.result !== agent.turn && agent.result,
+    recordedWork(agent),
     cost,
     tokens,
   ]
@@ -123,7 +124,20 @@ export function Handles({ direction, source = true }: { direction: AgentGraphDir
 export const failureReason = (agent: AgentGraphNode): string | undefined => agent.result ?? agent.turn ?? undefined;
 
 /** A recorded cost worth printing: a priced, non-zero one. "$0.00" on an unpriced agent read as free. */
-export const knownCost = (usd: number | null | undefined): string | undefined => usd != null && Number.isFinite(usd) && usd > 0 ? fmtCost(usd) : undefined;
+export function knownCost(agent: AgentGraphNode | undefined) {
+  const usd = agent?.costUsd
+  if (usd == null || !Number.isFinite(usd) || usd <= 0) return undefined
+  return (agent?.costBound === "lower" ? "≥" : "") + fmtCost(usd)
+}
+
+/** A one-line account of completed work. A clock never turns into a charge. */
+export function recordedWork(agent: AgentGraphNode) {
+  if (agent.status !== "failed" && agent.status !== "done" && agent.status !== "stopped") return
+  const calls = agent.toolCalls, commits = agent.commits
+  const volume = commits != null && commits > 0 ? commits + (commits === 1 ? " commit" : " commits")
+    : calls != null && calls > 0 ? calls + (calls === 1 ? " call" : " calls") : undefined
+  return [fmtDuration(agent.durationMs), volume].filter(Boolean).join(" · ") || undefined
+}
 
 /** A compact card: its state glyph and full name, then only what was recorded (identity, why it failed or what it returned, tokens). */
 export function AgentCardView({ agent, selected, direction, now: fixed, onOpen, parentLabel, whole, handles = false }: AgentCardNode["data"] & { handles?: boolean }) {
@@ -132,7 +146,7 @@ export function AgentCardView({ agent, selected, direction, now: fixed, onOpen, 
   const failed = agent.status === "failed";
   const identity = [agent.harness, agent.model ? shortModel(agent.model) : null].filter(Boolean).join(" · ");
   const said = failed ? failureReason(agent) : (agent.status === "done" || agent.status === "stopped") ? agent.result ?? agent.turn : undefined;
-  const tokens = fmtTokenTotal(agent.tokens), cost = knownCost(agent.costUsd);
+  const tokens = fmtTokenTotal(agent.tokens), cost = knownCost(agent);
   return <div data-status={agent.status} data-activity={quiet ? "quiet" : undefined} data-selected={selected || undefined}
     title={agentDescription(agent)} className={`ag-agent-card relative flex h-full w-full flex-col gap-0.5 rounded-[var(--radius-card)] border bg-card px-3 py-2 text-left ${MOTION_CONTROL}`}
     style={{ boxShadow: RESTING_SHADOW, ...cardBorder(agent.status), ...(selected ? SELECTION_OUTLINE : {}) }}>
@@ -144,7 +158,7 @@ export function AgentCardView({ agent, selected, direction, now: fixed, onOpen, 
       {cost && <span className="text-[13px] text-muted-foreground tabular-nums" title="Cost">{cost}</span>}
     </div>
     {identity && <p data-agent-identity="" className="m-0 truncate text-[13px] leading-[18px] text-muted-foreground" title={identity}>{identity}</p>}
-    {said && <p className={`m-0 text-[13px] leading-4 ${whole ? "line-clamp-none" : "line-clamp-2"}`} style={{ ...(failed ? { color: agentStatus("failed").color } : {}), ...(whole ? { overflowWrap: "anywhere" as const } : {}) }} title={said}>{said}</p>}
+    {said && <p className={`m-0 text-[13px] leading-4 ${whole ? "line-clamp-none" : "line-clamp-2"}`} style={{ ...(whole ? { overflowWrap: "anywhere" as const } : {}) }} title={said}>{said}</p>}
     {(quiet || tokens || agent.status === "needs-you") && <div className="mt-auto flex items-center justify-between gap-1 text-[13px]">
       {quiet && <span style={{ color: "var(--surface-warning-text)" }}>{quiet.label}</span>}
       {tokens && <span data-agent-tokens="" title="Tokens" className="ml-auto text-muted-foreground tabular-nums whitespace-nowrap">{tokens}</span>}

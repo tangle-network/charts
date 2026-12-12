@@ -1,10 +1,16 @@
 import type { CSSProperties, RefObject } from 'react'
-import { FitGlyph, PauseGlyph, PlayGlyph, RestartGlyph, ZoomInGlyph, ZoomOutGlyph } from './flow-waterfall-icons.js'
+import { EndGlyph, FitGlyph, PauseGlyph, PlayGlyph, RestartGlyph, ZoomInGlyph, ZoomOutGlyph } from './flow-waterfall-icons.js'
 import { type FlowSegment, formatSpanDuration, toneKey } from './flow-waterfall-model.js'
 import type { FlowView } from './flow-waterfall-row.js'
 import type { ViewWindow } from './flow-waterfall-time.js'
 
 const SPEEDS = [0.5, 1, 1.5, 2, 4]
+
+function elapsed(ms: number) {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(part => String(part).padStart(2, '0')).join(':')
+}
 
 export interface PlaybackBarProps {
   view: FlowView
@@ -30,6 +36,12 @@ export interface PlaybackBarProps {
 /** Play, restart, speed, a scrub track over the trace's own activity, zoom and the legend. */
 export function PlaybackBar({ view, playing, limit, clockMs, speed, zoom, marks, slider, followLabel,
   onTogglePlay, onRestart, onSpeed, onScrub, onFollow, onZoom, onFit }: PlaybackBarProps) {
+  // Keep minute-scale navigation for a job that ran for hours. The clock
+  // and rail retain their width as playback moves away from the end.
+  const fast = limit >= 3 * 3_600_000 ? [60, 300] : limit >= 1_800_000 ? [60] : []
+  const agents = view === 'agents'
+  const speeds = [...(agents ? [1, 2, 4] : SPEEDS), ...fast]
+  if (!speeds.includes(speed)) speeds.push(speed)
   return (
     <footer className="fw-playback">
       <button type="button" className="fw-round-button" aria-label={playing ? 'Pause' : 'Play'} disabled={limit === 0} onClick={onTogglePlay}>
@@ -39,11 +51,11 @@ export function PlaybackBar({ view, playing, limit, clockMs, speed, zoom, marks,
         onClick={onRestart}><RestartGlyph /></button>
       {view === 'agents'
         ? <div className="fw-segmented" role="radiogroup" aria-label="Playback speed">
-          {[1, 2, 4].map(value => <button key={value} type="button" role="radio" aria-checked={speed === value} onClick={() => onSpeed(value)}>{value}x</button>)}
+          {speeds.map(value => <button key={value} type="button" role="radio" aria-checked={speed === value} onClick={() => onSpeed(value)}>{value}x</button>)}
         </div>
         : <label className="fw-speed"><span className="fw-sr-only">Playback speed</span>
           <select aria-label="Playback speed" value={speed} onChange={event => onSpeed(Number(event.target.value))}>
-            {SPEEDS.map(value => <option key={value} value={value}>{value}x</option>)}
+            {speeds.map(value => <option key={value} value={value}>{value}x</option>)}
           </select>
         </label>}
       <div className="fw-overview" style={{ '--fw-progress': `${clockMs / Math.max(1, limit) * 100}%` } as CSSProperties}>
@@ -52,12 +64,14 @@ export function PlaybackBar({ view, playing, limit, clockMs, speed, zoom, marks,
             style={{ left: `${mark.startMs / Math.max(1, limit) * 100}%`, width: `${Math.max(0.15, (Math.min(mark.endMs, limit) - mark.startMs) / Math.max(1, limit) * 100)}%` }} />)}
           {view !== 'agents' && zoom && <span className="fw-brush" style={{ left: `${zoom.startMs / limit * 100}%`, width: `${(zoom.endMs - zoom.startMs) / limit * 100}%` }} />}
         </div>
-        <input ref={slider} aria-label="Playback position" type="range" min={0} max={Math.max(1, limit)} step="any" defaultValue={clockMs}
+        <input ref={slider} aria-label="Playback position" aria-valuetext={elapsed(clockMs) + " of " + elapsed(limit)} type="range" min={0} max={Math.max(1, limit)} step="any" defaultValue={clockMs}
           disabled={limit === 0} className="fw-slider"
           onChange={event => onScrub(Number(event.target.value))} />
-        <output className="fw-time" aria-label="Playback time">{formatSpanDuration(clockMs)}</output>
+        <output className="fw-time" aria-label="Playback time" aria-live="off">{agents ? elapsed(clockMs) : formatSpanDuration(clockMs)}</output>
       </div>
-      {followLabel && <button type="button" className="fw-text-button" onClick={onFollow}>{followLabel}</button>}
+      {agents ? <button type="button" className="fw-icon-button fw-return" onClick={onFollow} disabled={!followLabel}
+        aria-label={followLabel ?? 'At end of trace'} title={followLabel ?? 'At end of trace'}><EndGlyph/></button>
+        : followLabel && <button type="button" className="fw-text-button" onClick={onFollow}>{followLabel}</button>}
       <div className="fw-zoom" role="group" aria-label="Zoom">
         <button type="button" className="fw-icon-button" aria-label="Zoom out" disabled={!zoom} onClick={() => onZoom(2)}><ZoomOutGlyph /></button>
         <button type="button" className="fw-icon-button" aria-label="Zoom in" disabled={limit === 0} onClick={() => onZoom(0.5)}><ZoomInGlyph /></button>

@@ -7,9 +7,10 @@ import { type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, useRe
 import type { AgentGraphNode, AgentGraphStatus } from "./agent-graph-layout";
 import type { AgentGraphCall, AgentGraphCallKind, AgentGraphTool, HubNodeKind } from "./agent-hub-layout";
 import { HoverCardContent } from "@tangle-network/ui/primitives/hover-card";
-import { failureReason, knownCost } from "./agent-graph-parts";
+import { failureReason, knownCost, recordedWork } from "./agent-graph-parts";
 import type { cornerAnchor } from "./canvas-theme";
 import { toolLabel } from "./naming";
+import { fmtDuration } from "./format";
 import { formatSpanDuration as fmtMs } from "../../format.js";
 import { ambientStyle, syncAmbient, useAttention } from "./run-ui-state";
 
@@ -57,19 +58,33 @@ export interface HubNodeProps {
   tile: number;
   dimmed: boolean;
   selected: boolean;
+  external?: boolean;
+  parentLabel?: string;
+  shortCaption?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
   onOpen: (element: HTMLButtonElement) => void;
   onHover: (on: boolean) => void;
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-export function HubNode({ entity, x, y, tile, dimmed, selected, buttonRef, onOpen, onHover, onKeyDown }: HubNodeProps) {
+export function HubNode({ entity, parentLabel, shortCaption, x, y, tile, dimmed, selected, external, buttonRef, onOpen, onHover, onKeyDown }: HubNodeProps) {
   const attentionRef = useRef<HTMLButtonElement>(null);
   useAttention(attentionRef, entity.status ?? "unknown");
   const attention = entity.status === "needs-you" || entity.status === "failed";
   const tone = attention ? `var(${statusMeta(entity.status!).token})` : undefined;
   // The tile's badge carries the state; the line under the name says only what the agent recorded (why it failed, what it returned).
-  const sub = entity.quiet ?? (entity.status === "needs-you" ? "Needs you · Respond" : entity.status === "waiting" ? entity.agent?.turn || "Waiting on peer" : entity.status === "failed" ? entity.agent && failureReason(entity.agent) : entity.sub);
+  const sub = entity.quiet ?? (
+    entity.status === "needs-you" ? "Needs you · Respond"
+      : entity.status === "waiting" ? entity.agent?.turn || "Waiting on peer"
+      : entity.status === "failed" ? entity.agent && (recordedWork(entity.agent) ?? failureReason(entity.agent))
+      : entity.sub
+  );
+  const duration = shortCaption && entity.agent && sub && sub === recordedWork(entity.agent)
+    ? fmtDuration(entity.agent.durationMs) : undefined;
+  const label = [
+    entity.label, parentLabel && `assigned by ${parentLabel}`, sub,
+    entity.status === "needs-you" ? "needs you" : entity.status,
+  ].filter(Boolean).join(", ");
   return (
     <button
       ref={(el) => { attentionRef.current = el; if (typeof buttonRef === "function") buttonRef(el); else if (buttonRef) buttonRef.current = el; }}
@@ -78,8 +93,9 @@ export function HubNode({ entity, x, y, tile, dimmed, selected, buttonRef, onOpe
       data-kind={entity.kind}
       data-status={entity.status}
       data-activity={entity.quiet ? "quiet" : undefined}
-      aria-label={`${entity.label}${entity.sub ? `, ${entity.sub}` : ""}${entity.status ? `, ${entity.status === "needs-you" ? "needs you" : entity.status}` : ""}`}
-      aria-expanded={selected}
+      aria-label={label}
+      aria-expanded={external ? undefined : selected}
+      aria-pressed={external ? selected : undefined}
       className={`ag-node ag-node-${entity.kind}${dimmed ? " ag-dimmed" : ""}${selected ? " ag-selected" : ""}`}
       style={{ left: x, top: y, "--ag-tile": `${tile}px`, ...(tone ? { "--ag-tone": tone } : {}) } as CSSProperties}
       onClick={event => onOpen(event.currentTarget)}
@@ -94,8 +110,10 @@ export function HubNode({ entity, x, y, tile, dimmed, selected, buttonRef, onOpe
         <StatusBadge status={entity.status} quiet={entity.quiet} />
       </span>
       {/* Names and subtitles clamp to two lines; each title holds the whole text shown (and the raw subtitle when it was renamed). */}
-      <span className="ag-name" title={entity.label}>{entity.label}</span>
-      {sub && <span className="ag-sub" style={tone ? { color: tone } : entity.quiet ? { color: "var(--surface-warning-text)" } : undefined} title={toolLabel(sub) === sub ? sub : `${toolLabel(sub)} (${sub})`}>{toolLabel(sub)}</span>}
+      <span className="ag-name" title={entity.label}>
+        {entity.label}{parentLabel && <span className="ag-from"> · from {parentLabel}</span>}
+      </span>
+      {sub && <span className="ag-sub" style={entity.status === "needs-you" ? { color: tone } : entity.quiet ? { color: "var(--surface-warning-text)" } : undefined} title={toolLabel(sub) === sub ? sub : `${toolLabel(sub)} (${sub})`}>{duration ?? toolLabel(sub)}</span>}
     </button>
   );
 }
@@ -119,7 +137,7 @@ export function HubPopover({ entity, entities, calls, now, container, place, sum
   const recent = mine.slice(0, 5);
   const lastMinute = mine.filter((c) => now - c.startedAt <= 60_000).length;
   const status = entity.status ? statusMeta(entity.status).label : undefined;
-  const cost = entity.agent?.costUsd;
+  const cost = knownCost(entity.agent);
   return (
     <HoverCardContent container={container} side={place?.side ?? "bottom"} align={place?.align ?? "start"} collisionPadding={8} role="dialog" aria-label={`${entity.label} calls`} className="ag-popover" onOpenAutoFocus={event => { (event.target as HTMLElement).querySelector<HTMLButtonElement>(".ag-close")?.focus({ preventScroll: true }); }} onEscapeKeyDown={event => { event.preventDefault(); onClose(); }}>
       <div className="ag-pop-head">
@@ -149,8 +167,8 @@ export function HubPopover({ entity, entities, calls, now, container, place, sum
           );
         })}
       </ul>}
-      {(knownCost(cost) || lastMinute > 0) && <p className="ag-pop-foot">
-        {knownCost(cost) && <b>{knownCost(cost)}</b>}
+      {(cost || lastMinute > 0) && <p className="ag-pop-foot">
+        {cost && <b>{cost}</b>}
         {lastMinute > 0 && <span>{lastMinute} {lastMinute === 1 ? "call" : "calls"} in the last minute</span>}
       </p>}
     </HoverCardContent>
