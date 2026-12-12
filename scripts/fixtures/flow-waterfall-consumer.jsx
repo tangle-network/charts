@@ -12,6 +12,13 @@ function FlowApp({ name }) {
  let trace = recorded, live
  const controlled = name === 'controlled-position' || name === 'controlled-position-live'
  if (controlled) { trace = {totalMs:11000,spans:[{id:'recorded-position',kind:'pipeline',name:'Retained position',startMs:0,endMs:11000,status:'done'}]}; live = name.endsWith('-live') }
+ const playheadCase = controlled && new URLSearchParams(location.search).has('outcomes')
+ if (playheadCase) trace = { totalMs: 11000, costUsd: 17.2, billedUsd: 13.8, toolCalls: 19, errors: 3, spans: [
+  { id: 'lead', name: 'Lead', kind: 'pipeline', startMs: 0, endMs: 11000, status: 'failed',
+    facts: [{ label: 'Cost', value: '$17.20 billed' }], outcome: { tone: 'failed', label: 'Crashed' } },
+  { id: 'build', name: 'Build', parentId: 'lead', kind: 'tool', startMs: 2000, endMs: 5000, status: 'failed', output: 'The build failed.' },
+  { id: 'child', name: 'Reviewer', parentId: 'lead', kind: 'pipeline', startMs: 6000, endMs: 10000, status: 'done' },
+ ] }
  if (name === 'clock-precision') trace = {totalMs:11000,spans:[{id:'recorded-clock',kind:'pipeline',name:'Recorded clock',startMs:0,endMs:11000,status:'done'}]}
  if (name === 'healthy') trace = { ...healthy, spans: healthy.spans.map(s => s.kind === 'pipeline' ? { ...s, outcome: { tone: 'ok', label: 'Shipped' } } : s) }
  // Three agents whose calls carry tokens in, out and cached and a cost; named tools, a failed step and its retry, a restart.
@@ -72,6 +79,6 @@ function FlowApp({ name }) {
   onSelect={span=>{window.__fwSelected=[...(window.__fwSelected??[]),span.id??span.name]}}
   position={controlled?position:undefined} onTimeChange={t=>{window.__fwTime=t;(window.__fwTimeSamples??=[]).push({wall:performance.now(),trace:t});if(controlled)setPosition(t)}}
   zoom={name==='clock-precision'?zoom:undefined} onZoomChange={name==='clock-precision'?onZoomChange:undefined}
-  defaultView={name==='live-names'||name==='host-marks'||name==='agent-metrics'||name==='phone-names'?'agents':undefined} selectedId={name==='agent-metrics'||name==='phone-names'?'builder':undefined}
+  defaultView={playheadCase||name==='live-names'||name==='host-marks'||name==='agent-metrics'||name==='phone-names'?'agents':undefined} selectedId={name==='agent-metrics'||name==='phone-names'?'builder':undefined}
   renderIcon={name==='host-marks'?(span=>span.kind==='pipeline'?<span data-host-mark style={{display:'inline-flex',width:16,height:16,borderRadius:8,background:'currentColor'}}/>:undefined):undefined} /></main>
 }

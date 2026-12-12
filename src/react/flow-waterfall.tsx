@@ -8,7 +8,7 @@ import { FailGlyph, SearchGlyph, TraceGlyph } from './flow-waterfall-icons.js'
 import { PlaybackBar } from './flow-waterfall-playback.js'
 import {
   quietActivity, agentViewRows, criticalPathIds, defaultOpenFamilies, busyMs, drawnRow, costSummary, type FlowWaterfallRow, flowWaterfallRows, formatCount, formatSpanDuration, slowestRow, spanFailed, spanRunning,
-  totalsAt, visibleFlowWaterfallRows,
+  traceAt, visibleFlowWaterfallRows,
 } from './flow-waterfall-model.js'
 import { HoverCard, HoverCardContent } from '@tangle-network/ui/primitives/hover-card'
 import type { FlowView } from './flow-waterfall-row.js'
@@ -109,20 +109,20 @@ function usual(values: readonly (string | undefined)[]): string | undefined {
   return values.length > 1 && n !== undefined && n >= 2 && n * 2 >= values.length ? top : undefined
 }
 /** The summary strip: as of the playhead while scrubbing, the producer's totals otherwise. */
-function summaryCells(trace: FlowTrace, at: ReturnType<typeof totalsAt> | undefined, durationMs: number) {
-  const cost = costSummary(at ? at.costUsd : trace.costUsd, trace)
-  const tokens = at ? at.tokens : sumReportedCounts([trace.promptTokens, trace.completionTokens])
-  const modelCalls = reportedCount(at ? at.modelCalls : trace.modelCalls)
-  const toolCalls = reportedCount(at ? at.toolCalls : trace.toolCalls)
+function summaryCells(trace: FlowTrace, replay: boolean, durationMs: number) {
+  const cost = costSummary(trace.costUsd, trace)
+  const tokens = sumReportedCounts([trace.promptTokens, trace.completionTokens])
+  const modelCalls = reportedCount(trace.modelCalls)
+  const toolCalls = reportedCount(trace.toolCalls)
   const observedErrors = trace.spans.filter(span => spanFailed(span) && span.kind !== 'pipeline').length || trace.spans.filter(spanFailed).length
-  const errors = at ? at.errors : trace.errors === undefined ? observedErrors || undefined : reportedCount(trace.errors)
+  const errors = trace.errors === undefined ? observedErrors || undefined : reportedCount(trace.errors)
   const summary: [string, ReactNode, string?][] = [
     ['Duration', formatSpanDuration(durationMs)],
     [cost.label, cost.value, cost.title],
-    ['Tokens', tokens === undefined ? '—' : formatCount(tokens), tokens === undefined ? 'Tokens not reported' : `${tokens.toLocaleString()} tokens`],
-    ['Model calls', modelCalls === undefined ? '—' : modelCalls.toLocaleString(), modelCalls === undefined ? 'Model calls not reported' : at ? 'Reported trace total' : undefined],
-    ['Tool calls', toolCalls?.toLocaleString() ?? '—', toolCalls === undefined ? 'Tool calls not reported' : at ? 'Reported trace total' : undefined],
-    ['Errors', errors?.toLocaleString() ?? '—', errors === undefined ? 'Errors not reported' : at ? 'Reported trace total' : undefined],
+    [replay ? 'Tokens in finished steps' : 'Tokens', tokens === undefined ? '—' : formatCount(tokens), tokens === undefined ? 'Tokens not reported' : `${tokens.toLocaleString()} tokens`],
+    [replay ? 'Model steps' : 'Model calls', modelCalls === undefined ? '—' : modelCalls.toLocaleString(), modelCalls === undefined ? 'Model calls not reported' : undefined],
+    [replay ? 'Tool steps' : 'Tool calls', toolCalls?.toLocaleString() ?? '—', toolCalls === undefined ? 'Tool calls not reported' : undefined],
+    ['Errors', errors?.toLocaleString() ?? '—', errors === undefined ? 'Errors not reported' : undefined],
   ]
   return { cost, tokens, errors, summary }
 }
@@ -217,7 +217,9 @@ export function FlowWaterfall({
   const win = viewAt(clockMs)
   const limit = Math.max(dataEnd, isLive ? clockMs : 0)
   const resolution = 2 ** Math.round(Math.log2(Math.max(1, (win.endMs - win.startMs) / Math.max(200, trackPx) * 1.5)))
-  const rows = useMemo(() => flowWaterfallRows({ ...trace, totalMs: dataEnd }, resolution), [trace, dataEnd, resolution])
+  const instant = position !== null || playing ? clockMs : null
+  const observed = useMemo(() => instant === null ? trace : traceAt(trace, instant), [trace, instant])
+  const rows = useMemo(() => flowWaterfallRows({ ...observed, totalMs: dataEnd }, resolution), [observed, dataEnd, resolution])
   const byId = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows])
   const critical = useMemo(() => criticalPathIds(rows), [rows])
   const agents = useMemo(() => {
@@ -245,7 +247,7 @@ export function FlowWaterfall({
       if (label) widest = Math.max(widest, name.getBoundingClientRect().right - label.getBoundingClientRect().left + text.scrollWidth - text.clientWidth)
     }
     if (widest > 0) setNameWidth(Math.max(140, Math.min(560, Math.ceil(widest) + 16)))
-  }, [view, agents])
+  }, [view, agents.length, trace])
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (view === 'graph') return
@@ -313,17 +315,15 @@ export function FlowWaterfall({
   }
   const scrubTo = (ms: number) => playbackControl.scrub(ms, clock.limitMs())
   const togglePlay = () => playbackControl.toggle(clock.positionMs(), limit)
-  const scrubbing = position !== null || playing
-  const at = scrubbing ? totalsAt(trace, clockMs) : undefined
-  const { errors, summary } = summaryCells(trace, at, scrubbing ? clockMs : limit)
+  const { errors, summary } = summaryCells(observed, instant !== null, instant ?? limit)
   const busy = agents.reduce((sum, row) => sum + busyMs(row, limit), 0)
   const speedup = limit > 0 ? busy / limit : 0
   const applyFilter = (label: string) => { setFilter(previous => previous === label || label === "__all" ? null : label); setView('agents') }
   const quietAgents = agents.filter(row => quietActivity(row, clockMs).quiet).length
-  const recordedErrors = trace.spans.filter(span => spanFailed(span) && span.kind !== 'pipeline')
-  const errorSpans = recordedErrors.length ? recordedErrors : trace.spans.filter(spanFailed)
+  const recordedErrors = observed.spans.filter(span => spanFailed(span) && span.kind !== 'pipeline')
+  const errorSpans = recordedErrors.length ? recordedErrors : observed.spans.filter(spanFailed)
   const errorEnds = Array.from({ length: errors ?? 0 }, (_, index) => Number.isFinite(errorSpans[index]?.endMs) ? errorSpans[index]!.endMs : undefined)
-  const done = !isLive && !trace.spans.some(spanRunning)
+  const done = instant === null && !isLive && !trace.spans.some(spanRunning)
   const shown = (row?: FlowWaterfallRow) => row && drawnRow(row, visible)
   const cardRow = shown(card ? byId.get(card.target) ?? visible.find(row => row.id === card.target) : undefined)
   const cardAgent = cardRow && (() => {
@@ -352,9 +352,9 @@ export function FlowWaterfall({
               {agents.length} {agents.length === 1 ? 'agent' : 'agents'}{sharedDetail ? ` · ${agents.every(row => row.span.detail === sharedDetail) ? '' : 'mostly '}${sharedDetail}` : ''}{done && speedup >= 1.05 ? ` · ${speedup.toFixed(1)}x parallel` : ''}
             </p>}
             {view !== 'graph' && quietAgents > 0 && <button type="button" className="fw-text-button fw-quiet" aria-pressed={filter === "__quiet"} onClick={() => applyFilter("__quiet")}>{quietAgents} quiet</button>}
-            {isLive && <span className="fw-state fw-state-live" data-motion="essential">Live</span>}
+            {isLive && instant === null && <span className="fw-state fw-state-live" data-motion="essential">Live</span>}
           </div>
-          {view !== 'graph' && <div className="fw-legends" role="region" aria-label="Timeline key" tabIndex={0}>
+          {view !== 'graph' && <div className="fw-legends" role="region" aria-label="Timeline key">
             {view === 'agents' && <LaneLegend agents={agents} compact={Boolean(headerActions)} identity={agentFill === 'identity'} />}
             <OutcomeLegend agents={agents} selected={filter} onFilter={applyFilter}
               neutral={visible.some(row => row.kind === "pipeline" && !row.span.outcome && !row.outcomes?.length)} />
@@ -384,9 +384,9 @@ export function FlowWaterfall({
       </dl>}
       {view === 'agents' && playback}
       <FlowBody rows={visible} byId={byId} totalRows={rows.length} view={view} maxHeight={rowsHeight} fill={fill} onViewport={setBodyPx} collapsed={collapsed} searching={Boolean(query.trim())} query={query} matchSpan={matchSpan}
-        pauses={trace.pauses} errorEnds={errorEnds} cursorLine={isLive || position !== null || playing} expandedIds={view === 'agents' ? new Set([...openFamilies, ...openSteps]) : undefined} startedAt={startedAt} holdHeight={isLive} slowestId={slowest?.id} criticalIds={criticalPath && view === 'spans' ? critical : undefined} activeId={activeId} selectedId={selection} focusId={cardAgent?.id ?? (view === 'agents' ? activeId : undefined)} clockMs={clockMs} window={win}
+        pauses={observed.pauses} errorEnds={errorEnds} cursorLine={isLive || position !== null || playing} expandedIds={view === 'agents' ? new Set([...openFamilies, ...openSteps]) : undefined} startedAt={startedAt} holdHeight={isLive} slowestId={slowest?.id} criticalIds={criticalPath && view === 'spans' ? critical : undefined} activeId={activeId} selectedId={selection} focusId={cardAgent?.id ?? (view === 'agents' ? activeId : undefined)} clockMs={clockMs} window={win}
         trackPx={trackPx} showCursor={showCursor} markers={markers} zoomed={zoom !== null} renderIcon={renderIcon}
-        emptyText={rows.length === 0 ? 'No spans yet. Waiting for trace events.' : `No matching steps for “${query}”.`}
+        emptyText={rows.length === 0 ? instant !== null ? 'No activity by this point.' : 'No spans yet. Waiting for trace events.' : `No matching steps for “${query}”.`}
         onToggle={toggle} onInspect={inspect} onPin={pin} onActivate={row => setActiveId(row.id)}
         onActiveChange={setActiveId} onScrub={scrubTo} onZoom={zoomBy} onPan={pan}
         nameWidth={nameWidth} onNameWidth={px => { resized.current = true; setNameWidth(Math.max(140, Math.min(560, px))) }} onTrack={setLaneElement}

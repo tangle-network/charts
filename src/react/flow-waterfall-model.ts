@@ -335,27 +335,42 @@ export function busyMs(row: FlowWaterfallRow, clockMs: number): number {
   return total
 }
 
-/** Complete per-span usage drives playback; authoritative call/error counts remain trace totals. */
-export function totalsAt(trace: FlowTrace, clockMs: number) {
-  let cost = 0
-  let costs = false, counted = false
-  const tokens: (number | undefined)[] = []
-  for (const span of trace.spans) {
-    if (span.startMs > clockMs) continue
-    const aggregate = span.meta?.['cli_bridge.usage.scope'] === 'sum_of_children'
-    if (span.endMs > clockMs) continue
-    if (span.costUsd !== undefined) { cost += span.costUsd; costs = true }
-    if (!aggregate && (span.kind === 'model' || span.promptTokens !== undefined || span.completionTokens !== undefined)) {
-      tokens.push(sumReportedCounts([span.promptTokens, span.completionTokens]))
-      counted ||= span.promptTokens !== undefined || span.completionTokens !== undefined
+/** Build the rows, card facts, legend, filter counts and summaries from one
+ * observation. Masking only the bars still reveals the final outcome in
+ * tooltips and makes a failure filter select agents that haven't started. */
+export function traceAt(trace: FlowTrace, clockMs: number): FlowTrace {
+  const spans: FlowSpan[] = []
+  for (const [index, span] of trace.spans.entries()) {
+    if (!(span.startMs <= clockMs)) continue
+    const id = span.id ?? `span-${index}`
+    const marks = span.marks?.filter(mark => mark.at <= clockMs)
+    const activityAt = span.activityAt?.filter(at => at <= clockMs)
+    if (span.endMs <= clockMs && !spanRunning(span)) {
+      spans.push({ ...span, id, marks, activityAt })
+    } else {
+      // Only identity and input are known at the beginning. In particular,
+      // host facts can carry both a final price and a completion message.
+      const { parentId, name, kind, detail, icon, input, startMs, approx, retryOf } = span
+      spans.push({ id, parentId, name, kind, detail, icon, input, startMs, approx, retryOf,
+        status: 'running', endMs: clockMs, marks, activityAt })
     }
   }
+  // Trace totals and seat charges have no timestamps. Count timed steps
+  // separately and never add an agent's aggregate to its model charges.
+  const models = spans.filter(span => span.kind === 'model')
+  const complete = models.filter(span => !spanRunning(span) && span.meta?.['cli_bridge.usage.scope'] !== 'sum_of_children')
+  const priced = complete.flatMap(span => span.costBound !== 'upper' && finiteNumber(span.costUsd) !== undefined ? [span.costUsd!] : [])
+  const pauses = trace.pauses?.filter(pause => pause.startMs <= clockMs).map(pause =>
+    pause.endMs <= clockMs ? pause : { startMs: pause.startMs, endMs: clockMs, label: 'Paused' })
   return {
-    costUsd: trace.costUsd === undefined ? undefined : costs ? cost : trace.costUsd,
-    tokens: counted ? sumReportedCounts(tokens) : sumReportedCounts([trace.promptTokens, trace.completionTokens]),
-    modelCalls: reportedCount(trace.modelCalls),
-    toolCalls: reportedCount(trace.toolCalls),
-    errors: reportedCount(trace.errors),
+    spans, totalMs: clockMs, pauses,
+    modelCalls: models.length || undefined,
+    toolCalls: spans.filter(span => span.kind === 'tool').length || undefined,
+    promptTokens: sumReportedCounts(complete.map(span => span.promptTokens)),
+    completionTokens: sumReportedCounts(complete.map(span => span.completionTokens)),
+    costUsd: priced.length && trace.costBound !== 'upper' ? priced.reduce((sum, charge) => sum + charge, 0) : undefined,
+    costBasis: trace.costBasis,
+    costBound: 'lower',
   }
 }
 
