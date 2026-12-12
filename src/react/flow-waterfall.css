@@ -377,7 +377,7 @@
   .fw-root .fw-title-block { display: contents; }
   .fw-root .fw-title-line { grid-column: 1 / -1; flex-wrap: wrap; }
   .fw-root .fw-legends { grid-area: 3 / 1 / auto / -1; margin: 0; }
-  .fw-root .fw-tools { grid-area: 2 / 1; flex-wrap: wrap; }
+  .fw-root .fw-tools { grid-area: 2 / 1 / auto / -1; flex-wrap: wrap; }
   .fw-root .fw-segmented { padding: 2px; }
   .fw-root .fw-segmented button { min-width: 28px; padding: 0 6px; }
   .fw-root.fw-root-agents .fw-playback { padding: 8px; }

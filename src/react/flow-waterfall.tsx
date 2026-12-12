@@ -33,6 +33,9 @@ export interface FlowWaterfallProps {
   defaultView?: FlowView
   /** Host graph rendered by the same view control, retaining the trace clock and selection. */
   graph?: ReactNode
+  /** Actions for the graph view. Keep them in the toolbar so they wrap with
+   * the view control instead of covering the graph's own status filters. */
+  graphControls?: ReactNode
   /** Shared feed after the active view, kept mounted across Agents, Steps and Graph. */
   latestEvents?: ReactNode
   /** Host brand marks by span; the inspector draws kind glyphs without it. */
@@ -162,7 +165,7 @@ function ViewControl({ view, graph, onChange }: { view: FlowView; graph: boolean
 /** Shared trace inspector: the agent timeline and the span waterfall over one clock.
  * Data remains producer-owned; playback, zoom and folding change presentation only. */
 export function FlowWaterfall({
-  trace, live, startedAt, label = 'Trace waterfall', defaultCollapsed = false, defaultView = 'spans', graph, latestEvents, renderIcon, maxHeight, frameless, onSelect, markers, onTimeChange, position: positionProp, agentFill: fillProp, selectedId, onDeselect, description, summary: showSummary = true, criticalPath = false, query: queryProp, onQueryChange, collapsed: collapsedProp, onCollapsedChange, zoom: zoomProp, onZoomChange, matchSpan,
+  trace, live, startedAt, label = 'Trace waterfall', defaultCollapsed = false, defaultView = 'spans', graph, graphControls, latestEvents, renderIcon, maxHeight, frameless, onSelect, markers, onTimeChange, position: positionProp, agentFill: fillProp, selectedId, onDeselect, description, summary: showSummary = true, criticalPath = false, query: queryProp, onQueryChange, collapsed: collapsedProp, onCollapsedChange, zoom: zoomProp, onZoomChange, matchSpan,
 }: FlowWaterfallProps) {
   const root = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -346,6 +349,7 @@ export function FlowWaterfall({
         </div>
         <div className="fw-tools">
           <ViewControl view={view} graph={graph != null} onChange={option => { setView(option); setNameWidth(NAME_WIDTH[option]); setCard(null) }} />
+          {view === 'graph' && graphControls}
           {view === 'spans' && <div className="fw-search">
             <label htmlFor={searchId} className="fw-sr-only">Search trace</label>
             <span className="fw-search-glyph" aria-hidden><SearchGlyph /></span>

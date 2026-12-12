@@ -29,6 +29,9 @@ export interface AgentGraphProps extends GraphMarks {
   edges: readonly AgentGraphEdge[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  /** Let the host open its own agent reader in place of the hub popover.
+   * Tools and the requester retain their built-in details. */
+  externalAgentReader?: boolean;
   /** Expose communication edges throughout the tree and open their directional exchange. */
   onInspectEdge?: (from: string, to: string) => void;
   /** Tree direction. Default `TB` (root at the top). */

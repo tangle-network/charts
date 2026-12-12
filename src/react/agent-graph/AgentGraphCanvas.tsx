@@ -375,7 +375,7 @@ export function AgentGraphCanvas({
 /** The hover card: three lines like the waterfall's (who and how it ended; model, cost, tokens; why it failed or what it did last), in
  *  the viewport corner across from the hovered card so it never covers that card or its neighbours. */
 function AgentMetrics({ container, place, mode, id, agent, onClose }: { container: HTMLElement | null; place: ReturnType<typeof cornerAnchor>; mode: string; id: string; agent: AgentGraphProps["nodes"][number]; onClose: () => void }) {
-  const line = [agent.model ? shortModel(agent.model) : undefined, knownCost(agent.costUsd), fmtTokenTotal(agent.tokens)].filter(Boolean).join(" · ");
+  const line = [agent.model ? shortModel(agent.model) : undefined, knownCost(agent), fmtTokenTotal(agent.tokens)].filter(Boolean).join(" · ");
   const reason = agent.status === "failed" ? failureReason(agent) : undefined;
   const last = reason ? undefined : agent.turn ?? agent.events?.at(-1)?.label;
   return <HoverCardContent container={container} side={place.side} align={place.align} sideOffset={0} avoidCollisions={false} id={id} data-agent-metrics role="tooltip" tabIndex={0} onWheel={event => event.stopPropagation()} onEscapeKeyDown={event => { event.preventDefault(); onClose(); }} className={`${mode} rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground shadow-xl`} style={{ colorScheme: mode, width: "min(320px, calc(100vw - 24px))" }}>

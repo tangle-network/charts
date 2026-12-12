@@ -36,7 +36,7 @@
 .ag-phone-list { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 8px; list-style: none; }
 .ag-phone-list > li { min-width: 0; padding-left: min(calc(var(--depth) * 16px), 32px); border-left: 1px solid var(--ag-border); }
 .ag-phone-select { width: 100%; height: 100%; text-align: left; background: transparent; padding: 0; border: 0; color: inherit; cursor: pointer; }
-.ag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); align-content: start; gap: 10px; flex: 1; min-height: 0; margin: 0; padding: 4px 12px 12px; list-style: none; overflow: auto; }
+.ag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr)); align-content: start; gap: 10px; flex: 1; min-height: 0; margin: 0; padding: 12px; list-style: none; overflow: auto; }
 .ag-grid > li { min-width: 0; }
 .ag-grid :is(.ag-live-card, .ag-agent-card) { height: auto; min-height: 104px; }
 .agent-graph .react-flow__node-liveAgent:focus-visible .ag-live-card, .agent-graph .react-flow__node-agent:focus-visible > div, .ag-phone-select:focus-visible { outline: 2px solid hsl(var(--foreground) / .7); outline-offset: 2px; }
@@ -61,15 +61,45 @@
 .ag-latest-dot { flex: none; width: 6px; height: 6px; border-radius: var(--radius-pill); background: hsl(var(--muted-foreground)); }
 .ag-latest-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: hsl(var(--muted-foreground)); }
 .ag-latest time { flex: none; color: hsl(var(--muted-foreground)); font-variant-numeric: tabular-nums; }
-.ag-frame-owner .ag-live-chip { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; }
+/* Team captions have one row. Neither a long report nor a long name
+   can take the reserved space of its neighbour. */
+.ag-frame-owner .ag-live-chip { display: flex; flex-direction: row; align-items: center; gap: 12px; }
+.ag-frame-owner .ag-live-head { flex: 1 1 44%; }
+.ag-frame-owner .ag-live-chip .ag-live-thinking-row { flex: 1 1 56%; }
+.ag-frame-owner .ag-live-chip .ag-live-thinking { -webkit-line-clamp: 2; }
 .ag-frame-owner .ag-live-chip .ag-live-thinking-row { margin-top: 0; }
-.ag-frame-owner .ag-live-thinking { -webkit-line-clamp: 1; }
+.ag-frame-owner .ag-live-card:not(.ag-live-chip) .ag-live-thinking { -webkit-line-clamp: 1; }
 /* A whole claim breaks inside a long token (a path, a URL) rather than run past its card: on 2026-11-14 a path in an
    agent's newest line overflowed the 186 px claim box with no ellipsis. */
 .ag-live-thinking[data-whole] { -webkit-line-clamp: none; overflow-wrap: anywhere; }
 .ag-live-chip .ag-live-thinking-row { margin-top: auto; justify-content: space-between; }
+.ag-live-work { display: none; }
+.ag-live-chip:not(:has(.ag-live-thinking)) .ag-live-work, .ag-grid .ag-live-chip .ag-live-work {
+  display: block; min-width: 0; font-size: var(--font-size-xs); line-height: 18px; font-variant-numeric: tabular-nums;
+  color: var(--ag-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ag-frame-owner .ag-live-chip .ag-live-work { flex: 0 1 auto; }
+.ag-frame-owner .ag-live-chip:not(:has(.ag-live-thinking)) .ag-live-thinking-row { flex: none; }
+.ag-live-chip .ag-live-thinking { overflow-wrap: anywhere; }
+.ag-live-chip .ag-live-name { min-height: 18px; }
+.ag-live-chip .ag-live-thinking-row { flex-shrink: 0; }
+.ag-live-chip .ag-live-thinking-row .ag-live-thinking { flex: 1 1 auto; }
+.ag-live-chip .ag-live-glyph { margin-inline-start: auto; order: 2; }
+.agent-graph .ag-grid { background: hsl(var(--background)); padding: 12px; }
+.ag-grid .ag-live-slot { align-items: stretch; }
+.ag-grid .ag-live-chip { padding: 14px; min-height: 120px; gap: 8px; }
+.ag-grid .ag-live-thinking { color: var(--ag-muted); }
+.ag-grid .ag-live-name { font-size: var(--font-size-base); line-height: 21px; letter-spacing: -.012em; }
+.ag-grid .ag-parent-label { font-size: var(--font-size-sm); line-height: inherit; }
+@media (hover:hover) {
+  :is(.ag-phone-select,.react-flow__node-liveAgent):hover .ag-live-card {
+    background: color-mix(in srgb, hsl(var(--primary)) 7%, var(--ag-surface));
+  }
+  :is(.ag-phone-select,.react-flow__node-liveAgent):hover .ag-live-name { color: hsl(var(--primary)); }
+}
+:is(.ag-phone-select,.react-flow__node-liveAgent):active .ag-live-card { background: var(--ix-sel-bg); }
 .ag-live-chip-cost { margin-left: auto; flex: none; font-size: var(--font-size-xs); line-height: 18px; color: var(--ag-muted); font-variant-numeric: tabular-nums; }
-.ag-live-failure { color: var(--surface-danger-text); }
+.ag-live-failure { color: var(--ag-fg); }
 .ag-frame-owner :is(.ag-live-meta, .ag-live-events, .ag-live-activity) { display: none; }
 .ag-frame-owner .ag-agent-card { flex-direction: row; align-items: center; gap: 16px; }
 @media (pointer: coarse) {

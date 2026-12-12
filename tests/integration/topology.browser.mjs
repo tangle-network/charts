@@ -17,6 +17,13 @@ async function proveNestedTeam(page, theme, output) {
     return { left, right, cut: cut.length, overflow: el.scrollHeight - el.clientHeight }
   })
   assert.ok(Math.abs(bounds.left - bounds.right) < 2 && bounds.cut === 0 && bounds.overflow <= 1, JSON.stringify(bounds))
+  const hubAgent = page.locator('[data-agent-graph-node="agent-1"]')
+  await hubAgent.click()
+  assert.equal(await page.getByLabel('Reader selection').textContent(), 'agent-1')
+  assert.equal(await page.locator('.ag-popover').count(), 0, 'only the host reader receives the selection')
+  await hubAgent.press('Enter')
+  assert.equal(await page.locator('.ag-popover').count(), 0)
+  await page.mouse.move(0, 0)
   await page.screenshot({ path: `${output}/nested-hub-${theme}.png` })
   await page.getByRole('button', { name: 'Switch layout', exact: true }).click()
   await page.locator('.agent-graph[data-layout="ready"]').waitFor()
@@ -27,6 +34,13 @@ async function proveNestedTeam(page, theme, output) {
     const n = document.querySelector('.react-flow__node[data-id="agent-0"]')?.getBoundingClientRect()
     return n?.width && v?.width && n.left >= v.left && n.right <= v.right && n.top >= v.top && n.bottom <= v.bottom
   })
+  const caption = page.locator('.ag-frame-owner[data-id="agent-1"]')
+  const name = caption.locator('.ag-live-name'), detail = caption.locator('.ag-live-thinking-row')
+  await name.waitFor()
+  const [a, b] = await Promise.all([name.boundingBox(), detail.boundingBox()])
+  assert.ok(a.width >= 85 && b.width >= 85 && a.x + a.width <= b.x,
+    'the team caption reserves distinct space for the name and its last report')
+  assert.match(await detail.innerText(), /≥\$0\.01/, 'a lower bound is never rendered as a final price')
   await page.screenshot({ path: `${output}/nested-tree-${theme}.png` })
 }
 

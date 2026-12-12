@@ -3,6 +3,7 @@ import { HoverCard } from "@tangle-network/ui/primitives/hover-card";
 
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentGraphEdge, AgentGraphNode } from "./agent-graph-layout";
+import { recordedWork } from "./agent-graph-parts";
 import { AGENT_HUB_CSS } from "./agent-hub-css";
 import {
   type AgentGraphCall, type AgentGraphTool, hubFrame, layoutHub, orthogonalPath, YOU_ID,
@@ -26,6 +27,9 @@ export interface AgentHubCanvasProps {
   title?: ReactNode;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  /** Let the host open its own agent reader in place of the hub popover.
+   * Tools and the requester retain their built-in details. */
+  externalAgentReader?: boolean;
   className?: string;
 }
 
@@ -85,7 +89,8 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const { width, height } = useCanvasBox(wrap);
   const now = useRunNow(nowProp);
   const [hover, setHover] = useState<string | null>(null);
-  const [selection, setSelection] = useState<{ id: string; invoker?: HTMLButtonElement } | null>(selectedId ? { id: selectedId } : null);
+  const external = Boolean(props.externalAgentReader && onSelect);
+  const [selection, setSelection] = useState<{ id: string; invoker?: HTMLButtonElement } | null>(selectedId && !external ? { id: selectedId } : null);
   const open = selection?.id ?? null;
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const buttonRef = (id: string) => (element: HTMLButtonElement | null) => { if (element) buttons.current.set(id, element); else buttons.current.delete(id); };
@@ -118,7 +123,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
         map.set(p.id, { id: p.id, kind: "tool", label: tool.label, tool });
       } else {
         const agent = nodes.find((n) => n.id === p.id)!;
-        map.set(p.id, { id: p.id, kind: p.kind, label: agent.label, sub: (agent.status === "done" ? agent.result ?? callSummaries.answer.get(agent.id)?.label : undefined) ?? agent.turn ?? (agent.status === "needs-you" ? callSummaries["needs-you"].get(agent.id)?.label : undefined) ?? callSummaries.call.get(agent.id)?.label ?? undefined, status: agent.status, quiet: agentQuietActivity(agent, now)?.label, agent });
+        map.set(p.id, { id: p.id, kind: p.kind, label: agent.label, sub: recordedWork(agent) ?? (agent.status === "done" ? agent.result ?? callSummaries.answer.get(agent.id)?.label : undefined) ?? agent.turn ?? (agent.status === "needs-you" ? callSummaries["needs-you"].get(agent.id)?.label : undefined) ?? callSummaries.call.get(agent.id)?.label ?? undefined, status: agent.status, quiet: agentQuietActivity(agent, now)?.label, agent });
       }
     }
     return map;
@@ -169,6 +174,11 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const lit = highlight ? attention.find(group => group.status === highlight)?.ids : undefined;
 
   const openNode = (id: string, invoker?: HTMLButtonElement) => {
+    if (external && entities.get(id)?.agent) {
+      setSelection(null);
+      onSelect?.(id);
+      return;
+    }
     const next = open === id ? null : { id, invoker };
     setSelection(next);
     if (next) onSelect?.(next.id);
@@ -220,7 +230,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
           <span><b>{nodes.length}</b> {nodes.length === 1 ? "agent" : "agents"}</span>
           {props.tools !== undefined && tools.length > 0 && <span><b>{tools.length}</b> {tools.length === 1 ? "tool" : "tools"}</span>}
           {props.calls !== undefined && lastMinute > 0 && <span><b>{lastMinute}</b> calls/min</span>}
-          {cost !== undefined && cost > 0 && <span title="Total recorded agent cost"><b>{fmtCost(cost)}</b> cost</span>}
+          {cost !== undefined && cost > 0 && <span title="Total recorded agent cost"><b>{nodes.some(n => n.costBound === "lower") && "≥"}{fmtCost(cost)}</b> cost</span>}
         </span>
       </header>
       <div ref={wrap} className={`ag-canvas-wrap${list ? " ag-list-mode" : ""}`} style={list ? undefined : { height: naturalHeight }} onKeyDown={(e) => { if (e.key === "Escape") setSelection(null); }}>
@@ -229,7 +239,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
           const rank = (e: HubEntity) => e.status === "needs-you" ? 0 : e.status === "failed" ? 1 : e.quiet ? 2 : e.status === "waiting" ? 3 : e.status === "running" ? 4 : 5;
           return rank(a) - rank(b);
         }).map(entity => <li key={entity.id}>
-          <HubNode entity={entity} x={0} y={0} tile={32} dimmed={Boolean(lit && !lit.has(entity.id))} selected={open === entity.id}
+          <HubNode entity={entity} x={0} y={0} tile={32} dimmed={Boolean(lit && !lit.has(entity.id))} external={external} selected={open === entity.id}
             buttonRef={buttonRef(entity.id)}
             onOpen={element => openNode(entity.id, element)} onHover={() => {}} onKeyDown={keydown(entity.id)} />
           <div className="ag-tools">{tools.filter(t => visibleCalls.some(c => c.from === entity.id && c.to === t.id || c.to === entity.id && c.from === t.id)).map(t =>
@@ -256,7 +266,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
             const { x, y } = at(p.id);
             const tile = p.kind === "hub" ? metrics.hubTile : p.kind === "you" ? metrics.tile - 8 : metrics.tile;
             return <HubNode key={p.id} entity={entity} x={x} y={y} tile={tile} dimmed={Boolean(lit ? entity.agent && !lit.has(p.id) : related && !related.has(p.id))}
-              selected={open === p.id} buttonRef={buttonRef(p.id)}
+              external={external && !!entity.agent} selected={open === p.id} buttonRef={buttonRef(p.id)}
               onOpen={element => openNode(p.id, element)} onHover={(on) => setHover((prev) => (on ? p.id : prev === p.id ? null : prev))} onKeyDown={keydown(p.id)} />;
           })}
           </div></div>)}

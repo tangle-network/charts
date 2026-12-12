@@ -144,3 +144,14 @@ describe("FlowWaterfall cost", () => {
     expect(container.textContent).toContain("$0.50");
   });
 });
+
+it("keeps graph actions with their view selector and outside the plot", () => {
+  const ui = render(<FlowWaterfall trace={trace} graph={<div>Topology</div>} graphControls={<button>Layout</button>} />);
+  const graph = ui.getByRole("radio", { name: "Graph" });
+  expect(ui.queryByText("Layout")).toBeNull();
+  fireEvent.click(graph);
+  expect(ui.getByText("Layout").closest("header")).toBe(graph.closest("header"));
+  expect(ui.getByText("Topology").closest("header")).toBeNull();
+  fireEvent.click(ui.getByRole("radio", { name: "Steps" }));
+  expect(ui.queryByText("Layout")).toBeNull();
+});
