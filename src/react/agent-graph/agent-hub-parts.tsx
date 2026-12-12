@@ -58,19 +58,29 @@ export interface HubNodeProps {
   dimmed: boolean;
   selected: boolean;
   external?: boolean;
+  parentLabel?: string;
   buttonRef?: Ref<HTMLButtonElement>;
   onOpen: (element: HTMLButtonElement) => void;
   onHover: (on: boolean) => void;
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-export function HubNode({ entity, x, y, tile, dimmed, selected, external, buttonRef, onOpen, onHover, onKeyDown }: HubNodeProps) {
+export function HubNode({ entity, parentLabel, x, y, tile, dimmed, selected, external, buttonRef, onOpen, onHover, onKeyDown }: HubNodeProps) {
   const attentionRef = useRef<HTMLButtonElement>(null);
   useAttention(attentionRef, entity.status ?? "unknown");
   const attention = entity.status === "needs-you" || entity.status === "failed";
   const tone = attention ? `var(${statusMeta(entity.status!).token})` : undefined;
   // The tile's badge carries the state; the line under the name says only what the agent recorded (why it failed, what it returned).
-  const sub = entity.quiet ?? (entity.status === "needs-you" ? "Needs you · Respond" : entity.status === "waiting" ? entity.agent?.turn || "Waiting on peer" : entity.status === "failed" ? entity.agent && (recordedWork(entity.agent) ?? failureReason(entity.agent)) : entity.sub);
+  const sub = entity.quiet ?? (
+    entity.status === "needs-you" ? "Needs you · Respond"
+      : entity.status === "waiting" ? entity.agent?.turn || "Waiting on peer"
+      : entity.status === "failed" ? entity.agent && (recordedWork(entity.agent) ?? failureReason(entity.agent))
+      : entity.sub
+  );
+  const label = [
+    entity.label, parentLabel && `assigned by ${parentLabel}`, sub,
+    entity.status === "needs-you" ? "needs you" : entity.status,
+  ].filter(Boolean).join(", ");
   return (
     <button
       ref={(el) => { attentionRef.current = el; if (typeof buttonRef === "function") buttonRef(el); else if (buttonRef) buttonRef.current = el; }}
@@ -79,7 +89,7 @@ export function HubNode({ entity, x, y, tile, dimmed, selected, external, button
       data-kind={entity.kind}
       data-status={entity.status}
       data-activity={entity.quiet ? "quiet" : undefined}
-      aria-label={`${entity.label}${entity.sub ? `, ${entity.sub}` : ""}${entity.status ? `, ${entity.status === "needs-you" ? "needs you" : entity.status}` : ""}`}
+      aria-label={label}
       aria-expanded={external ? undefined : selected}
       className={`ag-node ag-node-${entity.kind}${dimmed ? " ag-dimmed" : ""}${selected ? " ag-selected" : ""}`}
       style={{ left: x, top: y, "--ag-tile": `${tile}px`, ...(tone ? { "--ag-tone": tone } : {}) } as CSSProperties}
@@ -95,7 +105,9 @@ export function HubNode({ entity, x, y, tile, dimmed, selected, external, button
         <StatusBadge status={entity.status} quiet={entity.quiet} />
       </span>
       {/* Names and subtitles clamp to two lines; each title holds the whole text shown (and the raw subtitle when it was renamed). */}
-      <span className="ag-name" title={entity.label}>{entity.label}</span>
+      <span className="ag-name" title={entity.label}>
+        {entity.label}{parentLabel && <span className="ag-from"> · from {parentLabel}</span>}
+      </span>
       {sub && <span className="ag-sub" style={entity.status === "needs-you" ? { color: tone } : entity.quiet ? { color: "var(--surface-warning-text)" } : undefined} title={toolLabel(sub) === sub ? sub : `${toolLabel(sub)} (${sub})`}>{toolLabel(sub)}</span>}
     </button>
   );

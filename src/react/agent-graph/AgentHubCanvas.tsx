@@ -1,7 +1,7 @@
 import { HoverCard } from "@tangle-network/ui/primitives/hover-card";
 /** The hub presents agent and tool calls on a stable canvas or a readable list. */
 
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentGraphEdge, AgentGraphNode } from "./agent-graph-layout";
 import { recordedWork } from "./agent-graph-parts";
 import { AGENT_HUB_CSS } from "./agent-hub-css";
@@ -110,7 +110,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
     return summaries;
   }, [visibleCalls]);
 
-  const { w, h, scale, list, metrics, compact, naturalHeight } = useMemo(
+  const { w, h, scale, list, metrics, nameWidth, compact, naturalHeight } = useMemo(
     () => hubFrame(layout, width, height), [layout, width, height],
   );
 
@@ -123,17 +123,39 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
         map.set(p.id, { id: p.id, kind: "tool", label: tool.label, tool });
       } else {
         const agent = nodes.find((n) => n.id === p.id)!;
-        map.set(p.id, { id: p.id, kind: p.kind, label: agent.label, sub: recordedWork(agent) ?? (agent.status === "done" ? agent.result ?? callSummaries.answer.get(agent.id)?.label : undefined) ?? agent.turn ?? (agent.status === "needs-you" ? callSummaries["needs-you"].get(agent.id)?.label : undefined) ?? callSummaries.call.get(agent.id)?.label ?? undefined, status: agent.status, quiet: agentQuietActivity(agent, now)?.label, agent });
+        const sub = recordedWork(agent)
+          ?? (agent.status === "done" ? agent.result ?? callSummaries.answer.get(agent.id)?.label : undefined)
+          ?? agent.turn
+          ?? (agent.status === "needs-you" ? callSummaries["needs-you"].get(agent.id)?.label : undefined)
+          ?? callSummaries.call.get(agent.id)?.label ?? undefined;
+        map.set(p.id, { id: p.id, kind: p.kind, label: agent.label, sub, status: agent.status, quiet: agentQuietActivity(agent, now)?.label, agent });
       }
     }
     return map;
   }, [layout, nodes, tools, you, now, callSummaries]);
 
+  const listParents = useMemo(() => {
+    const parents = new Map<string, string>();
+    if (list) for (const edge of edges) {
+      const parent = entities.get(edge.from);
+      if (edge.kind === "spawn" && !edge.planned && parent?.agent) parents.set(edge.to, parent.label);
+    }
+    return parents;
+  }, [list, entities, edges]);
   const { positions, routes } = useMemo(() => {
     const positions = new Map(layout.placements.map(p => [p.id, { x: (p.col - layout.minCol + .5) * metrics.cellX, y: (p.row - layout.minRow + .5) * metrics.cellY - metrics.label / 2, tile: p.kind === "hub" ? metrics.hubTile : p.kind === "you" ? metrics.tile - 8 : metrics.tile }]));
     // Phone lists keep keyboard positions without routing hidden SVGs.
     if (list || !width) return { positions, routes: new Map<string, ReturnType<typeof orthogonalPath>>() };
-    const bounds = layout.placements.map(p => { const { x, y, tile } = positions.get(p.id)!; return { id: p.id, tile: { left: x - tile / 2 - 4, right: x + tile / 2 + 4, top: y - tile / 2 - 4, bottom: y + tile / 2 + 4 }, label: { left: x - (p.kind === "tool" || p.kind === "you" ? 70 : 92), right: x + (p.kind === "tool" || p.kind === "you" ? 70 : 92), top: y + tile / 2 + 4, bottom: y + tile / 2 + metrics.label } }; });
+    const bounds = layout.placements.map(p => {
+      const { x, y, tile } = positions.get(p.id)!;
+      const half = nameWidth / 2 + 4;
+      const label = p.kind === "tool" || p.kind === "you" ? Math.min(half, 70) : half;
+      return {
+        id: p.id,
+        tile: { left: x - tile / 2 - 4, right: x + tile / 2 + 4, top: y - tile / 2 - 4, bottom: y + tile / 2 + 4 },
+        label: { left: x - label, right: x + label, top: y + tile / 2 + 4, bottom: y + tile / 2 + metrics.label },
+      };
+    });
     let lanes = 0;
     const routes = new Map(layout.links.map(link => {
       const a = positions.get(link.from)!, b = positions.get(link.to)!;
@@ -142,7 +164,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
       return [`${link.from}|${link.to}`, orthogonalPath(a, b, b.y < a.y, lane, 10, bounds.flatMap(rect => [...(rect.id === link.from || rect.id === link.to ? [] : [rect.tile]), rect.label]))];
     }));
     return { positions, routes };
-  }, [layout, metrics, list, width]);
+  }, [layout, metrics, list, width, nameWidth]);
   const at = (id: string) => positions.get(id)!;
 
   const edgeState = (from: string, to: string) => {
@@ -239,14 +261,14 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
           const rank = (e: HubEntity) => e.status === "needs-you" ? 0 : e.status === "failed" ? 1 : e.quiet ? 2 : e.status === "waiting" ? 3 : e.status === "running" ? 4 : 5;
           return rank(a) - rank(b);
         }).map(entity => <li key={entity.id}>
-          <HubNode entity={entity} x={0} y={0} tile={32} dimmed={Boolean(lit && !lit.has(entity.id))} external={external} selected={open === entity.id}
+          <HubNode entity={entity} parentLabel={listParents.get(entity.id)} x={0} y={0} tile={32} dimmed={Boolean(lit && !lit.has(entity.id))} external={external} selected={open === entity.id}
             buttonRef={buttonRef(entity.id)}
             onOpen={element => openNode(entity.id, element)} onHover={() => {}} onKeyDown={keydown(entity.id)} />
           <div className="ag-tools">{tools.filter(t => visibleCalls.some(c => c.from === entity.id && c.to === t.id || c.to === entity.id && c.from === t.id)).map(t =>
             <button ref={buttonRef(t.id)} type="button" key={t.id} onClick={event => openNode(t.id, event.currentTarget)}>{t.label}</button>)}</div>
         </li>)}</ul>{availableTools.length > 0 && <div className="ag-available"><span>Available tools</span><div className="ag-tools">{availableTools.map(tool => <button ref={buttonRef(tool.id)} type="button" key={tool.id} onClick={event => openNode(tool.id, event.currentTarget)}>{tool.label}</button>)}</div></div>}</> : (
           <div className="ag-stage" data-density={compact ? "compact" : "full"} style={{ width: w * scale, height: h * scale }}>
-          <div className="ag-canvas" style={{ width: w, height: h, transform: `scale(${scale})` }}>
+          <div className="ag-canvas" style={{ width: w, height: h, "--ag-label-w": nameWidth + "px", transform: `scale(${scale})` } as CSSProperties}>
           <svg className="ag-edges" width={w} height={h} aria-hidden>
             {layout.links.map((l) => {
               const { d, length } = routes.get(`${l.from}|${l.to}`)!;

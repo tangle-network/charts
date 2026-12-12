@@ -226,27 +226,30 @@ export function AgentGraphCanvas({
     const preserveView = !relayout;
     if (preserveView && !selection.current) return;
     const animate = framed.current !== null && relayout && animateMotion;
-    framed.current = cameraKey;
     const frame = requestAnimationFrame(() => {
+      framed.current = cameraKey;
       if (preserveView) revealSelection(inst, wrapperRef.current, selection.current!);
       else {
         const zoom = Math.min(1, Math.max(READABLE_ZOOM, Math.min((canvas.width - 2 * FIT_PADDING) / layout!.width, (canvas.height - 2 * FIT_PADDING) / layout!.height)));
         const w = layout!.width * zoom, h = layout!.height * zoom;
-        // A broad top-down tree can place its root several viewports to
-        // the right. Frame the root on the overflowing axis, with the
-        // existing readable zoom. Subsequent ticks retain the user's pan.
-        const root = rootId ? layout!.positions.get(rootId) : undefined;
+        // A layout change can put the selected agent beyond the mounted
+        // cards. Frame that selection on entry, otherwise start at the root.
+        const id = selection.current && layout!.positions.has(selection.current) ? selection.current : rootId;
+        const entry = id ? layout!.positions.get(id) : undefined;
+        const owner = live && layout!.frames.find(frame => frame.group.parentId === id);
+        const width = owner ? owner.width - 64 : card.width;
+        const height = owner ? FRAME_CAPTION - 16 : card.height;
         const entryOffset = (extent: number, available: number, center: number) =>
           extent <= available - 2 * FIT_PADDING ? (available - extent) / 2
             : Math.min(FIT_PADDING, Math.max(available - FIT_PADDING - extent, available / 2 - center * zoom));
-        const x = entryOffset(w, canvas.width, (root?.x ?? 0) + card.width / 2);
-        const y = entryOffset(h, canvas.height, (root?.y ?? 0) + card.height / 2);
+        const x = entryOffset(w, canvas.width, (entry?.x ?? 0) + width / 2);
+        const y = entryOffset(h, canvas.height, (entry?.y ?? 0) + height / 2);
         void inst.setViewport({ x, y, zoom }, { duration: animate ? tokenMilliseconds("--duration-base", wrapperRef.current) : 0 });
       }
       setShown(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, layoutIdentity, cameraKey, canvas, minZoom, animateMotion, selectedId, rootId, card.width, card.height]);
+  }, [ready, layoutIdentity, cameraKey, canvas, minZoom, animateMotion, selectedId, rootId, live, card.width, card.height]);
   const select = useCallback((id: string) => { if (byId.has(id)) { onSelect?.(id); wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }); } }, [byId, onSelect]);
   const handleNodeClick = useCallback((_event: ReactMouseEvent, node: Node) => select(node.id), [select]);
   const handleKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {

@@ -36,6 +36,8 @@ export interface FlowWaterfallProps {
   /** Actions for the graph view. Keep them in the toolbar so they wrap with
    * the view control instead of covering the graph's own status filters. */
   graphControls?: ReactNode
+  /** Run-wide actions that stay available across views, such as usage and activity. */
+  headerActions?: ReactNode
   /** Shared feed after the active view, kept mounted across Agents, Steps and Graph. */
   latestEvents?: ReactNode
   /** Host brand marks by span; the inspector draws kind glyphs without it. */
@@ -126,11 +128,15 @@ function summaryCells(trace: FlowTrace, at: ReturnType<typeof totalsAt> | undefi
 }
 const TONE_ORDER = ['failed', 'warn', 'live', 'neutral', 'ok']
 /** The agent view's key: steps in ink over a lifetime track. Lanes without step telemetry are said once, only when there are any. */
-function LaneLegend({ agents, identity }: { agents: FlowWaterfallRow[]; identity: boolean }) {
+function LaneLegend({ agents, identity, compact }: { agents: FlowWaterfallRow[]; identity: boolean; compact: boolean }) {
   const silent = agents.filter(row => row.own.length === 0 && !row.hasAgents).length
   return <ul className="fw-legend fw-kinds" aria-label="Key">
-    <li><span className="fw-swatch-ink" aria-hidden />{identity ? 'Step by agent' : 'Step'}</li>
-    <li><span className="fw-swatch-track" aria-hidden />Lifetime{silent > 0 && <span title="These agents reported no model or tool steps, so only their lifetime is drawn"> · {silent} without step telemetry</span>}</li>
+    <li><span className="fw-swatch-ink" aria-hidden />{identity ? compact ? 'Timed step' : 'Step by agent' : 'Step'}</li>
+    <li><span className="fw-swatch-track" aria-hidden />
+      {silent > 0 ? <span title="These agents reported no model or tool steps, so only their lifetime is drawn">
+        {compact ? `${silent} lifetime only` : `Lifetime · ${silent} without step telemetry`}
+      </span> : 'Lifetime'}
+    </li>
   </ul>
 }
 function MarkerLegend({ markers }: { markers?: FlowMarker[] }) {
@@ -165,7 +171,10 @@ function ViewControl({ view, graph, onChange }: { view: FlowView; graph: boolean
 /** Shared trace inspector: the agent timeline and the span waterfall over one clock.
  * Data remains producer-owned; playback, zoom and folding change presentation only. */
 export function FlowWaterfall({
-  trace, live, startedAt, label = 'Trace waterfall', defaultCollapsed = false, defaultView = 'spans', graph, graphControls, latestEvents, renderIcon, maxHeight, frameless, onSelect, markers, onTimeChange, position: positionProp, agentFill: fillProp, selectedId, onDeselect, description, summary: showSummary = true, criticalPath = false, query: queryProp, onQueryChange, collapsed: collapsedProp, onCollapsedChange, zoom: zoomProp, onZoomChange, matchSpan,
+  trace, live, startedAt, label = 'Trace waterfall', defaultCollapsed = false, defaultView = 'spans', graph, graphControls,
+  headerActions, latestEvents, renderIcon, maxHeight, frameless, onSelect, markers, onTimeChange, position: positionProp, agentFill: fillProp, selectedId, onDeselect, description,
+  summary: showSummary = true, criticalPath = false, query: queryProp, onQueryChange, collapsed: collapsedProp, onCollapsedChange,
+  zoom: zoomProp, onZoomChange, matchSpan,
 }: FlowWaterfallProps) {
   const root = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -333,19 +342,24 @@ export function FlowWaterfall({
   return (
     <HoverCard anchor={cardRow ? card?.anchor : null} open={card?.pinned ? !!cardRow : undefined} onOpenChange={hoverChange}><section ref={root} data-flow-waterfall data-follow-live={isLive && position === null && !playing || undefined} aria-label={label} className={`fw-root fw-root-${view} fw-fill-${agentFill}`} data-selection={selectedId ? '' : undefined} data-fill={fill || undefined} data-frameless={frameless || undefined}
       style={{ '--fw-name-w': `${nameWidth}px`, '--fw-pad': `${LANE_PAD}px`, '--fw-row-h': `${ROW_HEIGHT[view]}px`, '--fw-live': `var(${statusMeta('running').token})`, '--fw-failed': `var(${statusMeta('failed').token})`, '--fw-ok': `var(${statusMeta('done').token})`, '--fw-amber': `var(${statusMeta('needs-you').token})` } as CSSProperties}>
-      <header className="fw-heading">
+      <header className="fw-heading" data-actions={headerActions ? '' : undefined}>
         <div className="fw-title-block">
           <div className="fw-title-line">
             <span className="fw-title-glyph" aria-hidden><TraceGlyph /></span>
             <h3 className="fw-title">{label}</h3>
             {description && <p className="fw-description" title={description}>{description}</p>}
-            {view === 'agents' && <p className="fw-headline" aria-live="polite">
+            {view === 'agents' && !(headerActions && description != null) && <p className="fw-headline" aria-live="polite">
               {agents.length} {agents.length === 1 ? 'agent' : 'agents'}{sharedDetail ? ` · ${agents.every(row => row.span.detail === sharedDetail) ? '' : 'mostly '}${sharedDetail}` : ''}{done && speedup >= 1.05 ? ` · ${speedup.toFixed(1)}x parallel` : ''}
             </p>}
             {view !== 'graph' && quietAgents > 0 && <button type="button" className="fw-text-button fw-quiet" aria-pressed={filter === "__quiet"} onClick={() => applyFilter("__quiet")}>{quietAgents} quiet</button>}
             {isLive && <span className="fw-state fw-state-live" data-motion="essential">Live</span>}
           </div>
-          {view !== 'graph' && <div className="fw-legends" role="region" aria-label="Timeline key" tabIndex={0}>{view === 'agents' && <LaneLegend agents={agents} identity={agentFill === 'identity'} />}<OutcomeLegend agents={agents} neutral={visible.some(row => row.kind === "pipeline" && !row.span.outcome && !row.outcomes?.length)} selected={filter} onFilter={applyFilter} /><MarkerLegend markers={markers} /></div>}
+          {view !== 'graph' && <div className="fw-legends" role="region" aria-label="Timeline key" tabIndex={0}>
+            {view === 'agents' && <LaneLegend agents={agents} compact={Boolean(headerActions)} identity={agentFill === 'identity'} />}
+            <OutcomeLegend agents={agents} selected={filter} onFilter={applyFilter}
+              neutral={visible.some(row => row.kind === "pipeline" && !row.span.outcome && !row.outcomes?.length)} />
+            <MarkerLegend markers={markers} />
+          </div>}
         </div>
         <div className="fw-tools">
           <ViewControl view={view} graph={graph != null} onChange={option => { setView(option); setNameWidth(NAME_WIDTH[option]); setCard(null) }} />
@@ -359,6 +373,7 @@ export function FlowWaterfall({
               }} className="fw-search-input" />
           </div>}
         </div>
+        {headerActions && <div className="fw-actions">{headerActions}</div>}
       </header>
       {view === 'graph' ? <div className="fw-graph">{graph}</div> : <>
       {showSummary && <dl className="fw-summary">

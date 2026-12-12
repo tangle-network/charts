@@ -25,7 +25,7 @@ export const AGENT_HUB_CSS = `
 .ag-flow { stroke-width: 2; }
 .ag-root g, .ag-node { transition: opacity var(--motion-control); }
 .ag-dimmed .ag-tile { opacity: .45; } .ag-edges .ag-dimmed { opacity: .32; }
-.ag-node { position: absolute; display: flex; flex-direction: column; align-items: center; width: 176px; margin-left: -88px; margin-top: calc(var(--ag-tile) / -2); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; outline: none; }
+.ag-node { position: absolute; display: flex; flex-direction: column; align-items: center; width: var(--ag-label-w, 176px); margin-left: calc(var(--ag-label-w, 176px) / -2); margin-top: calc(var(--ag-tile) / -2); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; outline: none; }
 .ag-tile { position: relative; display: grid; place-items: center; width: var(--ag-tile); height: var(--ag-tile); flex-shrink: 0; border-radius: var(--radius-card); background: var(--ag-surface); border: 1px solid var(--ag-border); box-shadow: var(--shadow-card); transition: box-shadow var(--motion-control); }
 .ag-node:is(:hover,:focus-visible) .ag-tile { box-shadow: var(--shadow-dropdown); }
 .ag-node:is(:hover,:focus-visible) .ag-name { color: var(--ag-accent); }
@@ -33,13 +33,13 @@ export const AGENT_HUB_CSS = `
 .ag-node:focus-visible, .ag-selected .ag-tile, .ag-close:focus-visible, .ag-chip:focus-visible { outline: 2px solid color-mix(in srgb, var(--ag-fg) 70%, transparent); outline-offset: 2px; }
 .ag-node[data-status="needs-you"] .ag-tile { border: 1.5px solid var(--ag-tone); }
 .ag-node-you .ag-tile { background: var(--ag-fg); color: var(--ag-surface); }
-.ag-name, .ag-sub { max-width: 176px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-name, .ag-sub { max-width: var(--ag-label-w, 176px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-name { margin-top: 6px; font-size: 14px; font-weight: 600; line-height: 20px; }
 .ag-name, .ag-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
 .ag-stage[data-density="compact"] :is(.ag-name,.ag-sub) { -webkit-line-clamp: 1; }
 .ag-canvas :is(.ag-name,.ag-sub) { background: var(--bg-root); padding-inline: 3px; }
 .ag-chip[aria-pressed="true"] { background: color-mix(in oklab, currentColor 14%, transparent); border-color: currentColor; }
-.ag-node-tool .ag-name { max-width: 132px; }
+.ag-node-tool .ag-name { max-width: min(132px, var(--ag-label-w, 176px)); }
 .ag-sub, .ag-node-tool .ag-name { font-size: 12px; font-weight: 400; color: var(--ag-muted); } .ag-canvas .ag-sub { font-size: 13px; line-height: 17px; }
 .ag-badge { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; background: var(--ag-surface); border-radius: var(--radius-pill); box-shadow: 0 0 0 2px var(--ag-surface); }
 .ag-root [data-activity="quiet"] .ag-running-dot { animation: none !important; }
@@ -66,7 +66,8 @@ export const AGENT_HUB_CSS = `
 .ag-mobile .ag-node { padding: 6px; gap: 0 12px; border-radius: var(--radius-card); }
 .ag-mobile .ag-node:is(:hover,:focus-visible) { background: var(--ix-hover-bg); }
 .ag-mobile .ag-name, .ag-mobile .ag-sub { max-width: 100%; width: 100%; margin: 0; }
-.ag-mobile .ag-sub { display: block; white-space: nowrap; }
+.ag-mobile .ag-sub { display: block; white-space: nowrap; font-size: 13px; }
+.ag-mobile .ag-from { font-weight: 400; color: var(--ag-muted); }
 .ag-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 44px; }
 .ag-tools button { color: var(--ag-muted); background: transparent; border: 1px solid var(--ag-border); border-radius: var(--radius-pill); min-height: 28px; padding: 0 8px; font: inherit; cursor: pointer; }
 .ag-available { padding: 8px; border-top: 1px solid var(--ag-border); color: var(--ag-muted); } .ag-available .ag-tools { margin: 8px 0 0; }

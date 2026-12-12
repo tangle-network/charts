@@ -1,8 +1,8 @@
 ## 4.0.38
 
 - Hub arranges agents around the center of the available space. Constrained panes use shorter captions to keep agent names and status marks visible. The legend appears when there are calls to explain.
-- Wide trees open on the lead at readable scale and retain the user's position as activity arrives.
-- Graphs can hand selection to a host reader without opening a second popover. The waterfall toolbar has a slot for layout controls beside the view switch.
+- Wide trees open on the selected agent or the lead at readable scale. Phone lists name the agent that assigned each task when a spawn was recorded.
+- Graphs can hand selection to a host reader without opening a second popover. The waterfall toolbar keeps layout controls and host actions beside the view switch. The UTC axis has room for both time labels and event markers when the chart fills its container.
 - Cards separate names from status, show recorded work when available, and mark lower bounds on cost.
 
 ## 4.0.37

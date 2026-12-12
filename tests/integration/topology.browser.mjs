@@ -17,6 +17,16 @@ async function proveNestedTeam(page, theme, output) {
     return { left, right, cut: cut.length, overflow: el.scrollHeight - el.clientHeight }
   })
   assert.ok(Math.abs(bounds.left - bounds.right) < 2 && bounds.cut === 0 && bounds.overflow <= 1, JSON.stringify(bounds))
+  await page.getByRole('button', { name: 'Switch layout', exact: true }).click()
+  await page.locator('.agent-graph[data-layout="ready"]').waitFor()
+  const lead = page.locator('.react-flow__node[data-id="agent-0"]')
+  await lead.waitFor()
+  await page.waitForFunction(() => {
+    const v = document.querySelector('.ag-graph-viewport')?.getBoundingClientRect()
+    const n = document.querySelector('.react-flow__node[data-id="agent-0"]')?.getBoundingClientRect()
+    return n?.width && v?.width && n.left >= v.left && n.right <= v.right && n.top >= v.top && n.bottom <= v.bottom
+  })
+  await page.getByRole('button', { name: 'Switch layout', exact: true }).click()
   const hubAgent = page.locator('[data-agent-graph-node="agent-1"]')
   await hubAgent.click()
   assert.equal(await page.getByLabel('Reader selection').textContent(), 'agent-1')
@@ -27,16 +37,15 @@ async function proveNestedTeam(page, theme, output) {
   await page.screenshot({ path: `${output}/nested-hub-${theme}.png` })
   await page.getByRole('button', { name: 'Switch layout', exact: true }).click()
   await page.locator('.agent-graph[data-layout="ready"]').waitFor()
-  const lead = page.locator('.react-flow__node[data-id="agent-0"]')
-  await lead.waitFor()
-  await page.waitForFunction(() => {
-    const v = document.querySelector('.ag-graph-viewport')?.getBoundingClientRect()
-    const n = document.querySelector('.react-flow__node[data-id="agent-0"]')?.getBoundingClientRect()
-    return n?.width && v?.width && n.left >= v.left && n.right <= v.right && n.top >= v.top && n.bottom <= v.bottom
-  })
   const caption = page.locator('.ag-frame-owner[data-id="agent-1"]')
   const name = caption.locator('.ag-live-name'), detail = caption.locator('.ag-live-thinking-row')
   await name.waitFor()
+  const visible = await caption.evaluate(el => {
+    const view = el.closest('.ag-graph-viewport').getBoundingClientRect()
+    const node = el.getBoundingClientRect()
+    return node.left >= view.left && node.right <= view.right && node.top >= view.top && node.bottom <= view.bottom
+  })
+  assert.ok(visible, 'the selected lead remains visible after changing layouts')
   const [a, b] = await Promise.all([name.boundingBox(), detail.boundingBox()])
   assert.ok(a.width >= 85 && b.width >= 85 && a.x + a.width <= b.x,
     'the team caption reserves distinct space for the name and its last report')
@@ -184,7 +193,15 @@ try {
     pageErrors = errors
     page.on('pageerror', error => errors.push(error.message))
     const ready = () => page.locator(`.agent-graph[data-layout="${width < 600 ? 'list' : 'ready'}"]`).waitFor()
-    if (width > 600) await proveNestedTeam(page, theme, output)
+    if (width > 600) {
+      await proveNestedTeam(page, theme, output)
+    } else {
+      await page.goto(`${base}/?id=topology&team=1&layout=hub&globals=agent-${theme}`)
+      const child = page.locator('.ag-mobile [data-agent-graph-node="agent-7"]')
+      await child.waitFor()
+      assert.match(await child.getAttribute('aria-label'), /assigned by Documentation review/)
+      await page.screenshot({ path: `${output}/nested-phone-${theme}.png` })
+    }
     await page.goto(`${base}/?id=topology&globals=agent-${theme}`)
     await ready()
     assert.deepEqual(await page.locator('[data-host-canary]').evaluate(el => ({ display: getComputedStyle(el).display, fontSize: getComputedStyle(el).fontSize })), { display: 'flex', fontSize: '17px' }, 'graph CSS preserves host utilities')
