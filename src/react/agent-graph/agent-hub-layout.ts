@@ -76,10 +76,13 @@ export function hubFrame(layout: Pick<HubLayout, "minCol" | "maxCol" | "minRow" 
   const naturalHeight = Math.ceil(rows * 154 * scale);
   const cellY = Math.max(116, Math.min(178, Math.floor((height || naturalHeight) / scale / rows)));
   const compact = cellY < 150;
+  // A narrow column can hold a two-line name and one duration if its
+  // row has at least 128px. Reserve that label box in edge routing too.
+  const wrapName = compact && cellY >= 128;
   const metrics: HubMetrics = compact
-    ? { cellX, cellY, tile: 40, hubTile: 46, label: 46 }
-    : { cellX, cellY, tile: 48, hubTile: 58, label: 78 };
-  return { w, h: rows * cellY, metrics, nameWidth, list, compact, naturalHeight, scale };
+    ? { cellX, cellY, tile: 40, hubTile: 46, label: wrapName ? 66 : 46 }
+    : { cellX, cellY, tile: 48, hubTile: 58, label: 84 };
+  return { w, h: rows * cellY, metrics, nameWidth, list, compact, wrapName, naturalHeight, scale };
 }
 
 const key = (col: number, row: number) => `${col},${row}`;

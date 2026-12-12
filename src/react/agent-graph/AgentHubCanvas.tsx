@@ -110,7 +110,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
     return summaries;
   }, [visibleCalls]);
 
-  const { w, h, scale, list, metrics, nameWidth, compact, naturalHeight } = useMemo(
+  const { w, h, scale, list, metrics, nameWidth, compact, wrapName, naturalHeight } = useMemo(
     () => hubFrame(layout, width, height), [layout, width, height],
   );
 
@@ -261,13 +261,14 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
           const rank = (e: HubEntity) => e.status === "needs-you" ? 0 : e.status === "failed" ? 1 : e.quiet ? 2 : e.status === "waiting" ? 3 : e.status === "running" ? 4 : 5;
           return rank(a) - rank(b);
         }).map(entity => <li key={entity.id}>
-          <HubNode entity={entity} parentLabel={listParents.get(entity.id)} x={0} y={0} tile={32} dimmed={Boolean(lit && !lit.has(entity.id))} external={external} selected={open === entity.id}
+          <HubNode entity={entity} parentLabel={listParents.get(entity.id)} x={0} y={0} tile={32} dimmed={Boolean(lit && !lit.has(entity.id))} external={external}
+            selected={(external ? selectedId : open) === entity.id}
             buttonRef={buttonRef(entity.id)}
             onOpen={element => openNode(entity.id, element)} onHover={() => {}} onKeyDown={keydown(entity.id)} />
           <div className="ag-tools">{tools.filter(t => visibleCalls.some(c => c.from === entity.id && c.to === t.id || c.to === entity.id && c.from === t.id)).map(t =>
             <button ref={buttonRef(t.id)} type="button" key={t.id} onClick={event => openNode(t.id, event.currentTarget)}>{t.label}</button>)}</div>
         </li>)}</ul>{availableTools.length > 0 && <div className="ag-available"><span>Available tools</span><div className="ag-tools">{availableTools.map(tool => <button ref={buttonRef(tool.id)} type="button" key={tool.id} onClick={event => openNode(tool.id, event.currentTarget)}>{tool.label}</button>)}</div></div>}</> : (
-          <div className="ag-stage" data-density={compact ? "compact" : "full"} style={{ width: w * scale, height: h * scale }}>
+          <div className="ag-stage" data-density={wrapName ? "wrap" : compact ? "compact" : "full"} style={{ width: w * scale, height: h * scale }}>
           <div className="ag-canvas" style={{ width: w, height: h, "--ag-label-w": nameWidth + "px", transform: `scale(${scale})` } as CSSProperties}>
           <svg className="ag-edges" width={w} height={h} aria-hidden>
             {layout.links.map((l) => {
@@ -288,7 +289,8 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
             const { x, y } = at(p.id);
             const tile = p.kind === "hub" ? metrics.hubTile : p.kind === "you" ? metrics.tile - 8 : metrics.tile;
             return <HubNode key={p.id} entity={entity} x={x} y={y} tile={tile} dimmed={Boolean(lit ? entity.agent && !lit.has(p.id) : related && !related.has(p.id))}
-              external={external && !!entity.agent} selected={open === p.id} buttonRef={buttonRef(p.id)}
+              shortCaption={compact && nameWidth < 164}
+              external={external && !!entity.agent} selected={(external && entity.agent ? selectedId : open) === p.id} buttonRef={buttonRef(p.id)}
               onOpen={element => openNode(p.id, element)} onHover={(on) => setHover((prev) => (on ? p.id : prev === p.id ? null : prev))} onKeyDown={keydown(p.id)} />;
           })}
           </div></div>)}

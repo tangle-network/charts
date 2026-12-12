@@ -10,6 +10,7 @@ import { HoverCardContent } from "@tangle-network/ui/primitives/hover-card";
 import { failureReason, knownCost, recordedWork } from "./agent-graph-parts";
 import type { cornerAnchor } from "./canvas-theme";
 import { toolLabel } from "./naming";
+import { fmtDuration } from "./format";
 import { formatSpanDuration as fmtMs } from "../../format.js";
 import { ambientStyle, syncAmbient, useAttention } from "./run-ui-state";
 
@@ -59,13 +60,14 @@ export interface HubNodeProps {
   selected: boolean;
   external?: boolean;
   parentLabel?: string;
+  shortCaption?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
   onOpen: (element: HTMLButtonElement) => void;
   onHover: (on: boolean) => void;
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-export function HubNode({ entity, parentLabel, x, y, tile, dimmed, selected, external, buttonRef, onOpen, onHover, onKeyDown }: HubNodeProps) {
+export function HubNode({ entity, parentLabel, shortCaption, x, y, tile, dimmed, selected, external, buttonRef, onOpen, onHover, onKeyDown }: HubNodeProps) {
   const attentionRef = useRef<HTMLButtonElement>(null);
   useAttention(attentionRef, entity.status ?? "unknown");
   const attention = entity.status === "needs-you" || entity.status === "failed";
@@ -77,6 +79,8 @@ export function HubNode({ entity, parentLabel, x, y, tile, dimmed, selected, ext
       : entity.status === "failed" ? entity.agent && (recordedWork(entity.agent) ?? failureReason(entity.agent))
       : entity.sub
   );
+  const duration = shortCaption && entity.agent && sub && sub === recordedWork(entity.agent)
+    ? fmtDuration(entity.agent.durationMs) : undefined;
   const label = [
     entity.label, parentLabel && `assigned by ${parentLabel}`, sub,
     entity.status === "needs-you" ? "needs you" : entity.status,
@@ -91,6 +95,7 @@ export function HubNode({ entity, parentLabel, x, y, tile, dimmed, selected, ext
       data-activity={entity.quiet ? "quiet" : undefined}
       aria-label={label}
       aria-expanded={external ? undefined : selected}
+      aria-pressed={external ? selected : undefined}
       className={`ag-node ag-node-${entity.kind}${dimmed ? " ag-dimmed" : ""}${selected ? " ag-selected" : ""}`}
       style={{ left: x, top: y, "--ag-tile": `${tile}px`, ...(tone ? { "--ag-tone": tone } : {}) } as CSSProperties}
       onClick={event => onOpen(event.currentTarget)}
@@ -108,7 +113,7 @@ export function HubNode({ entity, parentLabel, x, y, tile, dimmed, selected, ext
       <span className="ag-name" title={entity.label}>
         {entity.label}{parentLabel && <span className="ag-from"> · from {parentLabel}</span>}
       </span>
-      {sub && <span className="ag-sub" style={entity.status === "needs-you" ? { color: tone } : entity.quiet ? { color: "var(--surface-warning-text)" } : undefined} title={toolLabel(sub) === sub ? sub : `${toolLabel(sub)} (${sub})`}>{toolLabel(sub)}</span>}
+      {sub && <span className="ag-sub" style={entity.status === "needs-you" ? { color: tone } : entity.quiet ? { color: "var(--surface-warning-text)" } : undefined} title={toolLabel(sub) === sub ? sub : `${toolLabel(sub)} (${sub})`}>{duration ?? toolLabel(sub)}</span>}
     </button>
   );
 }
