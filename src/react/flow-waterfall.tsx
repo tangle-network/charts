@@ -47,8 +47,10 @@ export interface FlowWaterfallProps {
   maxHeight?: number | 'fill'
   /** No border or radius, for a host that embeds the waterfall full-bleed in its own surface. */
   frameless?: boolean
-  /** Called when a row is opened or a bar is pinned, with that row's span; the built-in behavior still runs. */
+  /** Called with the selected span when a row or bar is activated. */
   onSelect?: (span: FlowSpan) => void
+  /** With onSelect, open the host reader on every activation. Keep hover previews and the current zoom. */
+  externalAgentReader?: boolean
   /** Labelled instants, such as releases, drawn across the rows and as event dots on the axis; click or N/P jumps to one. */
   markers?: FlowMarker[]
   /** The time the reader moved to, in trace ms; `null` when following live or showing the whole trace. */
@@ -174,7 +176,7 @@ function ViewControl({ view, graph, onChange }: { view: FlowView; graph: boolean
  * Data remains producer-owned; playback, zoom and folding change presentation only. */
 export function FlowWaterfall({
   trace, live, startedAt, label = 'Trace waterfall', defaultCollapsed = false, defaultView = 'spans', graph, graphControls,
-  headerActions, latestEvents, renderIcon, maxHeight, frameless, onSelect, markers, onTimeChange, position: positionProp, agentFill: fillProp, selectedId, onDeselect, description,
+  headerActions, latestEvents, renderIcon, maxHeight, frameless, onSelect, externalAgentReader, markers, onTimeChange, position: positionProp, agentFill: fillProp, selectedId, onDeselect, description,
   summary: showSummary = true, criticalPath = false, query: queryProp, onQueryChange, collapsed: collapsedProp, onCollapsedChange,
   zoom: zoomProp, onZoomChange, matchSpan,
 }: FlowWaterfallProps) {
@@ -313,10 +315,18 @@ export function FlowWaterfall({
   latest.current.inspect = (target, element, x) => { if (!card?.pinned) place(target, element, false, x) }
   const inspect = useCallback((target: string, element: HTMLElement, x?: number) => latest.current.inspect(target, element, x), [])
   latest.current.pin = (target, element, x) => {
-    if (card?.pinned && card.target === target) { closeCard(); return }
-    place(target, element, true, x)
     const row = byId.get(target)
-    if (row) { if (!isLive) setPlaying(false); onSelect?.(row.span); zoomTo(row) }
+    // A pinned preview below a host drawer would consume the next activation of the same row.
+    const external = Boolean(externalAgentReader && onSelect && row)
+    if (external) setCard(null)
+    else {
+      if (card?.pinned && card.target === target) { closeCard(); return }
+      place(target, element, true, x)
+    }
+    if (!row) return
+    if (!isLive) setPlaying(false)
+    onSelect?.(row.span)
+    if (!external) zoomTo(row)
   }
   const pin = useCallback((target: string, element: HTMLElement, x?: number) => latest.current.pin(target, element, x), [])
   const selection = selectedId ?? (card?.pinned ? card.target : undefined)

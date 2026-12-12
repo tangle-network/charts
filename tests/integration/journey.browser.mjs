@@ -261,6 +261,16 @@ try {
       await restart.click()
       await page.locator('[data-span-id="child"]').first().waitFor()
       assert.match(await page.locator('.fw-root').innerText(), /17[.]20/)
+      const leadRow = page.locator('.fw-agent-row[data-span-id="lead"]')
+      const name = leadRow.locator('.fw-name-text')
+      await name.click()
+      await name.click()
+      await leadRow.press('Enter')
+      await leadRow.press('Space')
+      assert.deepEqual(await page.evaluate(() => window.__fwSelected), ['lead', 'lead', 'lead', 'lead'],
+        'each activation reaches the host reader, even when reopening the same agent')
+      await page.mouse.move(1, 1)
+      await page.locator('.fw-card').waitFor({ state: 'hidden' })
       for (const live of [false, true]) {
         await page.goto(`${base}/?id=controlled-position${live ? '-live' : ''}&globals=agent-${theme}`)
         const cursor = page.getByRole('slider', {name:'Playback position'})
