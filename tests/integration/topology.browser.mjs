@@ -17,6 +17,18 @@ async function proveNestedTeam(page, theme, output) {
     return { left, right, cut: cut.length, overflow: el.scrollHeight - el.clientHeight }
   })
   assert.ok(Math.abs(bounds.left - bounds.right) < 2 && bounds.cut === 0 && bounds.overflow <= 1, JSON.stringify(bounds))
+  const panel = page.locator('.ag-root')
+  await panel.evaluate(element => { element.style.height = '480px' })
+  await page.locator('.ag-stage[data-density="names"]').waitFor()
+  assert.ok(await viewport.evaluate(element => {
+    const box = element.getBoundingClientRect()
+    return element.scrollHeight <= element.clientHeight + 1 && [...element.querySelectorAll('.ag-name')].every(label => {
+      const rect = label.getBoundingClientRect()
+      return rect.height > 0 && rect.top >= box.top && rect.bottom < box.bottom
+    })
+  }), 'a short panel keeps all 22 names inside the graph')
+  await page.screenshot({ path: `${output}/nested-short-${theme}.png` })
+  await panel.evaluate(element => { element.style.removeProperty('height') })
   await page.getByRole('button', { name: 'Switch layout', exact: true }).click()
   await page.locator('.agent-graph[data-layout="ready"]').waitFor()
   const lead = page.locator('.react-flow__node[data-id="agent-0"]')

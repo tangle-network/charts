@@ -7,7 +7,7 @@ import { usePlayback, useTraceClock } from './flow-waterfall-clock.js'
 import { FailGlyph, SearchGlyph, TraceGlyph } from './flow-waterfall-icons.js'
 import { PlaybackBar } from './flow-waterfall-playback.js'
 import {
-  quietActivity, agentViewRows, criticalPathIds, defaultOpenFamilies, busyMs, drawnRow, costSummary, type FlowWaterfallRow, flowWaterfallRows, formatCount, formatSpanDuration, slowestRow, spanFailed, spanRunning,
+  quietActivity, restartCount, agentViewRows, criticalPathIds, defaultOpenFamilies, busyMs, drawnRow, costSummary, type FlowWaterfallRow, flowWaterfallRows, formatCount, formatSpanDuration, slowestRow, spanFailed, spanRunning,
   traceAt, visibleFlowWaterfallRows,
 } from './flow-waterfall-model.js'
 import { HoverCard, HoverCardContent } from '@tangle-network/ui/primitives/hover-card'
@@ -155,10 +155,12 @@ function OutcomeLegend({ agents, selected, onFilter, neutral }: { neutral: boole
     items.set(outcome.label, item)
   }
   if (items.size === 0) return null
+  const restarts = agents.reduce((sum, row) => sum + restartCount(row), 0)
   const failedSteps = agents.reduce((sum, row) => sum + row.own.reduce((n, mark) => n + (mark.kind === 'failed' ? mark.count : 0), 0), 0)
   return <ul className="fw-legend" aria-label="Outcomes">
     {neutral && !items.has("Unknown") && <li><button type="button" aria-pressed={selected === null} onClick={() => onFilter("__all")}><span className="fw-swatch" data-tone="0" data-outcome="neutral" data-ring aria-hidden />All outcomes <b>{agents.length}</b></button></li>}
     {[...items].sort(([a, x], [b, y]) => TONE_ORDER.indexOf(x.tone) - TONE_ORDER.indexOf(y.tone) || a.localeCompare(b)).map(([label, item]) => <li key={label}><button type="button" aria-pressed={selected === label} onClick={() => onFilter(label)}><span className="fw-swatch" data-tone="0" data-outcome={item.tone} data-ring={item.ring || undefined} aria-hidden />{label} <b>{item.count}</b></button></li>)}
+    {restarts > 0 && <li><button type="button" aria-pressed={selected === "__restarts"} onClick={() => onFilter("__restarts")} title="Show agents with recorded restarts"><span className="fw-swatch-restart" aria-hidden />Restarts <b>{restarts.toLocaleString()}</b></button></li>}
     {failedSteps > 0 && <li><button type="button" aria-pressed={selected === "__errors"} onClick={() => onFilter("__errors")}><span className="fw-swatch-step" aria-hidden><FailGlyph /></span>Failed step <b>{failedSteps}</b></button></li>}
   </ul>
 }
@@ -218,7 +220,7 @@ export function FlowWaterfall({
   const limit = Math.max(dataEnd, isLive ? clockMs : 0)
   const resolution = 2 ** Math.round(Math.log2(Math.max(1, (win.endMs - win.startMs) / Math.max(200, trackPx) * 1.5)))
   const instant = position !== null || playing ? clockMs : null
-  const observed = useMemo(() => instant === null ? trace : traceAt(trace, instant), [trace, instant])
+  const observed = useMemo(() => instant === null || (!isLive && instant >= dataEnd) ? trace : traceAt(trace, instant), [trace, instant, isLive, dataEnd])
   const rows = useMemo(() => flowWaterfallRows({ ...observed, totalMs: dataEnd }, resolution), [observed, dataEnd, resolution])
   const byId = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows])
   const critical = useMemo(() => criticalPathIds(rows), [rows])
@@ -226,16 +228,26 @@ export function FlowWaterfall({
     const pipelines = rows.filter(row => row.kind === 'pipeline')
     return pipelines.length ? pipelines : rows.filter(row => !row.parentId)
   }, [rows])
-  const matchesFilter = (row: FlowWaterfallRow) => !filter || (filter === '__quiet' ? quietActivity(row, clockMs).quiet : filter === '__errors' ? row.span.outcome?.tone === 'failed' || !row.ok || Boolean(row.counts?.failed) : (row.span.outcome?.label ?? 'Unknown') === filter)
+  const matchesFilter = (row: FlowWaterfallRow) => {
+    switch (filter) {
+      case null: return true
+      case '__restarts': return restartCount(row) > 0
+      case '__quiet': return quietActivity(row, clockMs).quiet
+      case '__errors': return row.span.outcome?.tone === 'failed' || !row.ok || Boolean(row.counts?.failed)
+      default: return (row.span.outcome?.label ?? 'Unknown') === filter
+    }
+  }
   const filteredAgents = useMemo(() => agents.filter(matchesFilter), [agents, filter, Math.floor(clockMs / 1000)])
   const sharedDetail = usual(agents.map(row => row.span.detail))
   const [flippedFamilies, setFlippedFamilies] = useState<ReadonlySet<string>>(new Set())
   // Teams unfold when every agent fits the rows' height (12 at least), so a tall frame shows which workers failed.
   const [bodyPx, setBodyPx] = useState(0)
   const fitRows = Math.max(UNFOLD_ROWS, Math.floor((typeof maxHeight === 'number' ? maxHeight : bodyPx) / ROW_HEIGHT.agents))
+  // Rewinding can remove the active outcome and its button from the key.
+  useEffect(() => { if (filter && !filteredAgents.length) setFilter(null) }, [filter, filteredAgents.length])
   const openFamilies = useMemo(() => defaultOpenFamilies(filteredAgents, filter ? Infinity : fitRows, flippedFamilies), [filteredAgents, filter, fitRows, flippedFamilies])
   const [openSteps, setOpenSteps] = useState<ReadonlySet<string>>(new Set())
-  const visible = useMemo(() => view === 'agents' ? agentViewRows(filteredAgents, rows, openFamilies, filter ? new Set(filteredAgents.map(row => row.id)) : openSteps) : visibleFlowWaterfallRows(rows, query, collapsed, matchSpan), [view, filteredAgents, filter, rows, openFamilies, openSteps, query, collapsed, matchSpan])
+  const visible = useMemo(() => view === 'agents' ? agentViewRows(filteredAgents, rows, openFamilies, filter && filter !== '__restarts' ? new Set(filteredAgents.map(row => row.id)) : openSteps) : visibleFlowWaterfallRows(rows, query, collapsed, matchSpan), [view, filteredAgents, filter, rows, openFamilies, openSteps, query, collapsed, matchSpan])
   const slowest = view === 'spans' ? slowestRow(rows, clockMs) : undefined
   const rowsHeight = typeof maxHeight === 'number' ? maxHeight : view === 'agents' ? ROW_HEIGHT.agents * AGENT_ROWS : 640
   const resized = useRef(false)

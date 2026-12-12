@@ -110,7 +110,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
     return summaries;
   }, [visibleCalls]);
 
-  const { w, h, scale, list, metrics, nameWidth, compact, wrapName, naturalHeight } = useMemo(
+  const { w, h, scale, list, metrics, nameWidth, compact, wrapName, namesOnly, naturalHeight } = useMemo(
     () => hubFrame(layout, width, height), [layout, width, height],
   );
 
@@ -268,7 +268,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
           <div className="ag-tools">{tools.filter(t => visibleCalls.some(c => c.from === entity.id && c.to === t.id || c.to === entity.id && c.from === t.id)).map(t =>
             <button ref={buttonRef(t.id)} type="button" key={t.id} onClick={event => openNode(t.id, event.currentTarget)}>{t.label}</button>)}</div>
         </li>)}</ul>{availableTools.length > 0 && <div className="ag-available"><span>Available tools</span><div className="ag-tools">{availableTools.map(tool => <button ref={buttonRef(tool.id)} type="button" key={tool.id} onClick={event => openNode(tool.id, event.currentTarget)}>{tool.label}</button>)}</div></div>}</> : (
-          <div className="ag-stage" data-density={wrapName ? "wrap" : compact ? "compact" : "full"} style={{ width: w * scale, height: h * scale }}>
+          <div className="ag-stage" data-density={namesOnly ? "names" : wrapName ? "wrap" : compact ? "compact" : "full"} style={{ width: w * scale, height: h * scale }}>
           <div className="ag-canvas" style={{ width: w, height: h, "--ag-label-w": nameWidth + "px", transform: `scale(${scale})` } as CSSProperties}>
           <svg className="ag-edges" width={w} height={h} aria-hidden>
             {layout.links.map((l) => {

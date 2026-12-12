@@ -515,6 +515,10 @@ export const costIsTotal = (row: FlowWaterfallRow): boolean => row.id.startsWith
 /** A row's cost as printed: "≥" when it is a floor, "Σ" when it totals descendants (panel round 2: a team's $1.05 beside its own $0.60). */
 export const rowCostText = (row: FlowWaterfallRow, cost: number | undefined): string => spanFact(row.span, 'Cost') ?? (cost === undefined ? '' : `${costIsTotal(row) ? 'Σ ' : ''}${row.costFloor ? '≥' : ''}${formatCost(cost)}`)
 
+export function restartCount(row: FlowWaterfallRow): number {
+  return row.span.marks?.filter(mark => mark.kind === 'restart').length ?? 0
+}
+
 /** Quiet is silence beyond five minutes and three median event gaps; a team is quiet when any of its agents is, counting them. */
 export function quietActivity(row: FlowWaterfallRow, now: number): { last: number; quietMs: number; quiet: boolean; quietCount: number } {
   const team = row.members?.map(member => quietActivity(member, now)).filter(activity => activity.quiet)

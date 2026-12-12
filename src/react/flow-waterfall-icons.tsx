@@ -37,6 +37,7 @@ export const ChevronGlyph = () => svg(<path d="m6 4 4 4-4 4" />)
 export const SearchGlyph = () => svg(<><circle cx="7" cy="7" r="4.25" /><path d="m10.25 10.25 3.25 3.25" /></>)
 export const PlayGlyph = () => <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden><path d="M4.5 3.2v9.6a.6.6 0 0 0 .9.5l7.6-4.8a.6.6 0 0 0 0-1L5.4 2.7a.6.6 0 0 0-.9.5Z" fill="currentColor" /></svg>
 export const PauseGlyph = () => <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden><rect x="4" y="3" width="2.75" height="10" rx=".8" fill="currentColor" /><rect x="9.25" y="3" width="2.75" height="10" rx=".8" fill="currentColor" /></svg>
+export const EndGlyph = () => svg(<path d="m3 3 7 5-7 5zM13 3v10" />)
 export const RestartGlyph = () => svg(<><path d="M3 8a5 5 0 1 0 1.5-3.55" /><path d="M3 2.75V5.5h2.75" /></>)
 export const RetryGlyph = ({ label }: { label?: string }) => svg(<><path d="M12.5 8A4.5 4.5 0 1 1 11 4.6" /><path d="M11.5 2v3h-3" /></>, label)
 export const FailGlyph = ({ label }: { label?: string }) => <RunStatusIcon status="failed" aria-label={label} style={{ color: "currentColor" }} />

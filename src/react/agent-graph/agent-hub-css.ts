@@ -36,7 +36,8 @@ export const AGENT_HUB_CSS = `
 .ag-name, .ag-sub { max-width: var(--ag-label-w, 176px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-name { margin-top: 6px; font-size: 14px; font-weight: 600; line-height: 20px; }
 .ag-name, .ag-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
-.ag-stage[data-density="compact"] .ag-name, .ag-stage:not([data-density="full"]) .ag-sub { -webkit-line-clamp: 1; }
+.ag-stage[data-density="names"] .ag-sub { display: none; }
+.ag-stage:is([data-density="names"], [data-density="compact"]) .ag-name, .ag-stage:not([data-density="full"]) .ag-sub { -webkit-line-clamp: 1; }
 .ag-canvas :is(.ag-name,.ag-sub) { background: var(--bg-root); padding-inline: 3px; }
 .ag-chip[aria-pressed="true"] { background: color-mix(in oklab, currentColor 14%, transparent); border-color: currentColor; }
 .ag-node-tool .ag-name { max-width: min(132px, var(--ag-label-w, 176px)); }

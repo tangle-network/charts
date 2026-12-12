@@ -15,6 +15,7 @@ function FlowApp({ name }) {
  const playheadCase = controlled && new URLSearchParams(location.search).has('outcomes')
  if (playheadCase) trace = { totalMs: 11000, costUsd: 17.2, billedUsd: 13.8, toolCalls: 19, errors: 3, spans: [
   { id: 'lead', name: 'Lead', kind: 'pipeline', startMs: 0, endMs: 11000, status: 'failed',
+    marks: [{ kind: 'restart', label: 'Restarted', at: 8000 }],
     facts: [{ label: 'Cost', value: '$17.20 billed' }], outcome: { tone: 'failed', label: 'Crashed' } },
   { id: 'build', name: 'Build', parentId: 'lead', kind: 'tool', startMs: 2000, endMs: 5000, status: 'failed', output: 'The build failed.' },
   { id: 'child', name: 'Reviewer', parentId: 'lead', kind: 'pipeline', startMs: 6000, endMs: 10000, status: 'done' },

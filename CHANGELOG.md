@@ -1,5 +1,6 @@
 ## 4.0.38
 
+- Pick out restarts on a separate amber track and filter to the affected agents. Long recordings offer 60× and 300× playback with an elapsed clock.
 - Replaying an earlier point keeps future workers, results and final charges out of the timeline. The key wraps on narrow screens so every outcome is reachable.
 - Hub arranges agents around the center of the available space. Constrained panes use shorter captions to keep agent names and status marks visible. The legend appears when there are calls to explain.
 - Wide trees open on the selected agent or the lead at readable scale. Phone lists name the agent that assigned each task when a spawn was recorded.
