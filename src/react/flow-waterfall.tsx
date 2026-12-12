@@ -36,6 +36,8 @@ export interface FlowWaterfallProps {
   /** Actions for the graph view. Keep them in the toolbar so they wrap with
    * the view control instead of covering the graph's own status filters. */
   graphControls?: ReactNode
+  /** Show the shared clock when the host renders the graph at the reported playback position. */
+  graphPlayback?: boolean
   /** Run-wide actions that stay available across views, such as usage and activity. */
   headerActions?: ReactNode
   /** Shared feed after the active view, kept mounted across Agents, Steps and Graph. */
@@ -175,7 +177,7 @@ function ViewControl({ view, graph, onChange }: { view: FlowView; graph: boolean
 /** Shared trace inspector: the agent timeline and the span waterfall over one clock.
  * Data remains producer-owned; playback, zoom and folding change presentation only. */
 export function FlowWaterfall({
-  trace, live, startedAt, label = 'Trace waterfall', defaultCollapsed = false, defaultView = 'spans', graph, graphControls,
+  trace, live, startedAt, label = 'Trace waterfall', defaultCollapsed = false, defaultView = 'spans', graph, graphControls, graphPlayback,
   headerActions, latestEvents, renderIcon, maxHeight, frameless, onSelect, externalAgentReader, markers, onTimeChange, position: positionProp, agentFill: fillProp, selectedId, onDeselect, description,
   summary: showSummary = true, criticalPath = false, query: queryProp, onQueryChange, collapsed: collapsedProp, onCollapsedChange,
   zoom: zoomProp, onZoomChange, matchSpan,
@@ -191,6 +193,11 @@ export function FlowWaterfall({
   const [position, setPosition] = useHostable<number | null>(positionProp, onTimeChange, null)
   const playbackControl = usePlayback(position, setPosition)
   const { playing, setPlaying, speed, setSpeed } = playbackControl
+  // A graph can open a host reader without going through a timeline row.
+  // Freeze replay on selection. Following a live run has no playback to pause.
+  useLayoutEffect(() => {
+    if (externalAgentReader && selectedId) setPlaying(false)
+  }, [externalAgentReader, selectedId, setPlaying])
   const [zoom, setZoom] = useHostable<ViewWindow | null>(zoomProp, onZoomChange, null)
   const [nameWidth, setNameWidth] = useState(NAME_WIDTH[defaultView])
   const [laneWidth, setLaneWidth] = useState(0)
@@ -397,14 +404,14 @@ export function FlowWaterfall({
         </div>
         {headerActions && <div className="fw-actions">{headerActions}</div>}
       </header>
-      {view === 'graph' ? <div className="fw-graph">{graph}</div> : <>
-      {showSummary && <dl className="fw-summary">
+      {view !== 'graph' && showSummary && <dl className="fw-summary">
         {summary.map(([name, value, title]) => <div key={name} className={name === 'Errors' && errors !== undefined && errors > 0 ? 'fw-has-errors' : undefined}>
           <dt>{name}</dt>
           <dd className="fw-value" title={title}>{name === 'Errors' ? <button type="button" aria-pressed={filter === '__errors'} onClick={() => applyFilter('__errors')}>{value}</button> : value}</dd>
         </div>)}
       </dl>}
-      {view === 'agents' && playback}
+      {(view === 'agents' || (view === 'graph' && graphPlayback)) && playback}
+      {view === 'graph' ? <div className="fw-graph">{graph}</div> : <>
       <FlowBody rows={visible} byId={byId} totalRows={rows.length} view={view} maxHeight={rowsHeight} fill={fill} onViewport={setBodyPx} collapsed={collapsed} searching={Boolean(query.trim())} query={query} matchSpan={matchSpan}
         pauses={observed.pauses} errorEnds={errorEnds} cursorLine={isLive || position !== null || playing} expandedIds={view === 'agents' ? new Set([...openFamilies, ...openSteps]) : undefined} startedAt={startedAt} holdHeight={isLive} slowestId={slowest?.id} criticalIds={criticalPath && view === 'spans' ? critical : undefined} activeId={activeId} selectedId={selection} focusId={cardAgent?.id ?? (view === 'agents' ? activeId : undefined)} clockMs={clockMs} window={win}
         trackPx={trackPx} showCursor={showCursor} markers={markers} zoomed={zoom !== null} renderIcon={renderIcon}
