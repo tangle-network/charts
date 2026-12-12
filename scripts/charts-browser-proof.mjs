@@ -130,9 +130,16 @@ try {
   assert.equal(await page.locator('.fw-card').count(), 0)
   // In the agent view a click on an agent's name selects it too, not only its bar.
   await page.getByRole('radio', { name: 'Agents' }).click()
-  // The shown view is a state, not a dead control.
-  assert.equal(await page.getByRole('radio', { name: 'Agents' }).isDisabled(), true)
-  // ...and still reads as the selected option, not as a greyed-out control.
+  // The current view is the group's single tab stop. A repeat click
+  // preserves it and never fires an agent selection.
+  const views = page.getByRole('radiogroup', { name: 'Trace view' })
+  const selected = views.getByRole('radio', { checked: true })
+  assert.equal(await selected.innerText(), 'Agents')
+  assert.equal(await views.locator('[role=radio][tabindex="0"]').count(), 1)
+  assert.equal(await selected.getAttribute('tabindex'), '0')
+  await selected.click()
+  assert.equal(await selected.innerText(), 'Agents')
+  assert.equal((await page.evaluate(() => window.__fwSelected ?? [])).length, 1)
   assert.equal(await page.getByRole('radio', { name: 'Agents' }).evaluate(el => getComputedStyle(el).opacity), '1')
   await page.locator('.fw-view-agents .fw-row:not(.fw-sticky-row) .fw-name-text').first().click()
   assert.equal((await page.evaluate(() => window.__fwSelected ?? [])).length, 2)

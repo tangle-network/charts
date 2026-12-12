@@ -1,3 +1,7 @@
+## 4.0.42
+
+- Trace views and playback speeds use the same segmented control as graph layouts. Tab enters each group on the current selection. Arrow keys, Home and End change it without moving the replay position. The graph labels a single agent in the singular.
+
 ## 4.0.41
 
 - A time-aware graph can opt into `graphPlayback` to keep the timeline's play, pause, speed, scrub and return controls. Opening an external agent reader pauses replay at the inspected moment. Live feeds keep following the run.
