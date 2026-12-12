@@ -97,29 +97,62 @@ export function DayBars({ days, series, format = formatCompact, rows = 13, missi
   )
 }
 
-/** Ranked horizontal bars with the value and an optional note on each row; past `limit` rows the rest are counted. */
-export function HBars({ rows, format = formatCompact, color = LIVE_SERIES[0], max, limit = 8 }: { rows: { label: string; value: number; note?: string; color?: string; href?: string; title?: string }[]; format?: (v: number) => string; color?: string; max?: number; limit?: number }) {
-  const top = max ?? Math.max(1, ...rows.map((row) => row.value))
+type HBarRow = {
+  label: string
+  value: number
+  note?: string
+  color?: string
+  href?: string
+  title?: string
+  /** A comparison on the same scale. The label and formatted value remain readable without hover. */
+  reference?: { label: string; value: number }
+}
+
+function referenceFor(row: HBarRow) {
+  const ref = row.reference
+  return ref && Number.isFinite(ref.value) && ref.value >= 0 ? ref : undefined
+}
+
+/** Ranked horizontal bars. A fixed maximum hides out-of-range ticks but keeps their labels. */
+export function HBars({ rows, format = formatCompact, color = LIVE_SERIES[0], max, limit = 8 }: {
+  rows: HBarRow[]
+  format?: (v: number) => string
+  color?: string
+  max?: number
+  limit?: number
+}) {
+  const top = max ?? Math.max(1, ...rows.map(row => Math.max(row.value, referenceFor(row)?.value ?? 0)))
   if (!rows.length) return <p className="ov-empty">Nothing recorded.</p>
   const rest = rows.slice(limit)
+  function captionFor(row: HBarRow) {
+    const ref = referenceFor(row)
+    return ref && `${ref.label} ${format(ref.value)}`
+  }
+  function describe(row: HBarRow) {
+    return row.title ?? [`${row.label}: ${format(row.value)}`, captionFor(row), row.note].filter(Boolean).join(' · ')
+  }
   return (
     <ol className="ov-hbars">
       {rows.slice(0, limit).map((row) => {
-        // Every bar answers a hover with its label and value, or the host's own title.
-        const title = row.title ?? `${row.label}: ${format(row.value)}`
+        const ref = referenceFor(row)
+        const caption = captionFor(row)
+        const title = describe(row)
         const content = (
           <>
             <span className="ov-hbar-label">{row.label}</span>
             <span className="ov-hbar-track">
               <span style={{ width: '100%', transform: `scaleX(${Math.max(0, Math.min(1, row.value / top))})`, background: row.color ?? color }} />
+              {ref && top > 0 && ref.value <= top &&
+                <i className="ov-hbar-tick" aria-hidden="true" style={{ left: `${100 * ref.value / top}%` }} />}
             </span>
             <span className="ov-hbar-value">{format(row.value)}</span>
+            {caption && <span className="ov-hbar-reference">{caption}</span>}
             {row.note && <span className="ov-hbar-note">{row.note}</span>}
           </>
         )
         return <li key={row.label}>{row.href ? <a href={row.href} title={title}>{content}</a> : <div title={title}>{content}</div>}</li>
       })}
-      {rest.length > 0 && <li className="ov-hbars-more" tabIndex={0} title={rest.map(row => row.title ?? `${row.label}: ${format(row.value)}${row.note ? ` · ${row.note}` : ''}`).join('\n')}>+{rest.length} more · {format(rest.reduce((a, row) => a + row.value, 0))}</li>}
+      {rest.length > 0 && <li className="ov-hbars-more" tabIndex={0} title={rest.map(describe).join('\n')}>+{rest.length} more · {format(rest.reduce((a, row) => a + row.value, 0))}</li>}
     </ol>
   )
 }
