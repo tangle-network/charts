@@ -155,6 +155,7 @@ it("keeps graph actions with their view selector and outside the plot", () => {
   fireEvent.click(graph);
   expect(ui.getByText("Layout").closest("header")).toBe(graph.closest("header"));
   expect(ui.getByText("Topology").closest("header")).toBeNull();
+  expect(ui.queryByRole("slider", { name: "Playback position" })).toBeNull();
   expect(usage.closest("header")).toBe(graph.closest("header"));
   fireEvent.click(ui.getByRole("radio", { name: "Steps" }));
   expect(ui.queryByText("Layout")).toBeNull();

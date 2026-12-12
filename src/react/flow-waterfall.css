@@ -286,9 +286,9 @@
 .fw-root .fw-link-up::before { right: -3.25px; }
 
 .fw-root .fw-seg-alt { filter: brightness(.78); }
-.fw-root.fw-root-agents .fw-slider { background: linear-gradient(90deg, color-mix(in oklab, var(--fw-text) 32%, transparent) var(--fw-progress), var(--fw-well) var(--fw-progress)) 0 50% / 100% 4px no-repeat; }
-.fw-root.fw-root-agents .fw-slider::-webkit-slider-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--fw-text); box-shadow: 0 0 0 3px var(--fw-surface); }
-.fw-root.fw-root-agents .fw-slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--fw-text); box-shadow: 0 0 0 3px var(--fw-surface); }
+.fw-root .fw-playback-compact .fw-slider { background: linear-gradient(90deg, color-mix(in oklab, var(--fw-text) 32%, transparent) var(--fw-progress), var(--fw-well) var(--fw-progress)) 0 50% / 100% 4px no-repeat; }
+.fw-root .fw-playback-compact .fw-slider::-webkit-slider-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--fw-text); box-shadow: 0 0 0 3px var(--fw-surface); }
+.fw-root .fw-playback-compact .fw-slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--fw-text); box-shadow: 0 0 0 3px var(--fw-surface); }
 .fw-root .fw-card { position: relative; width: 100%; max-height: min(60vh, 560px); overflow-y: auto; overscroll-behavior: contain; padding: 12px; border-radius: var(--radius-card); background: var(--fw-raised); border: 1px solid var(--fw-border);
   box-shadow: var(--shadow-dropdown); transition: opacity var(--motion-control); }
 /* A docked card is content in its host's surface: one surface per card, never a frame inside a frame. */
@@ -345,23 +345,23 @@
 .fw-root-agents .fw-heading { border-bottom: 0; padding: 20px 24px 12px; }
 .fw-root-agents .fw-axis-top { border-bottom: 0; }
 .fw-root-agents .fw-axis-top .fw-axis-label { border-right-color: transparent; }
+.fw-root-graph .fw-playback { border-top: 0; padding-block: 10px 0; }
 .fw-root-agents .fw-playback { border-top: 0; padding: 0 24px 8px; }
 .fw-root-agents .fw-body { padding-bottom: 12px; }
 .fw-root-agents .fw-view-agents .fw-label { padding-left: 24px; }
-.fw-root-agents .fw-zoom { display: none; }
-.fw-root-agents .fw-time { padding-inline: 4px; font-weight: 500; }
-.fw-root.fw-root-agents .fw-slider { border-radius: var(--radius-pill); }
-.fw-root.fw-root-agents .fw-slider:is(:hover,:focus-visible,:active)::-webkit-slider-thumb {
+.fw-playback-compact .fw-time { padding-inline: 4px; font-weight: 500; }
+.fw-root .fw-playback-compact .fw-slider { border-radius: var(--radius-pill); }
+.fw-root .fw-playback-compact .fw-slider:is(:hover,:focus-visible,:active)::-webkit-slider-thumb {
   background: var(--fw-accent); box-shadow: 0 0 0 5px color-mix(in oklab, var(--fw-accent) 16%, transparent);
 }
-.fw-root.fw-root-agents .fw-slider:is(:hover,:focus-visible,:active)::-moz-range-thumb {
+.fw-root .fw-playback-compact .fw-slider:is(:hover,:focus-visible,:active)::-moz-range-thumb {
   background: var(--fw-accent); box-shadow: 0 0 0 5px color-mix(in oklab, var(--fw-accent) 16%, transparent);
 }
-.fw-root.fw-root-agents .fw-slider:focus-visible {
+.fw-root .fw-playback-compact .fw-slider:focus-visible {
   outline-color: color-mix(in oklab, var(--fw-accent) 65%, transparent); outline-offset: 2px;
 }
-.fw-root-agents .fw-overview-marks { top: 0; height: 2px; box-shadow: none; }
-.fw-root-agents .fw-overview-marks > * { display: none; }
+.fw-playback-compact .fw-overview-marks { top: 0; height: 2px; box-shadow: none; }
+.fw-playback-compact .fw-overview-marks > * { display: none; }
 .fw-root .fw-segmented { display: inline-flex; padding: 4px; border-radius: var(--radius-control); background: var(--fw-well); border: 1px solid var(--fw-border); }
 .fw-root .fw-segmented button { appearance: none; border: 0; background: transparent; height: 26px; min-width: 36px; padding: 0 12px; border-radius: var(--radius-tag); font-size: 14px; color: var(--fw-muted); cursor: pointer; font-variant-numeric: tabular-nums; transition: background-color var(--motion-control), color var(--motion-control); }
 .fw-root .fw-segmented button[aria-checked="true"] { background: var(--fw-surface); color: var(--fw-text); box-shadow: var(--shadow-card), 0 0 0 1px var(--fw-border); }
@@ -383,11 +383,11 @@
 .fw-root .fw-now { background: color-mix(in oklab, var(--fw-text) 28%, transparent); }
 .fw-root .fw-card-error { margin-top: 8px; color: var(--fw-failed); font-size: 13px; line-height: 18px; }
 @container flow-waterfall (max-width: 760px) {
-  .fw-root.fw-root-agents .fw-playback { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; }
-  .fw-root.fw-root-agents .fw-playback .fw-segmented { grid-column: 3 / -1; justify-self: start; flex-wrap: wrap; }
-  .fw-root.fw-root-agents .fw-overview { grid-area: 2 / 1 / auto / 4; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; }
-  .fw-root.fw-root-agents .fw-time { position: static; grid-column: 1; transform: none; padding-inline: 0; }
-  .fw-root.fw-root-agents .fw-return { grid-area: 2 / 4; }
+  .fw-root .fw-playback.fw-playback-compact { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; }
+  .fw-root .fw-playback.fw-playback-compact .fw-segmented { grid-column: 3 / -1; justify-self: start; flex-wrap: wrap; }
+  .fw-root .fw-playback-compact .fw-overview { grid-area: 2 / 1 / auto / 4; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; }
+  .fw-root .fw-playback-compact .fw-time { position: static; grid-column: 1; transform: none; padding-inline: 0; }
+  .fw-root .fw-playback-compact .fw-return { grid-area: 2 / 4; }
 }
 @container flow-waterfall (max-width: 599px) {
   .fw-root .fw-mark[data-mark="restart"] { height: 3px; bottom: 0; }
@@ -406,8 +406,8 @@
   .fw-root .fw-tools { grid-area: 2 / 1 / auto / -1; flex-wrap: wrap; }
   .fw-root .fw-segmented { padding: 2px; }
   .fw-root .fw-segmented button { min-width: 28px; padding: 0 6px; }
-  .fw-root.fw-root-agents .fw-playback { padding: 8px; gap: 2px 6px; }
-  .fw-root.fw-root-agents .fw-overview { margin-top: 0; }
+  .fw-root .fw-playback.fw-playback-compact { padding: 8px; gap: 2px 6px; }
+  .fw-root .fw-playback-compact .fw-overview { margin-top: 0; }
   .fw-root .fw-search-input { width: 120px; }
   .fw-root .fw-axis-label { border: 0; padding: 0; }
   .fw-root :is(.fw-tick:not(:first-child), .fw-tick-utc:not([data-lead])) { transform: translate(-50%, -50%); }
@@ -422,7 +422,7 @@
   /* An agent with no quiet label has the whole second line for its
      duration and price. Step rows still reserve space for their state. */
   .fw-root .fw-view-agents .fw-agent-row:not(:has(.fw-quiet)) .fw-end { max-width: calc(100% - 12px); }
-  .fw-root:not(.fw-root-agents) .fw-time { display: block; grid-column: 2; position: absolute; top: -12px; left: var(--fw-progress); transform: translateX(calc(-1 * var(--fw-progress))); width: max-content; max-width: 100%; background: var(--fw-surface); }
+  .fw-root-spans .fw-time { display: block; grid-column: 2; position: absolute; top: -12px; left: var(--fw-progress); transform: translateX(calc(-1 * var(--fw-progress))); width: max-content; max-width: 100%; background: var(--fw-surface); }
   .fw-root .fw-playback { position: relative; padding: 12px 8px 8px; }
   .fw-root .fw-overview { margin-top: 12px; grid-template-columns: 0 minmax(0, 1fr); column-gap: 0; }
 }

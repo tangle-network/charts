@@ -1,3 +1,7 @@
+## 4.0.41
+
+- A time-aware graph can opt into `graphPlayback` to keep the timeline's play, pause, speed, scrub and return controls. Opening an external agent reader pauses replay at the inspected moment. Live feeds keep following the run.
+
 ## 4.0.40
 
 - A timeline can open a host agent reader on every click, Enter or Space. With `externalAgentReader` and `onSelect`, inspecting a span keeps the current zoom and clears the hover preview.
