@@ -95,6 +95,27 @@ The producer may attach provenance to a returned figure; every presentation (rep
 const html = renderFigure({ ...fig, status: "measured", period: "1–7 Nov 2026", unit: "solve rate", sources: [{ label: "Board record", href: "https://example.com/board.json" }, { label: "Method", href: "#note-1" }] }, 1);
 ```
 
+### Comparing two assignments
+
+Use `FlowComparison` when each item has one source and one destination. Both columns use the same count scale. Groups stay in the supplied order, including empty groups. Supply a separate source for arrivals. Give links their meaning in the host's caption and use an adjacent table when item identities matter.
+
+```tsx
+import { FlowComparison } from '@tangle-network/charts/react'
+import '@tangle-network/charts/react/live.css'
+
+const groups = [{ id: 'a', label: 'Ada' }, { id: 'b', label: 'Ben' }];
+<FlowComparison label="Gifts before and after the seventh arrival"
+  sources={[...groups, { id: 'in', label: 'New' }]}
+  destinations={groups}
+  links={[
+    { from: 'a', to: 'b', count: 3 },
+    { from: 'b', to: 'b', count: 3, tone: 'muted' },
+    { from: 'in', to: 'a', count: 1, tone: 'positive' },
+  ]} />
+```
+
+Use short group labels and nonnegative integer counts. Duplicate group IDs in a column, missing endpoints and invalid counts produce a visible error so a partial diagram cannot stand in for the data. The accessible name includes every nonempty link and count.
+
 ## Colour
 
 Marks carry classes, and `figure.css` maps them to the `--chart-*` tokens in `@tangle-network/brand` tokens.css.

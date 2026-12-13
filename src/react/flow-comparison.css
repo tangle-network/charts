@@ -1,0 +1,43 @@
+.tgc-flow {
+  display: grid;
+  grid-template-columns: fit-content(27%) minmax(0, 1fr) fit-content(27%);
+  gap: min(2%, 12px);
+  font-variant-numeric: tabular-nums;
+  color: var(--chart-live-fg, var(--text-primary));
+  font-size: 14px;
+  line-height: 20px;
+}
+.tgc-flow-from, .tgc-flow-to { display: grid; min-width: 0; }
+.tgc-flow-from > span, .tgc-flow-to > span {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  grid-area: 1 / 1;
+  position: relative;
+  align-self: start;
+  min-width: 0;
+  transform: translateY(-50%);
+}
+.tgc-flow-from > span { justify-content: flex-end; }
+.tgc-flow-to > span { flex-direction: row-reverse; justify-content: flex-end; }
+.tgc-flow span span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tgc-flow b { font-size: 16px; font-weight: 600; flex: none; }
+.tgc-flow svg { display: block; min-width: 0; align-self: center; }
+.tgc-flow g { fill: var(--chart-live-accent, var(--chart-accent, var(--accent-text))); }
+.tgc-flow g[data-tone=positive] { fill: var(--chart-live-pass, var(--chart-pass, var(--surface-success-text))); }
+.tgc-flow g[data-tone=muted] { fill: var(--chart-live-faint, var(--text-dim)); }
+.tgc-flow path { fill-opacity: 0.76; }
+.tgc-flow g[data-tone=muted] path { fill-opacity: 0.22; }
+@media (hover: hover) {
+  .tgc-flow svg:has(g:hover) g:not(:hover) { opacity: 0.5; }
+  .tgc-flow svg g:hover path { fill-opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tgc-flow g { transition: opacity var(--motion-stream); }
+  .tgc-flow path { transition: fill-opacity var(--motion-stream); }
+}
+@media (forced-colors: active) {
+  .tgc-flow g { fill: CanvasText; }
+  .tgc-flow g[data-tone=positive] { fill: Highlight; }
+  .tgc-flow g[data-tone=muted] { fill: GrayText; }
+}
