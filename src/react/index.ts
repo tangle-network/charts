@@ -48,3 +48,6 @@ export { toolGlyph } from './flow-waterfall-icons.js'
 
 export { VersionGraph, layoutVersionGraph } from './version-graph.js'
 export type { VersionGraphModel, VersionGraphNode, VersionGraphLane, VersionGraphChip, VersionGraphTone } from './version-graph.js'
+
+export { FlowComparison } from './flow-comparison.js'
+export type { FlowComparisonProps, FlowComparisonGroup, FlowComparisonLink } from './flow-comparison.js'

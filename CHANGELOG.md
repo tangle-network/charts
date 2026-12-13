@@ -1,3 +1,7 @@
+## 4.0.44
+
+- `FlowComparison` shows how counts move between two sets of groups. Each band uses the same scale on both sides, with accessible counts and optional emphasis for new or changed items.
+
 ## 4.0.43
 
 - In left-to-right trees with message inspection, each direction of a conversation gets its own route and count. Small teams keep all their agents visible.
