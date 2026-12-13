@@ -8,9 +8,29 @@ export function costBasisLabel(basis: FlowTrace["costBasis"]): string {
   return basis === "list" ? "list price" : basis === "billed" ? "billed" : "";
 }
 
-export function formatTraceCost(usd: number, basis: FlowTrace["costBasis"]): string {
+// Rounding a floor up or a ceiling down overstates the precision of a receipt.
+function priceScale(roundingMode: "floor" | "ceil") {
+  const base = { style: "currency", currency: "USD", roundingMode } as const;
+  return {
+    cents: new Intl.NumberFormat("en-US", base),
+    fractional: new Intl.NumberFormat("en-US", { ...base, maximumFractionDigits: 4 }),
+    tiny: new Intl.NumberFormat("en-US", { ...base, maximumSignificantDigits: 2 }),
+  };
+}
+
+const bounds = { lower: priceScale("floor"), upper: priceScale("ceil") };
+
+export function traceAmount(usd: number, bound?: FlowTrace["costBound"]): string {
+  if (!bound) return formatCost(usd);
+  const scale = bounds[bound];
+  const format = usd > 0 && usd < .0001 ? scale.tiny : usd > 0 && usd < .1 ? scale.fractional : scale.cents;
+  return (bound === "lower" ? "≥" : "≤") + format.format(usd);
+}
+
+export function formatTraceCost(usd: number, basis: FlowTrace["costBasis"], bound?: FlowTrace["costBound"]): string {
   const label = costBasisLabel(basis);
-  return label ? `${formatCost(usd)} ${label}` : formatCost(usd);
+  const price = traceAmount(usd, bound);
+  return label ? `${price} ${label}` : price;
 }
 
 export const TIERS_BEST_FIRST: Tier[] = ["S", "A", "B", "C", "F"];

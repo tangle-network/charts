@@ -230,7 +230,10 @@ export function FlowWaterfall({
   const resolution = 2 ** Math.round(Math.log2(Math.max(1, (win.endMs - win.startMs) / Math.max(200, trackPx) * 1.5)))
   const instant = position !== null || playing ? clockMs : null
   const observed = useMemo(() => instant === null || (!isLive && instant >= dataEnd) ? trace : traceAt(trace, instant), [trace, instant, isLive, dataEnd])
-  const rows = useMemo(() => flowWaterfallRows({ ...observed, totalMs: dataEnd }, resolution), [observed, dataEnd, resolution])
+  // During replay the aggregate is a floor, even when an individual
+  // finished agent has an exact amount. Only inherit the producer's bound.
+  const rows = useMemo(() => flowWaterfallRows({ ...observed, costBound: trace.costBound, totalMs: dataEnd }, resolution),
+    [observed, trace.costBound, dataEnd, resolution])
   const byId = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows])
   const critical = useMemo(() => criticalPathIds(rows), [rows])
   const agents = useMemo(() => {

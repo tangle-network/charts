@@ -12,8 +12,7 @@ import { CALL_COLOR, CALL_LABEL, type HubEntity, HubNode, HubPopover } from "./a
 import { agentQuietActivity, tokenMilliseconds, useMotionAllowed } from "./run-ui-state";
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
 import { RunStatusIcon, statusMeta } from "@tangle-network/ui/run/status-meta";
-import { costBasisLabel } from "../../format.js";
-import { fmtCost } from "./format";
+import { costBasisLabel, traceAmount } from "../../format.js";
 import { cornerAnchor } from "./canvas-theme";
 
 export interface AgentHubCanvasProps {
@@ -255,7 +254,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
           {props.tools !== undefined && tools.length > 0 && <span><b>{tools.length}</b> {tools.length === 1 ? "tool" : "tools"}</span>}
           {props.calls !== undefined && lastMinute > 0 && <span><b>{lastMinute}</b> calls/min</span>}
           {cost !== undefined && (cost > 0 || basis === "billed") && Number.isFinite(cost) && <span>
-            <b>{nodes.some(n => n.costBound === "lower") && "≥"}{fmtCost(cost)}</b> {costBasisLabel(basis) || "cost"}
+            <b>{traceAmount(cost, nodes.some(n => n.costBound === "lower") ? "lower" : undefined)}</b> {costBasisLabel(basis) || "cost"}
           </span>}
         </span>
       </header>

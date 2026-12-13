@@ -128,7 +128,7 @@ export const failureReason = (agent: AgentGraphNode): string | undefined => agen
 export function knownCost(agent: AgentGraphNode | undefined) {
   const usd = agent?.costUsd
   if (usd == null || !Number.isFinite(usd) || usd < 0 || (usd === 0 && agent?.costBasis !== "billed")) return undefined
-  return (agent?.costBound === "lower" ? "≥" : "") + formatTraceCost(usd, agent?.costBasis)
+  return formatTraceCost(usd, agent?.costBasis, agent?.costBound)
 }
 
 /** A one-line account of completed work. A clock never turns into a charge. */

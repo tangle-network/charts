@@ -146,6 +146,20 @@ describe("FlowWaterfall cost", () => {
   });
 });
 
+it("keeps an exact completed charge while the replay total is a lower bound", () => {
+  const run: FlowTrace = {
+    totalMs: 3000, costBasis: "billed",
+    spans: [{ id: "worker", name: "Worker", kind: "pipeline", startMs: 0, endMs: 1000, status: "done", costUsd: 0.58 }],
+  };
+  const draw = (trace: FlowTrace) => <FlowWaterfall trace={trace} position={2000} summary={false}/>;
+  const ui = render(draw(run));
+  const label = () => ui.container.querySelector('[data-span-id="worker"] .fw-duration')?.textContent;
+  expect(label()).toContain("$0.58 billed");
+  expect(label()).not.toContain("≥");
+  ui.rerender(draw({ ...run, costBound: "lower" }));
+  expect(label()).toContain("≥$0.58 billed");
+});
+
 it("restores the price and duration after jumping over a completed step in either direction", () => {
   const run: FlowTrace = {
     totalMs: 3000, costBasis: "list",

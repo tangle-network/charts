@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AgentGraph, type AgentGraphNode } from "./agent-graph/AgentGraph";
 import { FlowWaterfall } from "./index.js";
-import { agentFamilies, flowWaterfallRows, rowCostText } from "./flow-waterfall-model.js";
+import { agentFamilies, agentViewRows, costSummary, flowWaterfallRows, rowCostText } from "./flow-waterfall-model.js";
 
 const lead: AgentGraphNode = { id: "lead", label: "Lead", status: "done", costUsd: 1, costBasis: "list" };
 const child: AgentGraphNode = { id: "worker", label: "Worker", status: "done", costUsd: 0.56, costBasis: "list", costBound: "lower" };
@@ -17,6 +17,36 @@ function hub(other: AgentGraphNode, root = lead) {
 }
 
 describe("cost labels in a team trace", () => {
+  it("keeps displayed bounds on the supported side of the measurement", () => {
+    expect(costSummary(1.555256, { costBound: "lower" }).value).toBe("≥$1.55");
+    expect(costSummary(1.551, { costBound: "upper" }).value).toBe("≤$1.56");
+    expect(costSummary(0.0000879, { costBound: "lower" }).value).toBe("≥$0.000087");
+    expect(costSummary(0.00987, { costBound: "upper" }).value).toBe("≤$0.0099");
+    expect(hub({ ...child, costUsd: 0.555256 })).toContain("≥$1.55 list price");
+  });
+
+  it("preserves partial, exact and upper prices when folding calls and merging marks", () => {
+    function compact(prices: { costUsd?: number; costBound?: "lower" | "upper" }[]) {
+      const rows = flowWaterfallRows({ totalMs: 1000, costBasis: "billed", spans: [
+        { id: "root", name: "Lead", kind: "pipeline", startMs: 0, endMs: 1000 },
+        ...prices.map((price, i) => ({ id: String(i), name: "Call", parentId: "root", kind: "model" as const,
+          startMs: i * 10, endMs: i * 10 + 10, status: "done" as const, ...price })),
+      ] }, 100);
+      const [parent, group] = agentViewRows([rows[0]!], rows, new Set(), new Set(["root"]));
+      const merged = parent!.own;
+      expect(merged).toHaveLength(1);
+      expect(merged[0]!.costUsd).toBe(group!.rollupCostUsd);
+      expect(merged[0]!.costBound).toBe(group!.rollupCostBound);
+      return rowCostText(group!, group!.rollupCostUsd);
+    }
+    const one = { costUsd: 1 }, two = { costUsd: 2 };
+    expect(compact([one, {}, two])).toBe("≥$3.00 billed");
+    expect(compact([one, one, two])).toBe("$4.00 billed");
+    expect(compact([one, one, { ...two, costBound: "upper" }])).toBe("≤$4.00 billed");
+    expect(compact([{ ...one, costBound: "upper" }, {}, two])).toBe("≥$2.00 billed");
+    expect(compact([one, { ...two, costBound: "lower" }, one])).toBe("≥$4.00 billed");
+  });
+
   it("keeps the list price and lower bound on the graph and the timeline without a summary", () => {
     expect(hub(child)).toContain("≥$1.56 list price");
     const spans = [{ id: child.id, kind: "pipeline" as const, name: child.label, startMs: 0, endMs: 1000,
