@@ -72,14 +72,17 @@ function Segment({ mark, events, agentView, basis }: { mark: FlowSegment; basis:
 /** A span the clock is inside: it grows live, or playback has not reached its end. */
 const open = (row: FlowWaterfallRow, clockMs: number) => spanRunning(row.span) || row.span.startMs <= clockMs && clockMs < row.span.endMs
 
-function endLabel(row: FlowWaterfallRow, clockMs: number): string {
+function endLabel(row: FlowWaterfallRow, clockMs: number) {
   const span = row.span
-  if (row.durationLabel === '—') return '—'
+  if (row.durationLabel === '—') return { label: '—', cost: '' }
   // A point event (an approximate zero-length span) has no duration to state.
-  if (row.approx && span.endMs === span.startMs && !spanRunning(span)) return rowCostText(row, span.costUsd)
+  if (row.approx && span.endMs === span.startMs && !spanRunning(span)) {
+    const cost = rowCostText(row, span.costUsd)
+    return { label: cost, cost }
+  }
   const duration = spanFact(span, 'Ran for') ?? (!spanRunning(span) && clockMs < span.endMs ? `${formatSpanDuration(Math.max(0, clockMs - span.startMs))}${row.approx ? '~' : ''}` : spanRunning(span) ? `${formatSpanDuration(Math.max(span.endMs, clockMs) - span.startMs)}${row.approx ? '~' : ''}` : row.durationLabel)
   const cost = !spanRunning(span) && clockMs < span.endMs && spanFact(span, 'Cost') === undefined ? '' : rowCostText(row, span.costUsd ?? row.rollupCostUsd)
-  return [duration, cost].filter(Boolean).join(' · ')
+  return { label: [duration, cost].filter(Boolean).join(' · '), cost }
 }
 
 /** One trace row. Geometry comes from CSS variables, so a row re-renders only when its own state changes. */
@@ -95,7 +98,7 @@ export const FlowRow = memo(function FlowRow(props: RowProps) {
   const isAgent = row.kind === 'pipeline'
   const kind = !row.ok ? 'failed' : row.kind
   const marks = isAgent || row.hasChildren || row.id.startsWith('run:') ? (folded && !agentView ? row.segments : row.own) : []
-  const label = endLabel(row, clockMs)
+  const { label, cost } = endLabel(row, clockMs)
   const activity = quietActivity(row, clockMs)
   // Only a team or a folded run of steps has a second line; one agent's name stands alone.
   const summary = agentView ? [...agentSummary(row), ...(row.members && activity.quietCount ? [`${activity.quietCount} quiet`] : [])] : []
@@ -109,7 +112,7 @@ export const FlowRow = memo(function FlowRow(props: RowProps) {
   const callouts = slowest && <span className="fw-badge" title="Longest elapsed leaf step">Longest step</span>
 
   return (
-    <div role="row" data-span-id={row.id} data-span-kind={kind} data-slowest={slowest || undefined} data-critical={critical || undefined} data-search={searching ? (matched ? 'match' : 'context') : undefined} data-running={running || undefined} data-activity={activity.quiet ? "quiet" : undefined}
+    <div role="row" data-span-id={row.id} data-span-kind={kind} data-cost-basis={cost ? row.costBasis : undefined} data-slowest={slowest || undefined} data-critical={critical || undefined} data-search={searching ? (matched ? 'match' : 'context') : undefined} data-running={running || undefined} data-activity={activity.quiet ? "quiet" : undefined}
       aria-level={agentView ? undefined : row.depth + 1} aria-expanded={row.hasChildren && !agentView ? !folded : undefined}
       aria-selected={selected} tabIndex={focusable ? 0 : -1} data-tone={toneKey(row.tone)}
       className={`fw-row${active ? ' fw-active' : ''}${sticky ? ' fw-sticky-row' : ''}${isAgent ? ' fw-agent-row' : ''}${step ? ' fw-step' : ''}${motion?.enter !== undefined ? ' fw-enter' : ''}${motion?.settle ? ' fw-settle' : ''}`}

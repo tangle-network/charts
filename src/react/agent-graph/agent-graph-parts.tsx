@@ -148,6 +148,8 @@ export function AgentCardView({ agent, selected, direction, now: fixed, onOpen, 
   const identity = [agent.harness, agent.model ? shortModel(agent.model) : null].filter(Boolean).join(" · ");
   const said = failed ? failureReason(agent) : (agent.status === "done" || agent.status === "stopped") ? agent.result ?? agent.turn : undefined;
   const tokens = fmtTokenTotal(agent.tokens), cost = knownCost(agent);
+  // Keep the name independent of the width of a labelled price.
+  const price = cost && <span data-agent-price="" className="text-[13px] text-muted-foreground tabular-nums whitespace-nowrap" title={cost}>{cost}</span>;
   return <div data-status={agent.status} data-activity={quiet ? "quiet" : undefined} data-selected={selected || undefined}
     title={agentDescription(agent)} className={`ag-agent-card relative flex h-full w-full flex-col gap-0.5 rounded-[var(--radius-card)] border bg-card px-3 py-2 text-left ${MOTION_CONTROL}`}
     style={{ boxShadow: RESTING_SHADOW, ...cardBorder(agent.status), ...(selected ? SELECTION_OUTLINE : {}) }}>
@@ -156,11 +158,12 @@ export function AgentCardView({ agent, selected, direction, now: fixed, onOpen, 
       <AgentMark agent={agent} layout="tree" size={24} />
       <span className="mt-0.5 flex shrink-0" style={{ color: agentStatus(agent.status).color }} title={agentStatus(agent.status).label}><StatusGlyph status={agent.status} size={14} /></span>
       <span className="ag-card-name min-w-0 flex-1 text-sm font-semibold leading-[18px]" title={parentLabel ? `${parentLabel} / ${agent.label}` : agent.label}>{parentLabel && <span className="ag-parent-label">{parentLabel} / </span>}{agent.label}</span>
-      {cost && <span className="text-[13px] text-muted-foreground tabular-nums" title={cost}>{cost}</span>}
+      {!agent.costBasis && price}
     </div>
     {identity && <p data-agent-identity="" className="m-0 truncate text-[13px] leading-[18px] text-muted-foreground" title={identity}>{identity}</p>}
     {said && <p className={`m-0 text-[13px] leading-4 ${whole ? "line-clamp-none" : "line-clamp-2"}`} style={{ ...(whole ? { overflowWrap: "anywhere" as const } : {}) }} title={said}>{said}</p>}
-    {(quiet || tokens || agent.status === "needs-you") && <div className="mt-auto flex items-center justify-between gap-1 text-[13px]">
+    {(quiet || tokens || (price && agent.costBasis) || agent.status === "needs-you") && <div className="mt-auto flex flex-wrap items-center justify-between gap-1 text-[13px]">
+      {agent.costBasis && price}
       {quiet && <span style={{ color: "var(--surface-warning-text)" }}>{quiet.label}</span>}
       {tokens && <span data-agent-tokens="" title="Tokens" className="ml-auto text-muted-foreground tabular-nums whitespace-nowrap">{tokens}</span>}
       {agent.status === "needs-you" && <button type="button" className="ag-live-respond nodrag nopan" disabled={!onOpen} onClick={event => { event.stopPropagation(); onOpen?.(); }}>Respond</button>}
