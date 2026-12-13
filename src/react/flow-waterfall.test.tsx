@@ -207,3 +207,34 @@ it("keeps graph actions with their view selector and outside the plot", () => {
   fireEvent.click(ui.getByRole("radio", { name: "Steps" }));
   expect(ui.queryByText("Layout")).toBeNull();
 });
+
+it("steps between recorded team changes in both directions and returns to the full trace", () => {
+  const run: FlowTrace = {
+    totalMs: 38_828_000,
+    spans: [
+      { id: "lead", name: "Lead", kind: "pipeline", startMs: 0, endMs: 38_828_000, status: "running" },
+      { id: "b", name: "Second", kind: "pipeline", startMs: 120_001, endMs: 130_000, status: "failed" },
+      { id: "a", name: "First", kind: "pipeline", startMs: 120_000, endMs: 120_001, status: "done" },
+      { id: "c", name: "Estimated", kind: "pipeline", startMs: 120_001, endMs: 150_000, status: "done", approx: true },
+      { id: "tool", name: "Check", kind: "tool", parentId: "lead", startMs: 200_000, endMs: 201_000, status: "done" },
+    ],
+  };
+  const positions: (number | null)[] = [];
+  const ui = render(<FlowWaterfall trace={run} live={false} defaultView="graph" graph={<div>Team</div>}
+    graphPlayback onTimeChange={at => positions.push(at)} />);
+  const previous = ui.getByRole("button", { name: "Previous team change" });
+  const next = ui.getByRole("button", { name: "Next team change" });
+  fireEvent.click(previous);
+  expect(next.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(previous);
+  fireEvent.click(previous);
+  fireEvent.click(previous);
+  expect(previous.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(next);
+  fireEvent.click(next);
+  fireEvent.click(next);
+  expect((ui.getByRole("slider") as HTMLInputElement).value).toBe("130000");
+  fireEvent.click(ui.getByRole("button", { name: "Show full trace" }));
+  expect(positions).toEqual([130_000, 120_001, 120_000, 0, 120_000, 120_001, 130_000, null]);
+  expect((ui.getByRole("slider") as HTMLInputElement).value).toBe(String(run.totalMs));
+});

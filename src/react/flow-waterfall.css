@@ -339,6 +339,10 @@
 .fw-root .fw-round-button { appearance: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid var(--fw-border); background: var(--fw-well); color: var(--fw-text); cursor: pointer; transition: background-color var(--motion-control), transform var(--motion-control); }
 .fw-root .fw-round-button:hover:not(:disabled) { background: var(--fw-hover); }
 .fw-root .fw-round-button:active:not(:disabled) { transform: scale(.94); }
+.fw-root .fw-team-controls { display: flex; align-items: center; gap: 2px; }
+.fw-root .fw-team-controls .fw-icon-button { width: 32px; height: 32px; }
+.fw-root .fw-team-controls > :first-child svg { transform: rotate(180deg); }
+.fw-root .fw-playback-compact .fw-speed { display: none; }
 .fw-root .fw-speed { position: relative; display: inline-flex; }
 .fw-root .fw-speed::after { content: ""; position: absolute; top: 50%; right: 11px; width: 5px; height: 5px; border: solid var(--fw-muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none; }
 .fw-root .fw-speed select { appearance: none; height: 28px; padding: 0 28px 0 12px; border-radius: var(--radius-control); border: 1px solid var(--fw-border); background: var(--fw-well); font-size: 14px; font-variant-numeric: tabular-nums; cursor: pointer; }
@@ -404,6 +408,11 @@
   .fw-root .fw-playback-compact .fw-overview { grid-area: 2 / 1 / auto / 4; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; }
   .fw-root .fw-playback-compact .fw-time { position: static; grid-column: 1; transform: none; padding-inline: 0; }
   .fw-root .fw-playback-compact .fw-return { grid-area: 2 / 4; }
+}
+/* Keep all speeds available without adding another row or shortening the scrubber. */
+@container flow-waterfall (max-width: 360px) {
+  .fw-root .fw-playback.fw-playback-compact[data-team-changes] .fw-segmented { display: none; }
+  .fw-root .fw-playback-compact .fw-speed { display: inline-flex; grid-column: 3 / -1; justify-self: start; }
 }
 @container flow-waterfall (max-width: 599px) {
   .fw-root .fw-mark[data-mark="restart"] { height: 3px; bottom: 0; }

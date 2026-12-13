@@ -1,5 +1,21 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { FlowSpan } from '../flow-trace.js'
 import type { ViewWindow } from './flow-waterfall-time.js'
+
+/** The graph changes when an identified agent starts or finishes. An open
+ * span's observed end advances with the snapshot and is not a finish. */
+export function teamChangeTimes(spans: readonly FlowSpan[], limit: number) {
+  const times = new Set<number>()
+  for (const { kind, id, startMs, endMs, status, approx } of spans) {
+    if (kind !== 'pipeline' || !id || !Number.isFinite(startMs) || startMs < 0 || startMs > limit) continue
+    times.add(startMs)
+    const finished = status === 'done' || status === 'failed' || status === 'stopped'
+    if (finished && !approx && Number.isFinite(endMs) && endMs >= startMs && endMs <= limit) times.add(endMs)
+  }
+  // Restart and the return button already reach the two ends.
+  const sorted = [...times].sort((a, b) => a - b)
+  return sorted.some(t => t > 0 && t < limit) ? sorted : []
+}
 
 export interface TraceClockInput {
   root: RefObject<HTMLElement | null>

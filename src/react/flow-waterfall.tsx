@@ -4,7 +4,7 @@ import { SegmentedControl } from '@tangle-network/ui/primitives'
 import { type FlowMarker, type FlowSpan, type FlowTrace, reportedCount, sumReportedCounts } from '../flow-trace.js'
 import { FlowBody, ROW_HEIGHT } from './flow-waterfall-body.js'
 import { SpanCard } from './flow-waterfall-card.js'
-import { usePlayback, useTraceClock } from './flow-waterfall-clock.js'
+import { teamChangeTimes, usePlayback, useTraceClock } from './flow-waterfall-clock.js'
 import { FailGlyph, SearchGlyph, TraceGlyph } from './flow-waterfall-icons.js'
 import { PlaybackBar } from './flow-waterfall-playback.js'
 import {
@@ -346,6 +346,20 @@ export function FlowWaterfall({
     if (target) root.current?.querySelector<HTMLElement>(`.fw-canvas [data-span-id="${CSS.escape(target)}"]`)?.focus({ preventScroll: true })
   }
   const scrubTo = (ms: number) => playbackControl.scrub(ms, clock.limitMs())
+  const changes = useMemo(() => view === 'graph' && graphPlayback ? teamChangeTimes(trace.spans, dataEnd) : [],
+    [view, graphPlayback, trace.spans, dataEnd])
+  const stepTeam = (direction: -1 | 1) => {
+    // At 300x the rendered clock label can lag the playhead by 30 seconds.
+    const at = playing ? clock.positionMs() : position ?? clock.limitMs()
+    let low = 0, high = changes.length
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2)
+      if (direction > 0 ? changes[mid]! <= at : changes[mid]! < at) low = mid + 1
+      else high = mid
+    }
+    const target = changes[direction > 0 ? low : low - 1]
+    if (target !== undefined) scrubTo(target)
+  }
   const togglePlay = () => playbackControl.toggle(clock.positionMs(), limit)
   const { errors, summary } = summaryCells(observed, instant !== null, instant ?? limit)
   const busy = agents.reduce((sum, row) => sum + busyMs(row, limit), 0)
@@ -367,6 +381,10 @@ export function FlowWaterfall({
   const overviewMarks = useMemo(() => rows.filter(row => !row.parentId).flatMap(row => row.hasChildren ? row.segments : row.kind === 'pipeline' ? [] : [{ startMs: row.span.startMs, endMs: row.span.endMs, kind: row.ok ? 'tool' as const : 'failed' as const, tone: row.tone, id: row.id, count: 1, retry: false }]), [rows])
   const playback = (
     <PlaybackBar view={view} playing={playing} limit={limit} clockMs={clockMs} speed={speed} zoom={zoom} marks={overviewMarks}
+      teamChanges={changes.length ? {
+        previous: clockMs > changes[0]! ? () => stepTeam(-1) : undefined,
+        next: clockMs < changes[changes.length - 1]! ? () => stepTeam(1) : undefined,
+      } : undefined}
       slider={slider} followLabel={position === null ? undefined : isLive ? 'Follow live' : 'Show full trace'}
       onTogglePlay={togglePlay} onRestart={playbackControl.restart} onSpeed={setSpeed} onScrub={scrubTo}
       onFollow={playbackControl.follow} onZoom={zoomBy} onFit={zoomControl.fit} />
