@@ -37,6 +37,12 @@ export const AGENT_HUB_CSS = `
 .ag-name, .ag-sub { max-width: var(--ag-label-w, 176px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-name { margin-top: 6px; font-size: 14px; font-weight: 600; line-height: 20px; }
 .ag-name, .ag-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+/* Full rows have two caption lines. A compact node gives the one available
+   line to its work and keeps its price in the accessible name. */
+.ag-node-price { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ag-fg); }
+.ag-stage[data-density="full"] .ag-priced { display: flex; flex-direction: column; }
+.ag-stage[data-density="full"] .ag-priced .ag-caption { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ag-stage:not([data-density="full"]) .ag-caption + .ag-node-price,
 .ag-stage[data-density="names"] .ag-sub { display: none; }
 .ag-stage:is([data-density="names"], [data-density="compact"]) .ag-name, .ag-stage:not([data-density="full"]) .ag-sub { -webkit-line-clamp: 1; }
 .ag-canvas :is(.ag-name,.ag-sub) { background: var(--bg-root); padding-inline: 3px; }
@@ -69,6 +75,9 @@ export const AGENT_HUB_CSS = `
 .ag-mobile .ag-node:is(:hover,:focus-visible) { background: var(--ix-hover-bg); }
 .ag-mobile .ag-name, .ag-mobile .ag-sub { max-width: 100%; width: 100%; margin: 0; }
 .ag-mobile .ag-sub { display: block; white-space: nowrap; font-size: 13px; }
+.ag-mobile .ag-priced { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.ag-mobile .ag-priced .ag-caption { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ag-mobile .ag-node-price { grid-column: 2; }
 .ag-mobile .ag-from { font-weight: 400; color: var(--ag-muted); }
 .ag-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 44px; }
 .ag-tools button { color: var(--ag-muted); background: transparent; border: 1px solid var(--ag-border); border-radius: var(--radius-pill); min-height: 28px; padding: 0 8px; font: inherit; cursor: pointer; }
