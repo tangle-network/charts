@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { FlowTrace } from "../flow-trace.js";
 import { FlowWaterfall, flowWaterfallRows, type FlowWaterfallWindow } from "./index.js";
+import { FlowRow } from "./flow-waterfall-row.js";
 
 // jsdom has no layout observers or animation frames; the component only needs them to exist.
 beforeAll(() => {
@@ -150,17 +151,31 @@ it("restores the price and duration after jumping over a completed step in eithe
     totalMs: 3000, costBasis: "list",
     spans: [{ id: "lead", name: "Lead", kind: "pipeline", startMs: 500, endMs: 2500, status: "done", costUsd: 0.61, costBound: "lower" }],
   };
-  const view = (position: number) => <FlowWaterfall trace={run} position={position} summary={false} />;
+  // The public playback view drops future rows entirely. Keep a single row
+  // mounted to exercise the clock comparison when layout and clock update apart.
+  const [row] = flowWaterfallRows(run);
+  const noop = () => {};
+  const view = (clockMs: number) => <FlowRow row={row!} clockMs={clockMs} view="spans" top={0}
+    collapsed={false} searching={false} slowest={false} active={false} focusable selected={false}
+    onToggle={noop} onActivate={noop} onInspect={noop} onPin={noop} />;
   const ui = render(view(3000));
   const label = () => ui.container.querySelector('[data-span-id="lead"] .fw-duration')?.textContent;
   const finished = label();
   expect(finished).toContain("≥$0.61 list price");
   ui.rerender(view(0));
-  expect(label()).not.toContain("$");
+  const before = label();
+  expect(before).toBeTruthy();
+  expect(before).not.toContain("$");
   ui.rerender(view(3000));
   expect(label()).toBe(finished);
   ui.rerender(view(0));
-  expect(label()).not.toContain("$");
+  expect(label()).toBe(before);
+  const seek = (position: number) => <FlowWaterfall trace={run} position={position} summary={false} />;
+  ui.rerender(seek(0));
+  expect(rowIds(ui.container)).toEqual([]);
+  ui.rerender(seek(3000));
+  expect(rowIds(ui.container)).toEqual(["lead"]);
+  expect(label()).toBe(finished);
 });
 
 it("keeps graph actions with their view selector and outside the plot", () => {
