@@ -34,6 +34,23 @@ describe("cost labels in a team trace", () => {
     expect(grid).toContain("$0.56 billed");
   });
 
+  it("keeps price and tokens with the live card when the model name is long", () => {
+    const running: AgentGraphNode = { ...child, status: "running", model: "a-model-with-a-long-name", tokens: 321 };
+    const grid = textOf(<AgentGraph nodes={[running]} edges={[]} layout="grid" live now={1000} />);
+    expect(grid.match(/≥\$0\.56 list price/g)).toHaveLength(1);
+    expect(grid).toContain("321 tok");
+  });
+
+  it("distinguishes reported zero bills from unknown charges", () => {
+    const covered = { ...lead, costUsd: 0, costBasis: "billed" as const };
+    const other = { ...covered, id: "other" };
+    expect(hub(other, covered)).toContain("$0.00 billed");
+    expect(hub({ ...other, costUsd: undefined }, covered)).not.toContain("$0.00 billed");
+    const grid = textOf(<AgentGraph nodes={[covered, { ...other, costBasis: undefined }]} edges={[]} layout="grid" />);
+    expect(grid.match(/\$0\.00/g)).toHaveLength(1);
+    expect(grid).toContain("$0.00 billed");
+  });
+
   it("shows billed totals and preserves unlabelled legacy amounts without inferring a basis", () => {
     const root = { ...lead, costBasis: "billed" as const };
     expect(hub({ ...child, costBasis: "billed" }, root)).toContain("≥$1.56 billed");

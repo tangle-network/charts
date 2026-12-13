@@ -131,7 +131,7 @@ export function AgentGraphCanvas({
     return () => { active = false; };
   }, [layoutKey, narrow]);
   const layout = placed?.key === layoutKey ? placed.layout : null;
-  const onlyTeam = !live && direction === "TB" && topology.groups.length === 1 &&
+  const onlyTeam = direction === "TB" && topology.groups.length === 1 &&
     topology.groups[0].memberIds.length + 1 === topology.agentIds.length ? topology.groups[0] : null;
   const initialTeams = useRef(false);
   useEffect(() => {
@@ -200,7 +200,7 @@ export function AgentGraphCanvas({
         ariaRole: "button",
         ariaLabel: agentDescription(agent),
         domAttributes: { "aria-pressed": selected, "aria-describedby": hovered?.id === id ? detailsId : undefined },
-        data: { agent, selected, direction, now: clock, onOpen: onSelect ? () => onSelect(agent.id) : undefined, renderEventIcon },
+        data: { agent, selected, direction, teamOwner: !!owned, now: clock, onOpen: onSelect ? () => onSelect(agent.id) : undefined, renderEventIcon },
       } as AgentCardNode | LiveAgentCardNode);
     }
     return [...frames, ...cards];

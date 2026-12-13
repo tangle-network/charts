@@ -51,7 +51,7 @@ function Segment({ mark, events, agentView, basis }: { mark: FlowSegment; basis:
   const model = workKind(mark) === 'model'
   const name = model ? undefined : toolLabel((mark.count === 1 ? mark.name : mark.tool) ?? '') || undefined
   const duration = Number.isFinite(mark.endMs) ? formatSpanDuration(mark.endMs - mark.startMs) : ''
-  const cost = mark.costUsd ? formatTraceCost(mark.costUsd, basis) : ''
+  const cost = mark.costUsd !== undefined && (mark.costUsd > 0 || basis === 'billed') ? formatTraceCost(mark.costUsd, basis) : ''
   const meta = [duration, cost].filter(Boolean).join(' · ')
   return <span className={`fw-seg fw-seg-${mark.kind}${mark.alt ? ' fw-seg-alt' : ''}`} data-tone={toneKey(mark.tone)} data-model={model || undefined} style={at(mark.startMs, mark.endMs)}
     title={mark.name ? `${toolLabel(mark.name)}${mark.count > 1 ? ` +${mark.count - 1} more` : ''}${meta ? ` · ${meta}` : ''}` : undefined}

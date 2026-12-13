@@ -91,6 +91,17 @@
 .ag-live-chip .ag-live-thinking-row .ag-live-thinking { flex: 1 1 auto; }
 .ag-live-chip .ag-live-glyph { margin-inline-start: auto; order: 2; }
 .agent-graph .ag-grid { background: hsl(var(--background)); padding: 12px; }
+/* Free-height cards keep the price and token count together, away from
+   the agent's name and text. Align the footer across each row. */
+.ag-grid .ag-phone-select:has([data-agent-price]),
+.ag-grid :is(.ag-agent-card, .ag-live-card):has([data-agent-price]) { height: 100%; }
+.ag-price-line {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px;
+  margin-top: auto; padding-top: 4px; font-size: var(--font-size-sm); line-height: 18px;
+  font-variant-numeric: tabular-nums; color: var(--ag-muted); white-space: nowrap;
+}
+.ag-grid .ag-live-card:has(.ag-price-line) { padding: 14px; gap: 8px; }
+.ag-grid .ag-live-chip:has(.ag-price-line) .ag-live-thinking-row { margin-top: 0; }
 .ag-grid .ag-live-slot { align-items: stretch; }
 .ag-grid .ag-live-chip { padding: 14px; min-height: 120px; gap: 8px; }
 .ag-grid .ag-live-thinking { color: var(--ag-muted); }

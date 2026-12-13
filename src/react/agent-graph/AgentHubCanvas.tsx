@@ -254,7 +254,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
           <span><b>{nodes.length}</b> {nodes.length === 1 ? "agent" : "agents"}</span>
           {props.tools !== undefined && tools.length > 0 && <span><b>{tools.length}</b> {tools.length === 1 ? "tool" : "tools"}</span>}
           {props.calls !== undefined && lastMinute > 0 && <span><b>{lastMinute}</b> calls/min</span>}
-          {cost !== undefined && cost > 0 && Number.isFinite(cost) && <span>
+          {cost !== undefined && (cost > 0 || basis === "billed") && Number.isFinite(cost) && <span>
             <b>{nodes.some(n => n.costBound === "lower") && "≥"}{fmtCost(cost)}</b> {costBasisLabel(basis) || "cost"}
           </span>}
         </span>
