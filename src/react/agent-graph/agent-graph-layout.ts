@@ -80,6 +80,8 @@ export type AgentGraphDirection = "TB" | "LR";
 export const AGENT_CARD = { width: 232, height: 120 } as const;
 /** A live card: room for a two-line name, a two-line thinking line and the last event. Fixed for the same reason. */
 export const LIVE_AGENT_CARD = { width: 264, height: 112 } as const;
+/** A finished branch can show a name, work and price without the event strip. */
+export const BRANCH_CARD = { width: 196, height: 84 } as const;
 
 export type CardSize = { readonly width: number; readonly height: number };
 /** A parent with at least this many leaf workers draws them as a grid. */
@@ -114,6 +116,7 @@ export function buildAgentTopology(
   nodes: readonly AgentGraphNode[],
   edges: readonly AgentGraphEdge[],
   inspectRoutes = false,
+  stackBranches = false,
 ): AgentTopology {
   const ids = new Set<string>();
   const agentIds: string[] = [];
@@ -138,19 +141,25 @@ export function buildAgentTopology(
   }
   const groups: AgentLeafGroup[] = [];
   const groupOf = new Map<string, string>();
+  const leavesByParent = new Map<string, string[]>();
+  for (const [parent, ids] of children) {
+    leavesByParent.set(parent, ids.filter(c => !children.has(c) && parentCount.get(c) === 1));
+  }
+  // In a branching tree, fanning even three siblings out beside each
+  // neighbouring team makes the whole graph too wide to read at Fit.
+  const multiple = stackBranches && [...leavesByParent.values()].filter(leaves => leaves.length >= 3).length > 1;
   for (const parentId of agentIds) {
-    const leaves = (children.get(parentId) ?? []).filter(
-      (c) => !children.has(c) && parentCount.get(c) === 1,
-    );
+    const leaves = leavesByParent.get(parentId);
+    if (!leaves) continue;
     // Leave room for the route buttons in an inspectable, single-screen
     // team. Decide from the spawn tree so the first message never moves it.
-    if (leaves.length < GRID_MIN_LEAVES || (inspectRoutes && leaves.length <= 6)) continue;
+    if (leaves.length < (multiple ? 3 : GRID_MIN_LEAVES) || (inspectRoutes && leaves.length <= 6)) continue;
     const id = `agent-group:${parentId}`;
     groups.push({ id, parentId, memberIds: leaves });
     for (const leaf of leaves) groupOf.set(leaf, id);
   }
   return {
-    key: JSON.stringify([agentIds, spawns.map((s) => [s.from, s.to]), inspectRoutes]),
+    key: JSON.stringify([agentIds, spawns.map((s) => [s.from, s.to]), inspectRoutes, multiple]),
     agentIds,
     spawns,
     groups,

@@ -90,6 +90,16 @@
 .ag-live-chip .ag-live-thinking-row { flex-shrink: 0; }
 .ag-live-chip .ag-live-thinking-row .ag-live-thinking { flex: 1 1 auto; }
 .ag-live-chip .ag-live-glyph { margin-inline-start: auto; order: 2; }
+/* Finished teams in adjacent columns keep one price line under the name.
+   Full results and failure messages are available on focus and in the reader. */
+.ag-branch .ag-live-chip { flex-direction: column; align-items: stretch; justify-content: center; gap: 1px; padding: 5px 8px; }
+.ag-branch .ag-live-chip .ag-live-head,
+.ag-branch .ag-live-chip .ag-live-thinking-row { flex: none; margin-top: 0; }
+.ag-branch .ag-live-chip .ag-live-name { line-height: 17px; }
+.ag-branch .ag-live-chip .ag-live-chip-cost { margin: 0; font-size: var(--font-size-sm); color: var(--ag-fg); font-weight: 500; }
+.ag-branch .ag-live-chip .ag-live-thinking { display: none; }
+.ag-branch .ag-live-chip .ag-live-work { display: block; font-size: var(--font-size-sm); line-height: 18px; color: var(--ag-muted); }
+.ag-branch.ag-frame-owner .ag-live-chip:has(.ag-live-chip-cost) .ag-live-work { display: none; }
 .agent-graph .ag-grid { background: hsl(var(--background)); padding: 12px; }
 /* Free-height cards keep the price and token count together, away from
    the agent's name and text. Align the footer across each row. */

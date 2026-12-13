@@ -6,7 +6,7 @@ import { HoverCard, HoverCardContent } from "@tangle-network/ui/primitives/hover
 import { hubAgentId } from "./agent-hub-layout";
 import { fmtTokenTotal } from "./format";
 import { LatestEvents } from "./latest-events";
-import { AGENT_CARD, FRAME_CAPTION, type AgentGraphStatus, LIVE_AGENT_CARD, type AgentLayout, buildAgentTopology, layoutAgents } from "./agent-graph-layout";
+import { AGENT_CARD, BRANCH_CARD, FRAME_CAPTION, type AgentGraphStatus, LIVE_AGENT_CARD, type AgentLayout, buildAgentTopology, layoutAgents } from "./agent-graph-layout";
 import { AGENT_NODE_CLASS, AgentCard, AgentCardView, type AgentCardNode, AgentFrameBox, type AgentFrameNode, type AgentMessageEdge, AgentMessageEdgeView, agentStatus, agentDescription, type AttentionStatus, failureReason, knownCost, MESSAGE_EDGE_COLOR, StatusCaption, StatusGlyph } from "./agent-graph-parts";
 import { shortModel, toolLabel } from "./naming";
 import { LiveAgentCard, LiveAgentCardView, type LiveAgentCardNode } from "./agent-live-card";
@@ -106,7 +106,7 @@ export function AgentGraphCanvas({
   const colorMode = useColorMode(wrapperRef, nodes.length > 0);
   const narrow = canvas !== null && canvas.width < 600;
   const inspectRoutes = !!onInspectEdge && direction === "LR";
-  const nextTopology = buildAgentTopology(nodes, edges, inspectRoutes);
+  const nextTopology = buildAgentTopology(nodes, edges, inspectRoutes, live && direction === "TB");
   const topologyRef = useRef(nextTopology);
   if (topologyRef.current.key !== nextTopology.key) topologyRef.current = nextTopology;
   const topology = topologyRef.current;
@@ -114,17 +114,23 @@ export function AgentGraphCanvas({
     topology.groups[0].memberIds.length + 1 === topology.agentIds.length ? topology.groups[0] : null;
   const foldedTeam = onlyTeam && collapsed.has(onlyTeam.id) ? onlyTeam.id : null;
   const openTeam = onlyTeam && !foldedTeam;
-  const sizeKey = `${live}:${topology.key}`;
+  const sizeKey = `${live}:${direction}:${topology.key}`;
   const cardRef = useRef<{ key: string; size: { width: number; height: number } }>({ key: "", size: live ? LIVE_AGENT_CARD : AGENT_CARD });
-  if (cardRef.current.key !== sizeKey) cardRef.current = { key: sizeKey, size: live && nodes.every(node => ["done", "stopped", "failed"].includes(node.status)) ? { width: 256, height: 88 } : live ? LIVE_AGENT_CARD : AGENT_CARD };
+  if (cardRef.current.key !== sizeKey) {
+    const finished = live && nodes.every(node => ["done", "stopped", "failed"].includes(node.status));
+    const settled = direction === "TB" && topology.groups.length > 1 ? BRANCH_CARD : { width: 256, height: 88 };
+    cardRef.current = { key: sizeKey, size: finished ? settled : live ? LIVE_AGENT_CARD : AGENT_CARD };
+  }
   const card = cardRef.current.size;
+  const stacked = card === BRANCH_CARD;
   const columnKey = `${direction}:${live}:${topology.key}`;
   const columnRef = useRef<{ key: string; columns: number } | null>(null);
   // A single open grid can reflow as its pane changes width. Keep the
   // columns stable in larger trees so resizing doesn't move other teams.
-  if (canvas && !narrow && (openTeam || columnRef.current?.key !== columnKey)) {
+  if (canvas && !narrow && (openTeam || stacked || columnRef.current?.key !== columnKey)) {
     const width = canvas.width - 2 * FIT_PADDING - (!live && direction === "LR" ? card.width + (inspectRoutes ? 176 : 70) : 0);
-    columnRef.current = { key: columnKey, columns: Math.max(1, Math.min(6, onlyTeam?.memberIds.length ?? 6, Math.floor(width / (card.width + 10)))) };
+    const budget = stacked ? width / topology.groups.length : width;
+    columnRef.current = { key: columnKey, columns: Math.max(1, Math.min(6, onlyTeam?.memberIds.length ?? 6, Math.floor(budget / (card.width + 10)))) };
   }
   const columns = columnRef.current?.columns ?? 1;
   const layoutKey = JSON.stringify([direction, live, topology.key, columns, [...collapsed]]);
@@ -134,7 +140,8 @@ export function AgentGraphCanvas({
     let active = true;
     void (async () => {
       let layout = await layoutAgents(topology, direction, columns, card, collapsed, live, inspectRoutes ? 160 : undefined);
-      for (let cols = columns - 1; direction === "TB" && cols >= 2 && canvas && layout.width * READABLE_ZOOM > canvas.width - 2 * FIT_PADDING; cols--) layout = await layoutAgents(topology, direction, cols, card, collapsed, live, inspectRoutes ? 160 : undefined);
+      const minColumns = stacked ? 1 : 2;
+      for (let cols = columns - 1; active && direction === "TB" && cols >= minColumns && canvas && layout.width * READABLE_ZOOM > canvas.width - 2 * FIT_PADDING; cols--) layout = await layoutAgents(topology, direction, cols, card, collapsed, live, inspectRoutes ? 160 : undefined);
       if (active) setPlaced({ key: layoutKey, layout });
     })();
     return () => { active = false; };
@@ -202,7 +209,7 @@ export function AgentGraphCanvas({
         type: live ? "liveAgent" : "agent",
         position,
         width, height, measured: measured?.width === width && measured.height === height ? measured : undefined,
-        className: `${AGENT_NODE_CLASS}${owned ? " ag-frame-owner" : ""}`,
+        className: `${AGENT_NODE_CLASS}${owned ? " ag-frame-owner" : ""}${stacked ? " ag-branch" : ""}`,
         draggable: false,
         ariaRole: "button",
         ariaLabel: agentDescription(agent),
@@ -211,7 +218,7 @@ export function AgentGraphCanvas({
       } as AgentCardNode | LiveAgentCardNode);
     }
     return [...frames, ...cards];
-  }, [layout, topology, byId, selectedId, direction, live, card, clock, onSelect, renderEventIcon, hovered]);
+  }, [layout, topology, byId, selectedId, direction, live, card, stacked, clock, onSelect, renderEventIcon, hovered]);
   const flowEdges = useMemo((): Edge[] => {
     if (!layout) return [];
     const out: Edge[] = [];
@@ -282,8 +289,8 @@ export function AgentGraphCanvas({
   const layoutIdentity = layout ? `${layoutKey}:${layout.columns}` : null;
   // Recenter a fitted team on resize, even within the same column count.
   // A panned tree keeps its camera while it remains too large to fit.
-  const cameraKey = `${direction}:${topology.key}:${foldedTeam ?? ""}`;
-  const fit = openTeam && canvas && minZoom >= READABLE_ZOOM ? `${canvas.width}:${canvas.height}:${live}` : null;
+  const cameraKey = `${direction}:${topology.key}:${foldedTeam ?? ""}:${stacked ? columns : ""}`;
+  const fit = (openTeam || stacked) && canvas && minZoom >= READABLE_ZOOM ? `${canvas.width}:${canvas.height}:${live}` : null;
   const rootId = hubAgentId(nodes, edges);
   useEffect(() => {
     const inst = rfRef.current;

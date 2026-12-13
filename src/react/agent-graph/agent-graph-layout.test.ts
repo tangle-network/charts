@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_CARD, buildAgentTopology, layoutAgents } from "./agent-graph-layout";
+import { AGENT_CARD, BRANCH_CARD, buildAgentTopology, layoutAgents } from "./agent-graph-layout";
 import { layoutHub } from "./agent-hub-layout";
 
 const nodes = ["lead", "sum", "bridge", "review", "proof"].map(id => ({ id, label: id, status: "done" as const }));
@@ -19,7 +19,32 @@ it("keeps independent workers visible without inventing a delegation to the cent
   ]);
 });
 
-describe("a lead with a separate team frame", () => {
+it("keeps parallel branches together at readable scale and folds only the requested team", async () => {
+  const teams = [3, 4, 3, 5, 0, 0];
+  const spawn = (from: string, to: string) => ({ from, to, kind: "spawn" as const });
+  const edges = teams.flatMap((size, t) => [
+    spawn("root", String(t)), ...Array.from({ length: size }, (_, i) => spawn(String(t), t + "-" + i)),
+  ]);
+  const roster = ["root", ...edges.map(e => e.to)].map(id => ({ id, label: id, status: "done" as const }));
+  const tree = buildAgentTopology(roster, edges, false, true);
+  const graph = await layoutAgents(tree, "TB", 1, BRANCH_CARD);
+  expect(graph.frames).toHaveLength(4);
+  expect(graph.positions.size).toBe(roster.length);
+  expect(Math.min(1328 / graph.width, 660 / graph.height)).toBeGreaterThan(0.9);
+  const group = graph.frames[0].group;
+  const folded = await layoutAgents(tree, "TB", 1, BRANCH_CARD, new Set([group.id]));
+  expect(folded.positions.size).toBe(roster.length - group.memberIds.length);
+  expect(folded.positions.has(group.parentId)).toBe(true);
+  for (const row of graph.frames) {
+    for (const member of row.group.memberIds) {
+      const pos = graph.positions.get(member)!;
+      expect(pos.x + BRANCH_CARD.width).toBeLessThan(row.x + row.width);
+      expect(pos.y + BRANCH_CARD.height).toBeLessThan(row.y + row.height);
+    }
+  }
+});
+
+describe("a lead with a separate team frame", () => {}
   it.each([true, false])("reserves the row above the team control in a vertical tree (folded %s)", async folded => {
     const closed = new Set(folded ? [topology.groups[0].id] : []);
     const layout = await layoutAgents(topology, "TB", 3, AGENT_CARD, closed, false);
