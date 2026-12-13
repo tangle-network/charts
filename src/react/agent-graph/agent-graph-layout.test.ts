@@ -44,7 +44,7 @@ it("keeps parallel branches together at readable scale and folds only the reques
   }
 });
 
-describe("a lead with a separate team frame", () => {}
+describe("a lead with a separate team frame", () => {
   it.each([true, false])("reserves the row above the team control in a vertical tree (folded %s)", async folded => {
     const closed = new Set(folded ? [topology.groups[0].id] : []);
     const layout = await layoutAgents(topology, "TB", 3, AGENT_CARD, closed, false);
