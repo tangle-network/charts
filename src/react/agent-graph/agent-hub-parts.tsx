@@ -79,8 +79,8 @@ export function HubNode({ entity, parentLabel, shortCaption, x, y, tile, dimmed,
       : entity.status === "failed" ? entity.agent && (recordedWork(entity.agent) ?? failureReason(entity.agent))
       : entity.sub
   );
-  const duration = shortCaption && entity.agent && sub && sub === recordedWork(entity.agent)
-    ? fmtDuration(entity.agent.durationMs) : undefined;
+  const work = entity.agent && sub && sub === recordedWork(entity.agent);
+  const duration = shortCaption && work ? fmtDuration(entity.agent?.durationMs) : undefined;
   const price = entity.agent?.costBasis ? knownCost(entity.agent) : undefined;
   const caption = sub ? toolLabel(sub) : undefined;
   const label = [
@@ -115,7 +115,7 @@ export function HubNode({ entity, parentLabel, shortCaption, x, y, tile, dimmed,
       <span className="ag-name" title={entity.label}>
         {entity.label}{parentLabel && <span className="ag-from"> · from {parentLabel}</span>}
       </span>
-      {(caption || price) && <span className={price ? "ag-sub ag-priced" : "ag-sub"}
+      {(caption || price) && <span className={price ? "ag-sub ag-priced" : "ag-sub"} data-work={work || undefined}
         style={entity.status === "needs-you" ? { color: tone } : entity.quiet ? { color: "var(--surface-warning-text)" } : undefined}
         title={!caption || caption === sub ? sub : `${caption} (${sub})`}>
         {caption && <span className="ag-caption">{duration ?? caption}</span>}

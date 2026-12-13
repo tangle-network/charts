@@ -108,7 +108,7 @@ function ringCells(count: number): [number, number][] {
 
 /** The orchestrator: the agent nobody spawned, else the first. */
 export function hubAgentId(nodes: readonly AgentGraphNode[], edges: readonly AgentGraphEdge[]): string | undefined {
-  const spawned = new Set(edges.filter((e) => e.kind === "spawn").map((e) => e.to));
+  const spawned = new Set(edges.filter((e) => e.kind === "spawn" && !e.planned).map((e) => e.to));
   return (nodes.find((n) => !spawned.has(n.id)) ?? nodes[0])?.id;
 }
 
@@ -189,9 +189,10 @@ export function layoutHub(input: {
     links.push({ from, to });
   };
   if (you && hub) link(YOU_ID, hub);
-  for (const agent of agents) {
-    const parent = edges.find((e) => e.kind === "spawn" && e.to === agent.id)?.from;
-    link(parent && cell.has(parent) ? parent : hub!, agent.id);
+  // The centre is a layout choice. An orphan or a separate root has no
+  // recorded relationship to it. Never draw a planned route as activity.
+  for (const edge of edges) {
+    if (!edge.planned && cell.has(edge.from) && cell.has(edge.to)) link(edge.from, edge.to);
   }
   for (const call of calls) if (cell.has(call.from) && cell.has(call.to)) link(call.from, call.to);
 

@@ -95,8 +95,10 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const buttonRef = (id: string) => (element: HTMLButtonElement | null) => { if (element) buttons.current.set(id, element); else buttons.current.delete(id); };
   const animate = useMotionAllowed();
-  const visibleCalls = useMemo(() => calls.filter((c) => c.startedAt <= now), [calls, now]);
-  const nextLayout = useMemo(() => layoutHub({ nodes, edges, tools, calls, you: Boolean(you) }), [nodes, edges, tools, calls, you]);
+  const visibleCalls = useMemo(() => calls.every(c => c.startedAt <= now)
+    ? calls : calls.filter(c => c.startedAt <= now), [calls, now]);
+  const nextLayout = useMemo(() => layoutHub({ nodes, edges, tools, calls: visibleCalls, you: Boolean(you) }),
+    [nodes, edges, tools, visibleCalls, you]);
   const layoutKey = JSON.stringify(nextLayout);
   const layoutRef = useRef({ key: layoutKey, layout: nextLayout });
   if (layoutRef.current.key !== layoutKey) layoutRef.current = { key: layoutKey, layout: nextLayout };
@@ -134,14 +136,20 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
     return map;
   }, [layout, nodes, tools, you, now, callSummaries]);
 
-  const listParents = useMemo(() => {
+  const parents = useMemo(() => {
     const parents = new Map<string, string>();
-    if (list) for (const edge of edges) {
-      const parent = entities.get(edge.from);
-      if (edge.kind === "spawn" && !edge.planned && parent?.agent) parents.set(edge.to, parent.label);
+    for (const edge of edges) {
+      if (edge.kind === "spawn" && !edge.planned && entities.get(edge.from)?.agent &&
+          entities.get(edge.to)?.agent && edge.from !== edge.to) parents.set(edge.to, edge.from);
     }
     return parents;
-  }, [list, entities, edges]);
+  }, [entities, edges]);
+  const roster = useMemo(() => {
+    if (!list) return [];
+    const rank = (e: HubEntity) => e.status === "needs-you" ? 0 : e.status === "failed" ? 1 : e.quiet ? 2
+      : e.status === "waiting" ? 3 : e.status === "running" ? 4 : 5;
+    return [...entities.values()].filter(e => e.agent).sort((a, b) => rank(a) - rank(b));
+  }, [entities, list]);
   const { positions, routes } = useMemo(() => {
     const positions = new Map(layout.placements.map(p => [p.id, { x: (p.col - layout.minCol + .5) * metrics.cellX, y: (p.row - layout.minRow + .5) * metrics.cellY - metrics.label / 2, tile: p.kind === "hub" ? metrics.hubTile : p.kind === "you" ? metrics.tile - 8 : metrics.tile }]));
     // Phone lists keep keyboard positions without routing hidden SVGs.
@@ -176,22 +184,36 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
     return latest;
   };
 
-  const focus = hover ?? open;
+  const candidate = hover ?? open ?? selectedId;
+  const focus = candidate && entities.has(candidate) ? candidate : undefined;
+  const focused = focus && entities.get(focus);
+  const route = useMemo(() => {
+    const path: string[] = [];
+    const seen = new Set<string>();
+    for (let id = focus; id && !seen.has(id); id = parents.get(id)) {
+      seen.add(id);
+      path.push(id);
+    }
+    return path.reverse();
+  }, [focus, parents]);
+  const traced = useMemo(() => new Set(route), [route]);
   const related = useMemo(() => {
     if (!focus) return null;
-    const set = new Set([focus]);
+    const set = new Set(route);
     for (const l of layout.links) {
       if (l.from === focus) set.add(l.to);
       if (l.to === focus) set.add(l.from);
     }
     return set;
-  }, [focus, layout]);
+  }, [focus, layout, route]);
 
   const availableTools = tools.filter(tool => !visibleCalls.some(call => call.from === tool.id || call.to === tool.id));
   const lastMinute = visibleCalls.filter((c) => now - c.startedAt <= 60_000).length;
   const basis = nodes[0]?.costBasis;
   const comparable = nodes.every(n => n.costBasis === basis && n.costUsd != null && Number.isFinite(n.costUsd) && n.costUsd >= 0);
   const cost = comparable ? nodes.reduce((sum, n) => sum + n.costUsd!, 0) : undefined;
+  const priced = nodes.filter(n => n.costBasis && n.costUsd != null && Number.isFinite(n.costUsd) &&
+    (n.costUsd > 0 || n.costUsd === 0 && n.costBasis === "billed")).length;
   const [highlight, setHighlight] = useState<"needs-you" | "failed" | "quiet" | null>(null);
   const attention = (["needs-you", "failed", "quiet"] as const).map(status => ({ status, ids: new Set(nodes.filter(n => status === "quiet" ? agentQuietActivity(n, now) : n.status === status).map(n => n.id)) })).filter(group => group.ids.size);
   const lit = highlight ? attention.find(group => group.status === highlight)?.ids : undefined;
@@ -211,6 +233,13 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
     const dirs: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const dir = dirs[event.key];
     if (event.key === "Escape") { setSelection(null); buttons.current.get(id)?.focus(); return; }
+    if (list) {
+      const i = roster.findIndex(person => person.id === id);
+      const next = event.key === "Home" ? roster[0] : event.key === "End" ? roster.at(-1)
+        : event.key === "ArrowDown" ? roster[i + 1] : event.key === "ArrowUp" ? roster[i - 1] : undefined;
+      if (next) { event.preventDefault(); buttons.current.get(next.id)?.focus(); }
+      return;
+    }
     if (event.key === "Home") { event.preventDefault(); nodes[0] && buttons.current.get(nodes[0].id)?.focus(); return; }
     if (!dir) return;
     event.preventDefault();
@@ -248,9 +277,17 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
         {/* One control per state that needs a reader ("8 failed"); pressing it lights those agents and dims the rest. */}
         {attention.map(group => <button type="button" key={group.status} aria-pressed={highlight === group.status} className={`ag-chip ag-chip-${group.status === "quiet" ? "waiting" : group.status}`} onClick={() => setHighlight(on => on === group.status ? null : group.status)}>
           <RunStatusIcon status={group.status === "quiet" ? "waiting" : group.status} aria-hidden />{group.ids.size} {group.status === "needs-you" ? "need you" : group.status}</button>)}
-        {/* Only what was recorded: an unreported inventory or an unpriced agent drops its stat rather than printing a dash. */}
+        {width >= 880 && <span className="ag-route" aria-hidden>
+          {focused && <>
+            {route.slice(0, -1).map(id => <span key={id}>{entities.get(id)?.label} → </span>)}
+            <b>{focused.label}</b>
+            {focused.agent && recordedWork(focused.agent) && <> · {recordedWork(focused.agent)}</>}
+          </>}
+        </span>}
         <span className="ag-stats">
-          <span><b>{nodes.length}</b> {nodes.length === 1 ? "agent" : "agents"}</span>
+          {priced > 0 && priced < nodes.length
+            ? <span><b>{priced}</b> of {nodes.length} priced</span>
+            : <span><b>{nodes.length}</b> {nodes.length === 1 ? "agent" : "agents"}</span>}
           {props.tools !== undefined && tools.length > 0 && <span><b>{tools.length}</b> {tools.length === 1 ? "tool" : "tools"}</span>}
           {props.calls !== undefined && lastMinute > 0 && <span><b>{lastMinute}</b> calls/min</span>}
           {cost !== undefined && (cost > 0 || basis === "billed") && Number.isFinite(cost) && <span>
@@ -260,11 +297,9 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
       </header>
       <div ref={wrap} className={`ag-canvas-wrap${list ? " ag-list-mode" : ""}`} style={list ? undefined : { height: naturalHeight }} onKeyDown={(e) => { if (e.key === "Escape") setSelection(null); }}>
         {/* The host can start hidden. Route and paint the canvas on the same measurement. */}
-        {!width ? null : list ? <><ul className="ag-mobile">{[...entities.values()].filter(e => e.agent).sort((a, b) => {
-          const rank = (e: HubEntity) => e.status === "needs-you" ? 0 : e.status === "failed" ? 1 : e.quiet ? 2 : e.status === "waiting" ? 3 : e.status === "running" ? 4 : 5;
-          return rank(a) - rank(b);
-        }).map(entity => <li key={entity.id}>
-          <HubNode entity={entity} parentLabel={listParents.get(entity.id)} x={0} y={0} tile={32} dimmed={Boolean(lit && !lit.has(entity.id))} external={external}
+        {!width ? null : list ? <><ul className="ag-mobile">{roster.map(entity => <li key={entity.id}>
+          <HubNode entity={entity} parentLabel={entities.get(parents.get(entity.id) ?? "")?.label}
+            x={0} y={0} tile={32} dimmed={Boolean(lit && !lit.has(entity.id))} external={external}
             selected={(external ? selectedId : open) === entity.id}
             buttonRef={buttonRef(entity.id)}
             onOpen={element => openNode(entity.id, element)} onHover={() => {}} onKeyDown={keydown(entity.id)} />
@@ -277,10 +312,12 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
             {layout.links.map((l) => {
               const { d, length } = routes.get(`${l.from}|${l.to}`)!;
               const live = edgeState(l.from, l.to);
-              const touches = !related || (related.has(l.from) && related.has(l.to));
+              const touches = l.from === focus || l.to === focus ||
+                (traced.has(l.from) && traced.has(l.to) && (parents.get(l.from) === l.to || parents.get(l.to) === l.from));
               const forward = live ? live.from === l.from : true;
               return (
-                <g key={`${l.from}-${l.to}`} className={touches ? undefined : "ag-dimmed"}>
+                <g key={`${l.from}-${l.to}`} className={!related ? undefined : touches ? "ag-traced" : "ag-dimmed"}>
+                  {touches && <path d={d} className="ag-trace-halo" />}
                   <path d={d} className="ag-edge" />
                   {live && <CallStroke call={live} d={d} length={length} now={now} forward={forward} animate={animate} />}
                 </g>
