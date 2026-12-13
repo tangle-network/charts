@@ -69,15 +69,20 @@ function Segment({ mark, events, agentView, basis }: { mark: FlowSegment; basis:
   </span>
 }
 
-/** A span the clock is inside: it grows live, or playback has not reached its end. */
-const open = (row: FlowWaterfallRow, clockMs: number) => spanRunning(row.span) || row.span.startMs <= clockMs && clockMs < row.span.endMs
+/** Idle rows only stay identical on the same side of their span. A seek can
+ * jump straight from before an agent started to after it finished. */
+function sameClock(row: FlowWaterfallRow, from: number, to: number) {
+  if (from === to) return true
+  if (spanRunning(row.span)) return false
+  return Math.max(from, to) < row.span.startMs || Math.min(from, to) >= row.span.endMs
+}
 
 function endLabel(row: FlowWaterfallRow, clockMs: number) {
   const span = row.span
   if (row.durationLabel === '—') return { label: '—', cost: '' }
   // A point event (an approximate zero-length span) has no duration to state.
   if (row.approx && span.endMs === span.startMs && !spanRunning(span)) {
-    const cost = rowCostText(row, span.costUsd)
+    const cost = clockMs < span.startMs ? '' : rowCostText(row, span.costUsd)
     return { label: cost, cost }
   }
   const duration = spanFact(span, 'Ran for') ?? (!spanRunning(span) && clockMs < span.endMs ? `${formatSpanDuration(Math.max(0, clockMs - span.startMs))}${row.approx ? '~' : ''}` : spanRunning(span) ? `${formatSpanDuration(Math.max(span.endMs, clockMs) - span.startMs)}${row.approx ? '~' : ''}` : row.durationLabel)
@@ -180,7 +185,7 @@ export const FlowRow = memo(function FlowRow(props: RowProps) {
   )
 }, (a, b) => a.row === b.row && a.view === b.view && a.top === b.top && a.collapsed === b.collapsed && a.searching === b.searching &&
   a.slowest === b.slowest && a.critical === b.critical && a.matched === b.matched && a.active === b.active && a.focusable === b.focusable && a.selected === b.selected &&
-  a.sticky === b.sticky && a.motion === b.motion && a.renderIcon === b.renderIcon && a.expanded === b.expanded && (a.clockMs === b.clockMs || !open(a.row, a.clockMs) && !open(b.row, b.clockMs)))
+  a.sticky === b.sticky && a.motion === b.motion && a.renderIcon === b.renderIcon && a.expanded === b.expanded && sameClock(a.row, a.clockMs, b.clockMs))
 
 export interface FlowLink { id: string; from: number; to: number; atMs: number; tone: number; dir: 'down' | 'up' }
 
