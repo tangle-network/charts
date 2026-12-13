@@ -1,9 +1,10 @@
 import { RunStatusIcon, runStatus, statusMeta } from '@tangle-network/ui/run/status-meta'
 import { type CSSProperties, type ReactNode, memo } from 'react'
+import { formatTraceCost } from '../format.js'
 import type { FlowSpan } from '../flow-trace.js'
 import { KIND_LABEL } from './flow-waterfall-card.js'
 import { AlertGlyph, ChevronGlyph, FailGlyph, KindGlyph, RetryGlyph } from './flow-waterfall-icons.js'
-import { type FlowSegment, type FlowWaterfallRow, agentSummary, quietActivity, formatCost, rowCostText, formatSpanDuration, spanFact, spanRunning, toneKey, workKind } from './flow-waterfall-model.js'
+import { type FlowSegment, type FlowWaterfallRow, agentSummary, quietActivity, rowCostText, formatSpanDuration, spanFact, spanRunning, toneKey, workKind } from './flow-waterfall-model.js'
 import { toolLabel } from './agent-graph/naming.js'
 import type { RowMotion } from './flow-waterfall-motion.js'
 
@@ -45,12 +46,13 @@ export interface RowProps extends RowEvents {
   expanded?: boolean
 }
 
-function Segment({ mark, events, agentView }: { mark: FlowSegment; events: RowEvents; agentView: boolean }) {
+function Segment({ mark, events, agentView, basis }: { mark: FlowSegment; basis: FlowWaterfallRow['costBasis']; events: RowEvents; agentView: boolean }) {
   const glyph = mark.kind === 'failed' ? 'fail' : mark.retry ? 'retry' : null
   const model = workKind(mark) === 'model'
   const name = model ? undefined : toolLabel((mark.count === 1 ? mark.name : mark.tool) ?? '') || undefined
   const duration = Number.isFinite(mark.endMs) ? formatSpanDuration(mark.endMs - mark.startMs) : ''
-  const meta = [duration, mark.costUsd ? formatCost(mark.costUsd) : ''].filter(Boolean).join(' · ')
+  const cost = mark.costUsd ? formatTraceCost(mark.costUsd, basis) : ''
+  const meta = [duration, cost].filter(Boolean).join(' · ')
   return <span className={`fw-seg fw-seg-${mark.kind}${mark.alt ? ' fw-seg-alt' : ''}`} data-tone={toneKey(mark.tone)} data-model={model || undefined} style={at(mark.startMs, mark.endMs)}
     title={mark.name ? `${toolLabel(mark.name)}${mark.count > 1 ? ` +${mark.count - 1} more` : ''}${meta ? ` · ${meta}` : ''}` : undefined}
     onPointerEnter={agentView ? event => events.onInspect(mark.id, event.currentTarget, event.clientX) : undefined}
@@ -62,7 +64,7 @@ function Segment({ mark, events, agentView }: { mark: FlowSegment; events: RowEv
       {/* A count reads only beside the tool it counts (round 29: a bare "×4" needed decoding). */}
       {mark.count > 1 && name && <span className="fw-seg-chip">×{mark.count}</span>}
       {duration && <span className="fw-seg-meta">{duration}</span>}
-      {mark.costUsd ? <span className="fw-seg-meta">{formatCost(mark.costUsd)}</span> : null}
+      {cost && <span className="fw-seg-meta">{cost}</span>}
     </span>}
   </span>
 }
@@ -164,7 +166,7 @@ export const FlowRow = memo(function FlowRow(props: RowProps) {
             {!isAgent && row.ok && row.retry && <span className="fw-glyph"><RetryGlyph /></span>}
           </span>
           {activity.quiet && !row.members && <span className="fw-quiet-tail" style={at(activity.last, OPEN_END)} aria-label={`Quiet ${formatSpanDuration(activity.quietMs)}`} />}
-          {marks.map((mark, i) => <Segment key={`${mark.id}-${i}`} mark={mark} events={props} agentView={agentView} />)}
+          {marks.map((mark, i) => <Segment key={`${mark.id}-${i}`} mark={mark} basis={row.costBasis} events={props} agentView={agentView} />)}
           <span className="fw-end" style={at(span.startMs, running ? OPEN_END : span.endMs)}>
             {failedEnd && <span className="fw-outcome-end" title="Recorded end of failed agent; failure instant not reported"><RunStatusIcon status="failed" size={12} /></span>}
             <span className="fw-duration" title={label}>{label}</span>

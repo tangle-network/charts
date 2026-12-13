@@ -1,3 +1,4 @@
+import type { FlowTrace } from "../../flow-trace.js";
 import type { ElkNode } from "elkjs/lib/elk-api";
 import { loadElk } from "./elk-loader";
 
@@ -18,6 +19,8 @@ export interface AgentGraphNode {
   /** What it is doing now, or did last — one line. */
   turn?: string | null;
   costUsd?: number | null;
+  /** Omit for legacy amounts of unspecified basis. Only amounts on the same basis can be added. */
+  costBasis?: FlowTrace["costBasis"];
   /** Whether the recorded price covers only part of the agent's usage. */
   costBound?: "lower";
   /** Elapsed time recorded at settlement. Never extrapolated from wall time. */

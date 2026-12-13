@@ -62,7 +62,7 @@ export function LiveAgentCardView({ agent, selected, direction = "TB", now: fixe
         {work && <span className="ag-live-work">{work}</span>}
         {(said || cost || !settled) && <div className="ag-live-thinking-row">
           {said && <p className={`ag-live-thinking${failed ? " ag-live-failure" : ""}`} data-whole={whole || undefined} title={said}>{toolLabel(said)}</p>}
-          {settled && cost && <span className="ag-live-chip-cost" title="Cost">{cost}</span>}
+          {settled && cost && <span className="ag-live-chip-cost" title={cost}>{cost}</span>}
           {!settled && <ActivityChip agent={agent} />}
           {agent.status === "needs-you" && <button type="button" className="ag-live-respond nodrag nopan" disabled={!onOpen} title={onOpen ? undefined : "Responses unavailable in this view"} onClick={event => { event.stopPropagation(); onOpen?.(); }}>Respond</button>}
         </div>}

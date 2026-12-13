@@ -12,6 +12,7 @@ import { CALL_COLOR, CALL_LABEL, type HubEntity, HubNode, HubPopover } from "./a
 import { agentQuietActivity, tokenMilliseconds, useMotionAllowed } from "./run-ui-state";
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
 import { RunStatusIcon, statusMeta } from "@tangle-network/ui/run/status-meta";
+import { costBasisLabel } from "../../format.js";
 import { fmtCost } from "./format";
 import { cornerAnchor } from "./canvas-theme";
 
@@ -189,8 +190,9 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
 
   const availableTools = tools.filter(tool => !visibleCalls.some(call => call.from === tool.id || call.to === tool.id));
   const lastMinute = visibleCalls.filter((c) => now - c.startedAt <= 60_000).length;
-  const costs = nodes.map((n) => n.costUsd);
-  const cost = costs.every((c) => c != null && Number.isFinite(c) && c >= 0) ? costs.reduce<number>((s, c) => s + (c ?? 0), 0) : undefined;
+  const basis = nodes[0]?.costBasis;
+  const comparable = nodes.every(n => n.costBasis === basis && n.costUsd != null && Number.isFinite(n.costUsd) && n.costUsd >= 0);
+  const cost = comparable ? nodes.reduce((sum, n) => sum + n.costUsd!, 0) : undefined;
   const [highlight, setHighlight] = useState<"needs-you" | "failed" | "quiet" | null>(null);
   const attention = (["needs-you", "failed", "quiet"] as const).map(status => ({ status, ids: new Set(nodes.filter(n => status === "quiet" ? agentQuietActivity(n, now) : n.status === status).map(n => n.id)) })).filter(group => group.ids.size);
   const lit = highlight ? attention.find(group => group.status === highlight)?.ids : undefined;
@@ -252,7 +254,9 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
           <span><b>{nodes.length}</b> {nodes.length === 1 ? "agent" : "agents"}</span>
           {props.tools !== undefined && tools.length > 0 && <span><b>{tools.length}</b> {tools.length === 1 ? "tool" : "tools"}</span>}
           {props.calls !== undefined && lastMinute > 0 && <span><b>{lastMinute}</b> calls/min</span>}
-          {cost !== undefined && cost > 0 && <span title="Total recorded agent cost"><b>{nodes.some(n => n.costBound === "lower") && "≥"}{fmtCost(cost)}</b> cost</span>}
+          {cost !== undefined && cost > 0 && Number.isFinite(cost) && <span>
+            <b>{nodes.some(n => n.costBound === "lower") && "≥"}{fmtCost(cost)}</b> {costBasisLabel(basis) || "cost"}
+          </span>}
         </span>
       </header>
       <div ref={wrap} className={`ag-canvas-wrap${list ? " ag-list-mode" : ""}`} style={list ? undefined : { height: naturalHeight }} onKeyDown={(e) => { if (e.key === "Escape") setSelection(null); }}>

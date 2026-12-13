@@ -1,6 +1,17 @@
+import type { FlowTrace } from "./flow-trace.js";
 import { formatCost } from '@tangle-network/ui/utils/format';
 export { formatAxisDuration as duration, formatCompact, formatSpanDuration, formatCost, formatCount, formatClock, formatUtcTime } from '@tangle-network/ui/utils/format';
 import type { CostBasis, Estimate, Interval, IntervalMethod, RateRow, Tier, TierCounts } from "./types.js";
+
+/** Bind the basis to the value even where the trace summary is hidden. */
+export function costBasisLabel(basis: FlowTrace["costBasis"]): string {
+  return basis === "list" ? "list price" : basis === "billed" ? "billed" : "";
+}
+
+export function formatTraceCost(usd: number, basis: FlowTrace["costBasis"]): string {
+  const label = costBasisLabel(basis);
+  return label ? `${formatCost(usd)} ${label}` : formatCost(usd);
+}
 
 export const TIERS_BEST_FIRST: Tier[] = ["S", "A", "B", "C", "F"];
 const LADDER: Tier[] = ["F", "C", "B", "A", "S"];

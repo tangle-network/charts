@@ -1,5 +1,5 @@
 import { runStatus, statusMeta } from '@tangle-network/ui/run/status-meta'
-import { formatSpanDuration, formatCost, formatCount, percentile } from '../format.js'
+import { formatSpanDuration, formatCost, formatTraceCost, formatCount, percentile } from '../format.js'
 export { formatSpanDuration, formatCost, formatCount, percentile } from '../format.js'
 import { type FlowOutcome, type FlowSpan, type FlowTrace, finiteNumber, reportedCount, sumReportedCounts } from '../flow-trace.js'
 
@@ -63,6 +63,7 @@ export interface FlowWaterfallRow {
   tokens?: TokenCounts
   /** Its cost is a floor ("≥"): its own bound, its trace's, or a family with unpriced members. */
   costFloor?: boolean
+  costBasis?: FlowTrace['costBasis']
   /** The span retries a failed one; its bar carries a retry glyph. */
   retry: boolean
   /** The row delegates to child agents, so the gaps in its own work are waiting. */
@@ -138,6 +139,7 @@ export function flowWaterfallRows(trace: FlowTrace, resolutionMs?: number): Flow
         durationLabel: ordered(span) ? `${formatSpanDuration(span.endMs - span.startMs)}${span.approx ? '~' : ''}` : '—',
         approx: span.approx === true, ok: !spanFailed(span), depth: 0, hasChildren: false, span,
         tone: -1, descendants: 0, segments: [], own: [], retry: span.retryOf !== undefined, hasAgents: false,
+        costBasis: trace.costBasis,
         ...(span.costBound === 'lower' || (span.costBound === undefined && trace.costBound === 'lower') ? { costFloor: true } : {}),
       }
     })
@@ -431,6 +433,7 @@ export function agentFamilies(agents: readonly FlowWaterfallRow[], open: Readonl
     const outcome = members.every(row => row.span.outcome && row.span.outcome.tone === members[0]!.span.outcome?.tone && !row.span.outcome.ring === !members[0]!.span.outcome?.ring) ? members[0]!.span.outcome : undefined
     out.push({
       // The family hangs off its members' parent, so the spawn elbow reaches it from the agent that started them.
+      costBasis: members[0]!.costBasis,
       costFloor: known.length < members.length || members.some(row => row.costFloor),
       id, parentId: members[0]!.parentId, name: role, kind: 'pipeline', durationLabel: formatSpanDuration(endMs - startMs),
       approx: members.some(row => row.approx), ok: failed === 0, depth: 0, hasChildren: true, tone,
@@ -513,7 +516,7 @@ export function drawnRow(row: FlowWaterfallRow, visible: readonly FlowWaterfallR
 export const costIsTotal = (row: FlowWaterfallRow): boolean => row.id.startsWith('family:') || (row.hasAgents && row.span.costUsd === undefined && spanFact(row.span, 'Cost') === undefined)
 
 /** A row's cost as printed: "≥" when it is a floor, "Σ" when it totals descendants (panel round 2: a team's $1.05 beside its own $0.60). */
-export const rowCostText = (row: FlowWaterfallRow, cost: number | undefined): string => spanFact(row.span, 'Cost') ?? (cost === undefined ? '' : `${costIsTotal(row) ? 'Σ ' : ''}${row.costFloor ? '≥' : ''}${formatCost(cost)}`)
+export const rowCostText = (row: FlowWaterfallRow, cost: number | undefined): string => spanFact(row.span, 'Cost') ?? (cost === undefined ? '' : `${costIsTotal(row) ? 'Σ ' : ''}${row.costFloor ? '≥' : ''}${formatTraceCost(cost, row.costBasis)}`)
 
 export function restartCount(row: FlowWaterfallRow): number {
   return row.span.marks?.filter(mark => mark.kind === 'restart').length ?? 0

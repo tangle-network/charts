@@ -25,7 +25,8 @@ import type {
 } from "./agent-graph-layout";
 import { shortModel } from "./naming";
 import { SELECTION_OUTLINE } from "./canvas-theme";
-import { fmtCost, fmtDuration, fmtTokenTotal } from "./format";
+import { formatTraceCost } from "../../format.js";
+import { fmtDuration, fmtTokenTotal } from "./format";
 import {
   RESTING_BORDER,
   RESTING_SHADOW,
@@ -127,7 +128,7 @@ export const failureReason = (agent: AgentGraphNode): string | undefined => agen
 export function knownCost(agent: AgentGraphNode | undefined) {
   const usd = agent?.costUsd
   if (usd == null || !Number.isFinite(usd) || usd <= 0) return undefined
-  return (agent?.costBound === "lower" ? "≥" : "") + fmtCost(usd)
+  return (agent?.costBound === "lower" ? "≥" : "") + formatTraceCost(usd, agent?.costBasis)
 }
 
 /** A one-line account of completed work. A clock never turns into a charge. */
@@ -155,7 +156,7 @@ export function AgentCardView({ agent, selected, direction, now: fixed, onOpen, 
       <AgentMark agent={agent} layout="tree" size={24} />
       <span className="mt-0.5 flex shrink-0" style={{ color: agentStatus(agent.status).color }} title={agentStatus(agent.status).label}><StatusGlyph status={agent.status} size={14} /></span>
       <span className="ag-card-name min-w-0 flex-1 text-sm font-semibold leading-[18px]" title={parentLabel ? `${parentLabel} / ${agent.label}` : agent.label}>{parentLabel && <span className="ag-parent-label">{parentLabel} / </span>}{agent.label}</span>
-      {cost && <span className="text-[13px] text-muted-foreground tabular-nums" title="Cost">{cost}</span>}
+      {cost && <span className="text-[13px] text-muted-foreground tabular-nums" title={cost}>{cost}</span>}
     </div>
     {identity && <p data-agent-identity="" className="m-0 truncate text-[13px] leading-[18px] text-muted-foreground" title={identity}>{identity}</p>}
     {said && <p className={`m-0 text-[13px] leading-4 ${whole ? "line-clamp-none" : "line-clamp-2"}`} style={{ ...(whole ? { overflowWrap: "anywhere" as const } : {}) }} title={said}>{said}</p>}
