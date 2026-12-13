@@ -428,7 +428,9 @@
   .fw-root .fw-search-input { width: clamp(104px, 35cqi, 120px); }
   .fw-root .fw-axis-label { border: 0; padding: 0; }
   .fw-root :is(.fw-tick:not(:first-child), .fw-tick-utc:not([data-lead])) { transform: translate(-50%, -50%); }
-  .fw-root .fw-row { transform: none; top: var(--row-y); contain: style; }
+  /* Narrow labels have their own z-index. Keep them inside their row when
+     positioning switches from transforms to top beneath a sticky parent. */
+  .fw-root .fw-row { transform: none; top: var(--row-y); contain: style; isolation: isolate; }
   .fw-root .fw-label { position: absolute; z-index: 3; height: 20px; top: 0; left: 0; right: 0; padding: 0 8px 0 calc(8px + var(--depth) * 12px); border: 0; gap: 4px; background: transparent; pointer-events: none; }
   .fw-root .fw-row :is(.fw-row-state, .fw-quiet) { position: absolute; top: 20px; left: calc(28px + var(--depth) * 12px); height: 18px; }
   .fw-root .fw-view-agents .fw-names { flex-direction: row; font-size: 14px; line-height: 20px; pointer-events: auto; }

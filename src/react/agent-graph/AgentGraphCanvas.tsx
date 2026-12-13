@@ -51,8 +51,8 @@ function useCanvasSize(): [
   return [size, measure];
 }
 
-/** Keep the selected card inside the actual viewport without resetting the reader's camera. */
-function revealSelection(inst: ReactFlowInstance, wrapper: HTMLDivElement | null, id: string) {
+/** Keep a selected card or folded team's control in view without resetting zoom. */
+function revealNode(inst: ReactFlowInstance, wrapper: HTMLDivElement | null, id: string) {
   const node = inst.getInternalNode(id), box = wrapper?.querySelector(".ag-graph-viewport")?.getBoundingClientRect();
   const width = node?.measured.width ?? node?.width, height = node?.measured.height ?? node?.height;
   if (!node || !box || !width || !height) return;
@@ -110,13 +110,22 @@ export function AgentGraphCanvas({
   const topologyRef = useRef(nextTopology);
   if (topologyRef.current.key !== nextTopology.key) topologyRef.current = nextTopology;
   const topology = topologyRef.current;
+  const onlyTeam = direction === "TB" && topology.groups.length === 1 &&
+    topology.groups[0].memberIds.length + 1 === topology.agentIds.length ? topology.groups[0] : null;
+  const foldedTeam = onlyTeam && collapsed.has(onlyTeam.id) ? onlyTeam.id : null;
+  const openTeam = onlyTeam && !foldedTeam;
   const sizeKey = `${live}:${topology.key}`;
   const cardRef = useRef<{ key: string; size: { width: number; height: number } }>({ key: "", size: live ? LIVE_AGENT_CARD : AGENT_CARD });
   if (cardRef.current.key !== sizeKey) cardRef.current = { key: sizeKey, size: live && nodes.every(node => ["done", "stopped", "failed"].includes(node.status)) ? { width: 256, height: 88 } : live ? LIVE_AGENT_CARD : AGENT_CARD };
   const card = cardRef.current.size;
   const columnKey = `${direction}:${live}:${topology.key}`;
   const columnRef = useRef<{ key: string; columns: number } | null>(null);
-  if (canvas && !narrow && columnRef.current?.key !== columnKey) columnRef.current = { key: columnKey, columns: Math.max(1, Math.min(6, Math.floor((canvas.width - 2 * FIT_PADDING - (!live && direction === "LR" ? card.width + (inspectRoutes ? 176 : 70) : 0)) / (card.width + 10)))) };
+  // A single open grid can reflow as its pane changes width. Keep the
+  // columns stable in larger trees so resizing doesn't move other teams.
+  if (canvas && !narrow && (openTeam || columnRef.current?.key !== columnKey)) {
+    const width = canvas.width - 2 * FIT_PADDING - (!live && direction === "LR" ? card.width + (inspectRoutes ? 176 : 70) : 0);
+    columnRef.current = { key: columnKey, columns: Math.max(1, Math.min(6, onlyTeam?.memberIds.length ?? 6, Math.floor(width / (card.width + 10)))) };
+  }
   const columns = columnRef.current?.columns ?? 1;
   const layoutKey = JSON.stringify([direction, live, topology.key, columns, [...collapsed]]);
   const [placed, setPlaced] = useState<{ key: string; layout: AgentLayout } | null>(null);
@@ -131,8 +140,7 @@ export function AgentGraphCanvas({
     return () => { active = false; };
   }, [layoutKey, narrow]);
   const layout = placed?.key === layoutKey ? placed.layout : null;
-  const onlyTeam = direction === "TB" && topology.groups.length === 1 &&
-    topology.groups[0].memberIds.length + 1 === topology.agentIds.length ? topology.groups[0] : null;
+  const minZoom = layout && canvas ? Math.max(0.02, Math.min(1, (canvas.width - 2 * FIT_PADDING) / layout.width, (canvas.height - 2 * FIT_PADDING) / layout.height)) : 0.2;
   const initialTeams = useRef(false);
   useEffect(() => {
     if (initialTeams.current || !nodes.length) return;
@@ -140,12 +148,11 @@ export function AgentGraphCanvas({
     // or a status change cannot undo the reader's choice.
     if (onlyTeam && (!canvas || narrow || !layout)) return;
     initialTeams.current = true;
-    if (onlyTeam && canvas && layout && layout.width <= canvas.width - 2 * FIT_PADDING &&
-        layout.height <= canvas.height - 2 * FIT_PADDING) return;
+    if (onlyTeam && minZoom >= READABLE_ZOOM) return;
     const successful = new Set(nodes.filter(node => node.status === "done").map(node => node.id));
     setCollapsed(new Set(topology.groups.filter(group => !group.memberIds.includes(selectedId ?? "") &&
       group.memberIds.every(id => successful.has(id))).map(group => group.id)));
-  }, [topology, onlyTeam, layout, canvas, narrow, selectedId]);
+  }, [topology, onlyTeam, layout, canvas, narrow, minZoom, selectedId]);
   useEffect(() => {
     const group = selectedId && topology.groupOf.get(selectedId);
     if (group) setCollapsed(current => { if (!current.has(group)) return current; const next = new Set(current); next.delete(group); return next; });
@@ -270,26 +277,26 @@ export function AgentGraphCanvas({
   const [shown, setShown] = useState(false);
   const selection = useRef(selectedId);
   selection.current = selectedId;
-  const framed = useRef<string | null>(null);
+  const framed = useRef<{ key: string; fit: string | null } | null>(null);
   useEffect(() => { if (narrow) { rfRef.current = null; setReady(false); setShown(false); framed.current = null; } }, [narrow]);
   const layoutIdentity = layout ? `${layoutKey}:${layout.columns}` : null;
-  // One folded team can grow several columns wider. Recenter on an explicit
-  // fold, while preserving the viewport for status changes and larger trees.
-  const cameraKey = `${direction}:${topology.key}:${onlyTeam && collapsed.has(onlyTeam.id)}`;
+  // Recenter a fitted team on resize, even within the same column count.
+  // A panned tree keeps its camera while it remains too large to fit.
+  const cameraKey = `${direction}:${topology.key}:${foldedTeam ?? ""}`;
+  const fit = openTeam && canvas && minZoom >= READABLE_ZOOM ? `${canvas.width}:${canvas.height}:${live}` : null;
   const rootId = hubAgentId(nodes, edges);
-  const minZoom = layout && canvas ? Math.max(0.02, Math.min(1, (canvas.width - 2 * FIT_PADDING) / layout.width, (canvas.height - 2 * FIT_PADDING) / layout.height)) : 0.2;
   useEffect(() => {
     const inst = rfRef.current;
     if (!ready || !inst || !layoutIdentity || !canvas) return;
-    const relayout = framed.current !== cameraKey;
-    const preserveView = !relayout;
-    if (preserveView && !selection.current) return;
+    const relayout = framed.current?.key !== cameraKey;
+    const preserveView = !relayout && framed.current?.fit === fit;
+    if (preserveView && !selection.current && !foldedTeam) return;
     const animate = framed.current !== null && relayout && animateMotion;
     const frame = requestAnimationFrame(() => {
-      framed.current = cameraKey;
-      if (preserveView) revealSelection(inst, wrapperRef.current, selection.current!);
+      framed.current = { key: cameraKey, fit };
+      if (preserveView) revealNode(inst, wrapperRef.current, foldedTeam ?? selection.current!);
       else {
-        const zoom = Math.min(1, Math.max(READABLE_ZOOM, Math.min((canvas.width - 2 * FIT_PADDING) / layout!.width, (canvas.height - 2 * FIT_PADDING) / layout!.height)));
+        const zoom = Math.max(READABLE_ZOOM, minZoom);
         const w = layout!.width * zoom, h = layout!.height * zoom;
         // A layout change can put the selected agent beyond the mounted
         // cards. Frame that selection on entry, otherwise start at the root.
@@ -308,7 +315,7 @@ export function AgentGraphCanvas({
       setShown(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, layoutIdentity, cameraKey, canvas, minZoom, animateMotion, selectedId, rootId, live, card.width, card.height]);
+  }, [ready, layoutIdentity, cameraKey, fit, foldedTeam, canvas, minZoom, animateMotion, selectedId, rootId, live, card.width, card.height]);
   const select = useCallback((id: string) => { if (byId.has(id)) { onSelect?.(id); wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }); } }, [byId, onSelect]);
   const handleNodeClick = useCallback((_event: ReactMouseEvent, node: Node) => select(node.id), [select]);
   const handleKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
