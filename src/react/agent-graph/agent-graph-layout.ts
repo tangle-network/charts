@@ -313,7 +313,10 @@ export async function layoutAgents(
     const closed = collapsed.has(g.id);
     const size = gridSize(g.memberIds.length, columns, card, closed);
     frames.push({ group: g, ...origin, ...size, collapsed: closed });
-    positions.set(g.parentId, groupParents ? { x: origin.x + FRAME_PAD, y: origin.y + 8 } : { ...positions.get(g.parentId)!, y: origin.y });
+    // In a vertical tree the layout already reserved the parent's own row.
+    // Aligning it with its team would put the card over the expand button.
+    if (groupParents) positions.set(g.parentId, { x: origin.x + FRAME_PAD, y: origin.y + 8 });
+    else if (direction === "LR") positions.set(g.parentId, { ...positions.get(g.parentId)!, y: origin.y });
     if (closed) continue;
     const cols = Math.max(1, Math.min(columns, g.memberIds.length));
     g.memberIds.forEach((id, i) => {

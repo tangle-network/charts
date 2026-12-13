@@ -110,13 +110,6 @@ export function AgentGraphCanvas({
   const topologyRef = useRef(nextTopology);
   if (topologyRef.current.key !== nextTopology.key) topologyRef.current = nextTopology;
   const topology = topologyRef.current;
-  const initialTeams = useRef(false);
-  useEffect(() => {
-    if (initialTeams.current || !nodes.length) return;
-    initialTeams.current = true;
-    const successful = new Set(nodes.filter(node => node.status === "done").map(node => node.id));
-    setCollapsed(new Set(topology.groups.filter(group => group.memberIds.every(id => successful.has(id))).map(group => group.id)));
-  }, [topology]);
   const sizeKey = `${live}:${topology.key}`;
   const cardRef = useRef<{ key: string; size: { width: number; height: number } }>({ key: "", size: live ? LIVE_AGENT_CARD : AGENT_CARD });
   if (cardRef.current.key !== sizeKey) cardRef.current = { key: sizeKey, size: live && nodes.every(node => ["done", "stopped", "failed"].includes(node.status)) ? { width: 256, height: 88 } : live ? LIVE_AGENT_CARD : AGENT_CARD };
@@ -138,6 +131,21 @@ export function AgentGraphCanvas({
     return () => { active = false; };
   }, [layoutKey, narrow]);
   const layout = placed?.key === layoutKey ? placed.layout : null;
+  const onlyTeam = !live && direction === "TB" && topology.groups.length === 1 &&
+    topology.groups[0].memberIds.length + 1 === topology.agentIds.length ? topology.groups[0] : null;
+  const initialTeams = useRef(false);
+  useEffect(() => {
+    if (initialTeams.current || !nodes.length) return;
+    // Show the entire team when it fits. Decide once, so streaming, resizing
+    // or a status change cannot undo the reader's choice.
+    if (onlyTeam && (!canvas || narrow || !layout)) return;
+    initialTeams.current = true;
+    if (onlyTeam && canvas && layout && layout.width <= canvas.width - 2 * FIT_PADDING &&
+        layout.height <= canvas.height - 2 * FIT_PADDING) return;
+    const successful = new Set(nodes.filter(node => node.status === "done").map(node => node.id));
+    setCollapsed(new Set(topology.groups.filter(group => !group.memberIds.includes(selectedId ?? "") &&
+      group.memberIds.every(id => successful.has(id))).map(group => group.id)));
+  }, [topology, onlyTeam, layout, canvas, narrow, selectedId]);
   useEffect(() => {
     const group = selectedId && topology.groupOf.get(selectedId);
     if (group) setCollapsed(current => { if (!current.has(group)) return current; const next = new Set(current); next.delete(group); return next; });
@@ -265,7 +273,9 @@ export function AgentGraphCanvas({
   const framed = useRef<string | null>(null);
   useEffect(() => { if (narrow) { rfRef.current = null; setReady(false); setShown(false); framed.current = null; } }, [narrow]);
   const layoutIdentity = layout ? `${layoutKey}:${layout.columns}` : null;
-  const cameraKey = `${direction}:${topology.key}`;
+  // One folded team can grow several columns wider. Recenter on an explicit
+  // fold, while preserving the viewport for status changes and larger trees.
+  const cameraKey = `${direction}:${topology.key}:${onlyTeam && collapsed.has(onlyTeam.id)}`;
   const rootId = hubAgentId(nodes, edges);
   const minZoom = layout && canvas ? Math.max(0.02, Math.min(1, (canvas.width - 2 * FIT_PADDING) / layout.width, (canvas.height - 2 * FIT_PADDING) / layout.height)) : 0.2;
   useEffect(() => {
