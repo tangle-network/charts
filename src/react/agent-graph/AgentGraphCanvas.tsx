@@ -1,7 +1,7 @@
 import { Background, Controls, type Edge, MarkerType, type Node, ReactFlow, type ReactFlowInstance } from "@xyflow/react";
 import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import type { AgentGraphProps } from "./AgentGraph";
+import type { AgentGraphNode, AgentGraphProps } from "./AgentGraph";
 import { HoverCard, HoverCardContent } from "@tangle-network/ui/primitives/hover-card";
 import { hubAgentId } from "./agent-hub-layout";
 import { fmtTokenTotal } from "./format";
@@ -64,7 +64,7 @@ function useCanvasSize(): [
 
 // React Flow also renders names on its focusable wrappers and team captions.
 // A clock tick or a new tool event alone needn't rebuild those wrappers.
-function useLiveNames(agents: AgentGraphProps["nodes"] | null) {
+function useLiveNames(agents: ReadonlyMap<string, AgentGraphNode> | null, parentOf: ReadonlyMap<string, string>) {
   type Name = { label: string; description: string };
   const previous = useRef(new Map<string, Name>());
   // Brand's compact count uses Intl. Keep only the current frame's readings.
@@ -73,13 +73,13 @@ function useLiveNames(agents: AgentGraphProps["nodes"] | null) {
     if (!agents) return null;
     const names = new Map<string, Name>();
     const readings = new Map<number, string>();
-    let changed = previous.current.size !== agents.length;
-    for (const agent of agents) {
+    let changed = previous.current.size !== agents.size;
+    for (const agent of agents.values()) {
       const old = previous.current.get(agent.id);
       const count = agent.tokens;
       const tokens = count == null ? undefined : readings.get(count) ?? counts.current.get(count) ?? fmtTokenTotal(count);
       if (count != null && tokens) readings.set(count, tokens);
-      const description = agentDescription(agent, undefined, tokens);
+      const description = agentDescription(agent, agents.get(parentOf.get(agent.id) ?? "")?.label, tokens);
       if (old?.label === agent.label && old.description === description) names.set(agent.id, old);
       else {
         names.set(agent.id, { label: agent.label, description });
@@ -89,7 +89,7 @@ function useLiveNames(agents: AgentGraphProps["nodes"] | null) {
     counts.current = readings;
     if (changed) previous.current = names;
     return previous.current;
-  }, [agents]);
+  }, [agents, parentOf]);
 }
 
 /** Keep a selected card or folded team's control in view without resetting zoom. */
@@ -210,6 +210,8 @@ export function AgentGraphCanvas({
     if (group) setCollapsed(current => { if (!current.has(group)) return current; const next = new Set(current); next.delete(group); return next; });
   }, [selectedId, topology.key]);
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+  // Edges are not keyboard stops. Name the assigning agent on each child in both layouts.
+  const parentOf = useMemo(() => new Map(topology.spawns.map(s => [s.to, s.from])), [topology]);
   const showRoutes = !!(onInspectEdge || selectedId || hovered);
   const messages = useMemo(() => showRoutes ? messageRoutes(edges, byId) : NO_ROUTES, [showRoutes, edges, byId]);
   // Show each direction once. Keep a child's conversation with its parent on
@@ -217,18 +219,17 @@ export function AgentGraphCanvas({
   const compactRoutes = useMemo(() => {
     const routed = new Map<string, typeof messages>();
     if (!narrow || !onInspectEdge) return routed;
-    const parents = new Map(topology.spawns.map(s => [s.to, s.from]));
     for (const route of messages) {
-      const id = parents.get(route.to) === route.from ? route.to : route.from;
+      const id = parentOf.get(route.to) === route.from ? route.to : route.from;
       if (!routed.has(id)) routed.set(id, []);
       routed.get(id)!.push(route);
     }
     return routed;
-  }, [narrow, !!onInspectEdge, topology, messages]);
+  }, [narrow, !!onInspectEdge, parentOf, messages]);
   const rfRef = useRef<ReactFlowInstance | null>(null);
   const liveData = useMemo(() => live ? { agents: byId, now: clock, onSelect, renderEventIcon } : null,
     [live, byId, clock, onSelect, renderEventIcon]);
-  const liveNames = useLiveNames(live && layout && !narrow ? nodes : null);
+  const liveNames = useLiveNames(live && layout && !narrow ? byId : null, parentOf);
   const staticAgents = live ? null : byId;
   const staticClock = live ? undefined : clock;
   const flowNodes = useMemo((): Node[] => {
@@ -252,7 +253,7 @@ export function AgentGraphCanvas({
       const position = layout.positions.get(id);
       if (!position) continue;
       const agent = staticAgents?.get(id);
-      const description = agent ? agentDescription(agent) : liveNames?.get(id)?.description;
+      const description = agent ? agentDescription(agent, staticAgents?.get(parentOf.get(id) ?? "")?.label) : liveNames?.get(id)?.description;
       if (description === undefined) continue;
       const selected = selectedId === id, owned = live && layout.frames.find(frame => frame.group.parentId === id);
       const width = owned ? owned.width - 64 : card.width, height = owned ? FRAME_CAPTION - 16 : card.height;
@@ -273,20 +274,19 @@ export function AgentGraphCanvas({
       } as AgentCardNode | LiveAgentCardNode);
     }
     return [...frames, ...cards];
-  }, [layout, narrow, topology, staticAgents, staticClock, liveNames, selectedId, direction, live, card, stacked, onSelect, hovered, detailsId]);
+  }, [layout, narrow, topology, parentOf, staticAgents, staticClock, liveNames, selectedId, direction, live, card, stacked, onSelect, hovered, detailsId]);
   const routeClock = messages.length ? clock : 0;
   const flowEdges = useMemo((): Edge[] => {
     if (!layout || narrow) return [];
     const out: Edge[] = [];
     const seen = new Set<string>();
     const label = (id: string) => (liveNames ?? staticAgents)?.get(id)?.label ?? id;
-    const parent = new Map(topology.spawns.map(s => [s.to, s.from]));
     const team = (id: string) => { const group = topology.groups.find(g => g.id === id); return group ? `${label(group.parentId)} team` : label(id); };
     const routed = new Set<string>();
     if (inspectRoutes) {
       for (const { from, to } of messages) {
-        if (parent.get(to) === from) routed.add(to);
-        else if (parent.get(from) === to) routed.add(from);
+        if (parentOf.get(to) === from) routed.add(to);
+        else if (parentOf.get(from) === to) routed.add(from);
       }
     }
     for (const s of topology.spawns) {
@@ -313,7 +313,7 @@ export function AgentGraphCanvas({
     for (const e of messages) {
       if (!ids.has(e.from) || !ids.has(e.to)) continue;
       if (!onInspectEdge && ![selectedId, hovered?.id].some(id => id === e.from || id === e.to)) continue;
-      const child = parent.get(e.to) === e.from ? e.to : parent.get(e.from) === e.to ? e.from : null;
+      const child = parentOf.get(e.to) === e.from ? e.to : parentOf.get(e.from) === e.to ? e.from : null;
       const lane = inspectRoutes && child && !topology.groupOf.has(child)
         ? child === e.to ? "out" : "in"
         : undefined;
@@ -335,7 +335,7 @@ export function AgentGraphCanvas({
       out.push(edge);
     }
     return out;
-  }, [layout, narrow, topology, messages, liveNames, staticAgents, selectedId, hovered, onInspectEdge, inspectRoutes, routeClock, live]);
+  }, [layout, narrow, topology, parentOf, messages, liveNames, staticAgents, selectedId, hovered, onInspectEdge, inspectRoutes, routeClock, live]);
   const [ready, setReady] = useState(false);
   const [shown, setShown] = useState(false);
   const selection = useRef(selectedId);
@@ -413,7 +413,6 @@ export function AgentGraphCanvas({
     if (visible) visible.focus(); else requestAnimationFrame(() => requestAnimationFrame(() => focus()?.focus()));
   }, [byId, select, layout, rootId]);
   const activityRank = (agent: (typeof nodes)[number]) => agent.status === "needs-you" ? 0 : agent.status === "failed" ? 1 : agentQuietActivity(agent, clock) ? 2 : agent.status === "waiting" ? 3 : agent.status === "running" ? 4 : 5;
-  const parentOf = new Map(edges.filter(e => e.kind === "spawn").map(e => [e.to, e.from]));
   const depthOf = (id: string) => { const seen = new Set([id]); let depth = 0; while (parentOf.has(id) && !seen.has(parentOf.get(id)!)) { id = parentOf.get(id)!; seen.add(id); depth++; } return depth; };
   const readingOrder = useRef<string[]>([]), known = new Set(readingOrder.current);
   // The producer can list a lead last. Break ties in attention with the
