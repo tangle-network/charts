@@ -6,7 +6,7 @@
  */
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
 import { useGraphScroll } from "../graph-position";
-import { type KeyboardEvent, useEffect, useMemo, useRef } from "react";
+import { type KeyboardEvent, useMemo, useRef } from "react";
 import type { AgentGraphProps } from "./AgentGraph";
 import type { AgentGraphEdge, AgentGraphNode } from "./agent-graph-layout";
 import { AgentCardView, agentDescription, StatusCaption, useAgentHighlight } from "./agent-graph-parts";
@@ -48,10 +48,7 @@ export function AgentGridCanvas({ nodes, edges, selectedId, onSelect, className,
   const { groups, highlight, toggle } = useAgentHighlight(nodes, clock);
   const root = useRef<HTMLDivElement>(null);
   const { ordered, parents } = useMemo(() => agentGrid(nodes, edges), [nodes, edges]);
-  useGraphScroll(root, "grid", ordered.length ? JSON.stringify(ordered.map(agent => agent.id)) : null);
-  useEffect(() => {
-    if (selectedId) root.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [selectedId]);
+  useGraphScroll(root, "grid", ordered.length ? JSON.stringify(ordered.map(agent => agent.id)) : null, selectedId);
   /** Arrows move across the grid as it is drawn: left and right by one card, up and down by one row. */
   const move = (event: KeyboardEvent<HTMLElement>, index: number) => {
     const list = root.current?.querySelector<HTMLElement>(".ag-grid");

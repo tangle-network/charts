@@ -497,10 +497,15 @@ export function AgentGraphCanvas({
     const saved = positions.current?.phone;
     return saved?.key === rosterKey ? saved.page : 0;
   });
-  useEffect(() => { const at = phoneNodes.findIndex(node => node.id === selectedId); if (at >= 0) setPhonePage(Math.floor(at / PHONE_PAGE)); }, [selectedId]);
-  useEffect(() => { if (!narrow || !selectedId) return; const frame = requestAnimationFrame(() => wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" })); return () => cancelAnimationFrame(frame); }, [selectedId, phonePage, narrow]);
+  const previousSelection = useRef(positions.current?.phone?.key === rosterKey ? positions.current.phone.selected : undefined);
+  useLayoutEffect(() => {
+    if (selectedId === previousSelection.current) return;
+    previousSelection.current = selectedId;
+    const at = readingOrder.current.findIndex(id => id === selectedId);
+    if (at >= 0) setPhonePage(Math.floor(at / PHONE_PAGE));
+  }, [selectedId]);
   const first = Math.min(phonePage * PHONE_PAGE, Math.max(0, Math.ceil(nodes.length / PHONE_PAGE) - 1) * PHONE_PAGE);
-  useGraphScroll(wrapperRef, "phone", narrow ? rosterKey : null, first / PHONE_PAGE);
+  useGraphScroll(wrapperRef, "phone", narrow ? rosterKey : null, selectedId, first / PHONE_PAGE);
   const light = (status: AttentionStatus) => {
     const lit = toggle(status);
     if (!lit) return;

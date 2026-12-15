@@ -58,12 +58,12 @@ export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB"
   const cost = knownCost(agent);
   const elapsed = compact && !settled && agent.startedAt != null ? fmtDuration(now - agent.startedAt) : undefined;
   const work = recordedWork(agent) ?? (elapsed && (quiet?.label ?? `${elapsed} elapsed`));
-  // A team owner's compact caption has no metadata row. Keep its observed
-  // price beside the activity in the same position as a settled price.
+  // A compact or team-owner caption has no metadata row. Keep its price
+  // beside the activity. On full cards, show cost before truncatable text.
   const footer = !handles && agent.costBasis && cost;
-  const inlineCost = !footer && (chip || (teamOwner && agent.costBasis));
-  const before = !footer && agent.costBasis ? cost : undefined;
-  const after = [!footer && !agent.costBasis && cost, agent.startedAt != null ? `${fmtEventTime(agent.startedAt, now, false)} elapsed` : undefined, Number.isFinite(agent.commits) ? `${agent.commits} ${agent.commits === 1 ? "commit" : "commits"}` : undefined].filter(Boolean).join(" · ");
+  const inlineCost = !footer && (chip || teamOwner);
+  const before = !footer && !inlineCost ? cost : undefined;
+  const after = [agent.startedAt != null ? `${fmtEventTime(agent.startedAt, now, false)} elapsed` : undefined, Number.isFinite(agent.commits) ? `${agent.commits} ${agent.commits === 1 ? "commit" : "commits"}` : undefined].filter(Boolean).join(" · ");
   const metrics = [before, meta, after].filter(Boolean).join(" · ");
   const said = failed ? failureReason(agent) : settled ? agent.result ?? undefined : agent.turn ?? undefined;
   return (
@@ -79,6 +79,7 @@ export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB"
           <span className="ag-live-name" title={parentLabel ? `${parentLabel} / ${agent.label}` : agent.label}>{parentLabel && <span className="ag-parent-label">{parentLabel} / </span>}{agent.label}</span>
           {!chip && quiet && <span className="ag-live-quiet">{quiet.label}</span>}
         </div>
+        {chip && !handles && !teamOwner && meta && <AgentSeat agent={agent}>{null}</AgentSeat>}
         {!chip && !teamOwner && metrics && <span className="ag-live-meta" title={metrics}>
           <AgentSeat agent={agent} before={before} after={[agent.effort, after].filter(Boolean).join(" · ")}>{metrics}</AgentSeat>
         </span>}
