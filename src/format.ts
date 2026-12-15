@@ -1,6 +1,37 @@
+import type { FlowTrace } from "./flow-trace.js";
 import { formatCost } from '@tangle-network/ui/utils/format';
 export { formatAxisDuration as duration, formatCompact, formatSpanDuration, formatCost, formatCount, formatClock, formatUtcTime } from '@tangle-network/ui/utils/format';
 import type { CostBasis, Estimate, Interval, IntervalMethod, RateRow, Tier, TierCounts } from "./types.js";
+
+/** Bind the basis to the value even where the trace summary is hidden. */
+export function costBasisLabel(basis: FlowTrace["costBasis"]): string {
+  return basis === "list" ? "list price" : basis === "billed" ? "billed" : "";
+}
+
+// Rounding a floor up or a ceiling down overstates the precision of a receipt.
+function priceScale(roundingMode: "floor" | "ceil") {
+  const base = { style: "currency", currency: "USD", roundingMode } as const;
+  return {
+    cents: new Intl.NumberFormat("en-US", base),
+    fractional: new Intl.NumberFormat("en-US", { ...base, maximumFractionDigits: 4 }),
+    tiny: new Intl.NumberFormat("en-US", { ...base, maximumSignificantDigits: 2 }),
+  };
+}
+
+const bounds = { lower: priceScale("floor"), upper: priceScale("ceil") };
+
+export function traceAmount(usd: number, bound?: FlowTrace["costBound"]): string {
+  if (!bound) return formatCost(usd);
+  const scale = bounds[bound];
+  const format = usd > 0 && usd < .0001 ? scale.tiny : usd > 0 && usd < .1 ? scale.fractional : scale.cents;
+  return (bound === "lower" ? "≥" : "≤") + format.format(usd);
+}
+
+export function formatTraceCost(usd: number, basis: FlowTrace["costBasis"], bound?: FlowTrace["costBound"]): string {
+  const label = costBasisLabel(basis);
+  const price = traceAmount(usd, bound);
+  return label ? `${price} ${label}` : price;
+}
 
 export const TIERS_BEST_FIRST: Tier[] = ["S", "A", "B", "C", "F"];
 const LADDER: Tier[] = ["F", "C", "B", "A", "S"];

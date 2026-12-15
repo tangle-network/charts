@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { FlowTrace } from "../flow-trace.js";
 import { FlowWaterfall, flowWaterfallRows, type FlowWaterfallWindow } from "./index.js";
+import { FlowRow } from "./flow-waterfall-row.js";
 
 // jsdom has no layout observers or animation frames; the component only needs them to exist.
 beforeAll(() => {
@@ -145,6 +146,52 @@ describe("FlowWaterfall cost", () => {
   });
 });
 
+it("keeps an exact completed charge while the replay total is a lower bound", () => {
+  const run: FlowTrace = {
+    totalMs: 3000, costBasis: "billed",
+    spans: [{ id: "worker", name: "Worker", kind: "pipeline", startMs: 0, endMs: 1000, status: "done", costUsd: 0.58 }],
+  };
+  const draw = (trace: FlowTrace) => <FlowWaterfall trace={trace} position={2000} summary={false}/>;
+  const ui = render(draw(run));
+  const label = () => ui.container.querySelector('[data-span-id="worker"] .fw-duration')?.textContent;
+  expect(label()).toContain("$0.58 billed");
+  expect(label()).not.toContain("≥");
+  ui.rerender(draw({ ...run, costBound: "lower" }));
+  expect(label()).toContain("≥$0.58 billed");
+});
+
+it("restores the price and duration after jumping over a completed step in either direction", () => {
+  const run: FlowTrace = {
+    totalMs: 3000, costBasis: "list",
+    spans: [{ id: "lead", name: "Lead", kind: "pipeline", startMs: 500, endMs: 2500, status: "done", costUsd: 0.61, costBound: "lower" }],
+  };
+  // The public playback view drops future rows entirely. Keep a single row
+  // mounted to exercise the clock comparison when layout and clock update apart.
+  const [row] = flowWaterfallRows(run);
+  const noop = () => {};
+  const view = (clockMs: number) => <FlowRow row={row!} clockMs={clockMs} view="spans" top={0}
+    collapsed={false} searching={false} slowest={false} active={false} focusable selected={false}
+    onToggle={noop} onActivate={noop} onInspect={noop} onPin={noop} />;
+  const ui = render(view(3000));
+  const label = () => ui.container.querySelector('[data-span-id="lead"] .fw-duration')?.textContent;
+  const finished = label();
+  expect(finished).toContain("≥$0.61 list price");
+  ui.rerender(view(0));
+  const before = label();
+  expect(before).toBeTruthy();
+  expect(before).not.toContain("$");
+  ui.rerender(view(3000));
+  expect(label()).toBe(finished);
+  ui.rerender(view(0));
+  expect(label()).toBe(before);
+  const seek = (position: number) => <FlowWaterfall trace={run} position={position} summary={false} />;
+  ui.rerender(seek(0));
+  expect(rowIds(ui.container)).toEqual([]);
+  ui.rerender(seek(3000));
+  expect(rowIds(ui.container)).toEqual(["lead"]);
+  expect(label()).toBe(finished);
+});
+
 it("keeps graph actions with their view selector and outside the plot", () => {
   const actions = <button>Team usage</button>;
   const ui = render(<FlowWaterfall trace={trace} graph={<div>Topology</div>}
@@ -159,4 +206,35 @@ it("keeps graph actions with their view selector and outside the plot", () => {
   expect(usage.closest("header")).toBe(graph.closest("header"));
   fireEvent.click(ui.getByRole("radio", { name: "Steps" }));
   expect(ui.queryByText("Layout")).toBeNull();
+});
+
+it("steps between recorded team changes in both directions and returns to the full trace", () => {
+  const run: FlowTrace = {
+    totalMs: 38_828_000,
+    spans: [
+      { id: "lead", name: "Lead", kind: "pipeline", startMs: 0, endMs: 38_828_000, status: "running" },
+      { id: "b", name: "Second", kind: "pipeline", startMs: 120_001, endMs: 130_000, status: "failed" },
+      { id: "a", name: "First", kind: "pipeline", startMs: 120_000, endMs: 120_001, status: "done" },
+      { id: "c", name: "Estimated", kind: "pipeline", startMs: 120_001, endMs: 150_000, status: "done", approx: true },
+      { id: "tool", name: "Check", kind: "tool", parentId: "lead", startMs: 200_000, endMs: 201_000, status: "done" },
+    ],
+  };
+  const positions: (number | null)[] = [];
+  const ui = render(<FlowWaterfall trace={run} live={false} defaultView="graph" graph={<div>Team</div>}
+    graphPlayback onTimeChange={at => positions.push(at)} />);
+  const previous = ui.getByRole("button", { name: "Previous team change" });
+  const next = ui.getByRole("button", { name: "Next team change" });
+  fireEvent.click(previous);
+  expect(next.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(previous);
+  fireEvent.click(previous);
+  fireEvent.click(previous);
+  expect(previous.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(next);
+  fireEvent.click(next);
+  fireEvent.click(next);
+  expect((ui.getByRole("slider") as HTMLInputElement).value).toBe("130000");
+  fireEvent.click(ui.getByRole("button", { name: "Show full trace" }));
+  expect(positions).toEqual([130_000, 120_001, 120_000, 0, 120_000, 120_001, 130_000, null]);
+  expect((ui.getByRole("slider") as HTMLInputElement).value).toBe(String(run.totalMs));
 });

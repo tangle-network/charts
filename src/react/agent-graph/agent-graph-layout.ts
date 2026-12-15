@@ -1,3 +1,4 @@
+import type { FlowTrace } from "../../flow-trace.js";
 import type { ElkNode } from "elkjs/lib/elk-api";
 import { loadElk } from "./elk-loader";
 
@@ -18,6 +19,8 @@ export interface AgentGraphNode {
   /** What it is doing now, or did last — one line. */
   turn?: string | null;
   costUsd?: number | null;
+  /** Omit for legacy amounts of unspecified basis. Only amounts on the same basis can be added. */
+  costBasis?: FlowTrace["costBasis"];
   /** Whether the recorded price covers only part of the agent's usage. */
   costBound?: "lower";
   /** Elapsed time recorded at settlement. Never extrapolated from wall time. */
@@ -77,6 +80,8 @@ export type AgentGraphDirection = "TB" | "LR";
 export const AGENT_CARD = { width: 232, height: 120 } as const;
 /** A live card: room for a two-line name, a two-line thinking line and the last event. Fixed for the same reason. */
 export const LIVE_AGENT_CARD = { width: 264, height: 112 } as const;
+/** A finished branch can show a name, work and price without the event strip. */
+export const BRANCH_CARD = { width: 196, height: 84 } as const;
 
 export type CardSize = { readonly width: number; readonly height: number };
 /** A parent with at least this many leaf workers draws them as a grid. */
@@ -111,6 +116,7 @@ export function buildAgentTopology(
   nodes: readonly AgentGraphNode[],
   edges: readonly AgentGraphEdge[],
   inspectRoutes = false,
+  stackBranches = false,
 ): AgentTopology {
   const ids = new Set<string>();
   const agentIds: string[] = [];
@@ -135,19 +141,25 @@ export function buildAgentTopology(
   }
   const groups: AgentLeafGroup[] = [];
   const groupOf = new Map<string, string>();
+  const leavesByParent = new Map<string, string[]>();
+  for (const [parent, ids] of children) {
+    leavesByParent.set(parent, ids.filter(c => !children.has(c) && parentCount.get(c) === 1));
+  }
+  // In a branching tree, fanning even three siblings out beside each
+  // neighbouring team makes the whole graph too wide to read at Fit.
+  const multiple = stackBranches && [...leavesByParent.values()].filter(leaves => leaves.length >= 3).length > 1;
   for (const parentId of agentIds) {
-    const leaves = (children.get(parentId) ?? []).filter(
-      (c) => !children.has(c) && parentCount.get(c) === 1,
-    );
+    const leaves = leavesByParent.get(parentId);
+    if (!leaves) continue;
     // Leave room for the route buttons in an inspectable, single-screen
     // team. Decide from the spawn tree so the first message never moves it.
-    if (leaves.length < GRID_MIN_LEAVES || (inspectRoutes && leaves.length <= 6)) continue;
+    if (leaves.length < (multiple ? 3 : GRID_MIN_LEAVES) || (inspectRoutes && leaves.length <= 6)) continue;
     const id = `agent-group:${parentId}`;
     groups.push({ id, parentId, memberIds: leaves });
     for (const leaf of leaves) groupOf.set(leaf, id);
   }
   return {
-    key: JSON.stringify([agentIds, spawns.map((s) => [s.from, s.to]), inspectRoutes]),
+    key: JSON.stringify([agentIds, spawns.map((s) => [s.from, s.to]), inspectRoutes, multiple]),
     agentIds,
     spawns,
     groups,
@@ -310,7 +322,10 @@ export async function layoutAgents(
     const closed = collapsed.has(g.id);
     const size = gridSize(g.memberIds.length, columns, card, closed);
     frames.push({ group: g, ...origin, ...size, collapsed: closed });
-    positions.set(g.parentId, groupParents ? { x: origin.x + FRAME_PAD, y: origin.y + 8 } : { ...positions.get(g.parentId)!, y: origin.y });
+    // In a vertical tree the layout already reserved the parent's own row.
+    // Aligning it with its team would put the card over the expand button.
+    if (groupParents) positions.set(g.parentId, { x: origin.x + FRAME_PAD, y: origin.y + 8 });
+    else if (direction === "LR") positions.set(g.parentId, { ...positions.get(g.parentId)!, y: origin.y });
     if (closed) continue;
     const cols = Math.max(1, Math.min(columns, g.memberIds.length));
     g.memberIds.forEach((id, i) => {

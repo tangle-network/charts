@@ -98,6 +98,8 @@ export function DayBars({ days, series, format = formatCompact, rows = 13, missi
 }
 
 type HBarRow = {
+  /** Alternate amount text (for example a price floor). Geometry always uses the numeric value. */
+  valueLabel?: string
   label: string
   value: number
   note?: string
@@ -129,7 +131,7 @@ export function HBars({ rows, format = formatCompact, color = LIVE_SERIES[0], ma
     return ref && `${ref.label} ${format(ref.value)}`
   }
   function describe(row: HBarRow) {
-    return row.title ?? [`${row.label}: ${format(row.value)}`, captionFor(row), row.note].filter(Boolean).join(' · ')
+    return row.title ?? [`${row.label}: ${row.valueLabel ?? format(row.value)}`, captionFor(row), row.note].filter(Boolean).join(' · ')
   }
   return (
     <ol className="ov-hbars">
@@ -145,7 +147,7 @@ export function HBars({ rows, format = formatCompact, color = LIVE_SERIES[0], ma
               {ref && top > 0 && ref.value <= top &&
                 <i className="ov-hbar-tick" aria-hidden="true" style={{ left: `${100 * ref.value / top}%` }} />}
             </span>
-            <span className="ov-hbar-value">{format(row.value)}</span>
+            <span className="ov-hbar-value">{row.valueLabel ?? format(row.value)}</span>
             {caption && <span className="ov-hbar-reference">{caption}</span>}
             {row.note && <span className="ov-hbar-note">{row.note}</span>}
           </>

@@ -4,7 +4,7 @@ import { SegmentedControl } from '@tangle-network/ui/primitives'
 import { type FlowMarker, type FlowSpan, type FlowTrace, reportedCount, sumReportedCounts } from '../flow-trace.js'
 import { FlowBody, ROW_HEIGHT } from './flow-waterfall-body.js'
 import { SpanCard } from './flow-waterfall-card.js'
-import { usePlayback, useTraceClock } from './flow-waterfall-clock.js'
+import { teamChangeTimes, usePlayback, useTraceClock } from './flow-waterfall-clock.js'
 import { FailGlyph, SearchGlyph, TraceGlyph } from './flow-waterfall-icons.js'
 import { PlaybackBar } from './flow-waterfall-playback.js'
 import {
@@ -205,6 +205,7 @@ export function FlowWaterfall({
   const hoverChange = useCallback((open: boolean) => { if (!open) setCard(current => current?.pinned ? current : null) }, [])
   const [filter, setFilter] = useState<string | null>(null)
   const [activeId, setActiveId] = useState<string>()
+  const [openedStep, setOpenedStep] = useState<string>()
   const [laneElement, setLaneElement] = useState<HTMLElement | null>(null)
   const observedTotal = Number.isFinite(trace.totalMs) && trace.totalMs >= 0 ? trace.totalMs : 0
   const isLive = live ?? trace.spans.some(spanRunning)
@@ -230,7 +231,10 @@ export function FlowWaterfall({
   const resolution = 2 ** Math.round(Math.log2(Math.max(1, (win.endMs - win.startMs) / Math.max(200, trackPx) * 1.5)))
   const instant = position !== null || playing ? clockMs : null
   const observed = useMemo(() => instant === null || (!isLive && instant >= dataEnd) ? trace : traceAt(trace, instant), [trace, instant, isLive, dataEnd])
-  const rows = useMemo(() => flowWaterfallRows({ ...observed, totalMs: dataEnd }, resolution), [observed, dataEnd, resolution])
+  // During replay the aggregate is a floor, even when an individual
+  // finished agent has an exact amount. Only inherit the producer's bound.
+  const rows = useMemo(() => flowWaterfallRows({ ...observed, costBound: trace.costBound, totalMs: dataEnd }, resolution),
+    [observed, trace.costBound, dataEnd, resolution])
   const byId = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows])
   const critical = useMemo(() => criticalPathIds(rows), [rows])
   const agents = useMemo(() => {
@@ -325,7 +329,13 @@ export function FlowWaterfall({
     const row = byId.get(target)
     // A pinned preview below a host drawer would consume the next activation of the same row.
     const external = Boolean(externalAgentReader && onSelect && row)
-    if (external) setCard(null)
+    if (external) {
+      setCard(null)
+      // The host opens a reader for the owning agent. Return focus to the
+      // step that opened it even when its parent is far above the viewport.
+      element.closest<HTMLElement>('.fw-row')?.focus({ preventScroll: true })
+      setOpenedStep(view === 'spans' && row?.kind !== 'pipeline' ? target : undefined)
+    }
     else {
       if (card?.pinned && card.target === target) { closeCard(); return }
       place(target, element, true, x)
@@ -336,13 +346,35 @@ export function FlowWaterfall({
     if (!external) zoomTo(row)
   }
   const pin = useCallback((target: string, element: HTMLElement, x?: number) => latest.current.pin(target, element, x), [])
-  const selection = selectedId ?? (card?.pinned ? card.target : undefined)
+  const ownerOf = (row?: FlowWaterfallRow) => {
+    for (let cur = row; cur; cur = cur.parentId ? byId.get(cur.parentId) : undefined) if (cur.kind === 'pipeline') return cur
+  }
+  const keepStep = openedStep && view === 'spans' && selectedId &&
+    ownerOf(byId.get(openedStep))?.id === selectedId && visible.some(row => row.id === openedStep)
+  useLayoutEffect(() => {
+    if (openedStep && !keepStep) setOpenedStep(undefined)
+  }, [openedStep, keepStep])
+  const selection = keepStep ? openedStep : selectedId ?? (card?.pinned ? card.target : undefined)
   const closeCard = () => {
     const target = card?.target
     setCard(null)
     if (target) root.current?.querySelector<HTMLElement>(`.fw-canvas [data-span-id="${CSS.escape(target)}"]`)?.focus({ preventScroll: true })
   }
   const scrubTo = (ms: number) => playbackControl.scrub(ms, clock.limitMs())
+  const changes = useMemo(() => view === 'graph' && graphPlayback ? teamChangeTimes(trace.spans, dataEnd) : [],
+    [view, graphPlayback, trace.spans, dataEnd])
+  const stepTeam = (direction: -1 | 1) => {
+    // At 300x the rendered clock label can lag the playhead by 30 seconds.
+    const at = playing ? clock.positionMs() : position ?? clock.limitMs()
+    let low = 0, high = changes.length
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2)
+      if (direction > 0 ? changes[mid]! <= at : changes[mid]! < at) low = mid + 1
+      else high = mid
+    }
+    const target = changes[direction > 0 ? low : low - 1]
+    if (target !== undefined) scrubTo(target)
+  }
   const togglePlay = () => playbackControl.toggle(clock.positionMs(), limit)
   const { errors, summary } = summaryCells(observed, instant !== null, instant ?? limit)
   const busy = agents.reduce((sum, row) => sum + busyMs(row, limit), 0)
@@ -355,15 +387,16 @@ export function FlowWaterfall({
   const done = instant === null && !isLive && !trace.spans.some(spanRunning)
   const shown = (row?: FlowWaterfallRow) => row && drawnRow(row, visible)
   const cardRow = shown(card ? byId.get(card.target) ?? visible.find(row => row.id === card.target) : undefined)
-  const cardAgent = cardRow && (() => {
-    for (let cursor: FlowWaterfallRow | undefined = cardRow; cursor; cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined) if (cursor.kind === 'pipeline') return shown(cursor)
-    return undefined
-  })()
+  const cardAgent = shown(ownerOf(cardRow))
   const moving = isLive || position !== null || playing
   const showCursor = moving || view === 'agents'
   const overviewMarks = useMemo(() => rows.filter(row => !row.parentId).flatMap(row => row.hasChildren ? row.segments : row.kind === 'pipeline' ? [] : [{ startMs: row.span.startMs, endMs: row.span.endMs, kind: row.ok ? 'tool' as const : 'failed' as const, tone: row.tone, id: row.id, count: 1, retry: false }]), [rows])
   const playback = (
     <PlaybackBar view={view} playing={playing} limit={limit} clockMs={clockMs} speed={speed} zoom={zoom} marks={overviewMarks}
+      teamChanges={changes.length ? {
+        previous: clockMs > changes[0]! ? () => stepTeam(-1) : undefined,
+        next: clockMs < changes[changes.length - 1]! ? () => stepTeam(1) : undefined,
+      } : undefined}
       slider={slider} followLabel={position === null ? undefined : isLive ? 'Follow live' : 'Show full trace'}
       onTogglePlay={togglePlay} onRestart={playbackControl.restart} onSpeed={setSpeed} onScrub={scrubTo}
       onFollow={playbackControl.follow} onZoom={zoomBy} onFit={zoomControl.fit} />

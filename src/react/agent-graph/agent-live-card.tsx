@@ -4,16 +4,16 @@ import { BookOpen, Brain, FlaskConical, Hammer, Hourglass, type LucideIcon, Mess
 import type { ReactNode } from "react";
 import { useRef } from "react";
 import type { AgentGraphActivity, AgentGraphDirection, AgentGraphEvent, AgentGraphNode } from "./agent-graph-layout";
-import { agentStatus, agentDescription, failureReason, Handles, knownCost, recordedWork, StatusGlyph, cardBorder } from "./agent-graph-parts";
+import { AgentUsageLine, agentStatus, agentDescription, failureReason, Handles, knownCost, recordedWork, StatusGlyph, cardBorder } from "./agent-graph-parts";
 import { SELECTION_OUTLINE } from "./canvas-theme";
-import { fmtEventTime } from "./format";
+import { fmtEventTime, fmtTokenTotal } from "./format";
 import { shortModel, toolLabel } from "./naming";
 import { RESTING_SHADOW } from "./graph-style";
 import { agentQuietActivity, useAttention } from "./run-ui-state";
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
 
 export type LiveAgentCardNode = Node<
-  { agent: AgentGraphNode; selected: boolean; direction: AgentGraphDirection; now?: number; onOpen?: () => void; parentLabel?: string; renderEventIcon?: (event: AgentGraphEvent) => ReactNode; whole?: boolean }, "liveAgent"
+  { agent: AgentGraphNode; selected: boolean; teamOwner?: boolean; direction: AgentGraphDirection; now?: number; onOpen?: () => void; parentLabel?: string; renderEventIcon?: (event: AgentGraphEvent) => ReactNode; whole?: boolean }, "liveAgent"
 >;
 
 /** Each activity's icon and label; looping alone takes the serious status colour. */
@@ -29,8 +29,8 @@ function ActivityChip({ agent }: { agent: AgentGraphNode }) {
 
 /** One shell survives settling. A settled or failed agent compacts to its glyph, full name and what it returned or why it failed;
  *  a running one adds what it is doing and its last events. Nothing unrecorded is printed (round s-tier: "—", "$0.00", "Done" twice). */
-export function LiveAgentCardView({ agent, selected, direction = "TB", now: fixed, handles = false, onOpen, parentLabel, renderEventIcon, whole }: {
-  agent: AgentGraphNode; selected: boolean; direction?: AgentGraphDirection; now?: number; handles?: boolean; onOpen?: () => void; parentLabel?: string; renderEventIcon?: (event: AgentGraphEvent) => ReactNode; whole?: boolean;
+export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB", now: fixed, handles = false, onOpen, parentLabel, renderEventIcon, whole }: {
+  agent: AgentGraphNode; selected: boolean; teamOwner?: boolean; direction?: AgentGraphDirection; now?: number; handles?: boolean; onOpen?: () => void; parentLabel?: string; renderEventIcon?: (event: AgentGraphEvent) => ReactNode; whole?: boolean;
 }) {
   const now = useRunNow(fixed);
   const ref = useRef<HTMLDivElement>(null);
@@ -43,7 +43,12 @@ export function LiveAgentCardView({ agent, selected, direction = "TB", now: fixe
   const events = (agent.events ?? []).slice(-1);
   const cost = knownCost(agent);
   const work = recordedWork(agent);
-  const metrics = [cost, agent.startedAt != null ? `${fmtEventTime(agent.startedAt, now, false)} elapsed` : undefined, Number.isFinite(agent.commits) ? `${agent.commits} ${agent.commits === 1 ? "commit" : "commits"}` : undefined].filter(Boolean).join(" · ");
+  // A team owner's compact caption has no metadata row. Keep its observed
+  // price beside the activity in the same position as a settled price.
+  const footer = !handles && agent.costBasis && cost;
+  const inlineCost = !footer && (settled || (teamOwner && agent.costBasis));
+  const identity = footer ? [meta] : agent.costBasis ? [cost, meta] : [meta, cost];
+  const metrics = [...identity, agent.startedAt != null ? `${fmtEventTime(agent.startedAt, now, false)} elapsed` : undefined, Number.isFinite(agent.commits) ? `${agent.commits} ${agent.commits === 1 ? "commit" : "commits"}` : undefined].filter(Boolean).join(" · ");
   const said = failed ? failureReason(agent) : settled ? agent.result ?? undefined : agent.turn ?? undefined;
   return (
     <div className="ag-live-slot">
@@ -58,11 +63,11 @@ export function LiveAgentCardView({ agent, selected, direction = "TB", now: fixe
           <span className="ag-live-name" title={parentLabel ? `${parentLabel} / ${agent.label}` : agent.label}>{parentLabel && <span className="ag-parent-label">{parentLabel} / </span>}{agent.label}</span>
           {!settled && quiet && <span className="ag-live-quiet">{quiet.label}</span>}
         </div>
-        {!settled && (meta || metrics) && <span className="ag-live-meta" title={[meta, metrics].filter(Boolean).join(" · ")}>{[meta, metrics].filter(Boolean).join(" · ")}</span>}
+        {!settled && !teamOwner && metrics && <span className="ag-live-meta" title={metrics}>{metrics}</span>}
         {work && <span className="ag-live-work">{work}</span>}
-        {(said || cost || !settled) && <div className="ag-live-thinking-row">
+        {(said || (inlineCost && cost) || !settled) && <div className="ag-live-thinking-row">
           {said && <p className={`ag-live-thinking${failed ? " ag-live-failure" : ""}`} data-whole={whole || undefined} title={said}>{toolLabel(said)}</p>}
-          {settled && cost && <span className="ag-live-chip-cost" title="Cost">{cost}</span>}
+          {inlineCost && cost && <span className="ag-live-chip-cost" title={cost}>{cost}</span>}
           {!settled && <ActivityChip agent={agent} />}
           {agent.status === "needs-you" && <button type="button" className="ag-live-respond nodrag nopan" disabled={!onOpen} title={onOpen ? undefined : "Responses unavailable in this view"} onClick={event => { event.stopPropagation(); onOpen?.(); }}>Respond</button>}
         </div>}
@@ -73,6 +78,7 @@ export function LiveAgentCardView({ agent, selected, direction = "TB", now: fixe
             <time className="ag-live-event-at" dateTime={Number.isFinite(event.at) ? new Date(event.at!).toISOString() : undefined}>{fmtEventTime(event.at, now)}</time>
           </li>)}
         </ol>}
+        {footer && <AgentUsageLine price={footer} tokens={fmtTokenTotal(agent.tokens)} />}
       </div>
     </div>
   );

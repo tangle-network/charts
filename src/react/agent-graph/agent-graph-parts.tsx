@@ -25,7 +25,8 @@ import type {
 } from "./agent-graph-layout";
 import { shortModel } from "./naming";
 import { SELECTION_OUTLINE } from "./canvas-theme";
-import { fmtCost, fmtDuration, fmtTokenTotal } from "./format";
+import { formatTraceCost } from "../../format.js";
+import { fmtDuration, fmtTokenTotal } from "./format";
 import {
   RESTING_BORDER,
   RESTING_SHADOW,
@@ -50,11 +51,12 @@ export function cardBorder(status: AgentGraphStatus) {
 }
 
 /** The words a reader without the picture receives for one agent. */
-export function agentDescription(agent: AgentGraphNode): string {
+export function agentDescription(agent: AgentGraphNode, parentLabel?: string): string {
   const cost = knownCost(agent);
   const tokens = fmtTokenTotal(agent.tokens);
   return [
     agent.label,
+    parentLabel && `assigned by ${parentLabel}`,
     agent.role,
     agent.harness,
     agent.model,
@@ -123,11 +125,11 @@ export function Handles({ direction, source = true }: { direction: AgentGraphDir
 /** Why a failed agent failed, from wherever the producer put it; nothing when no one recorded a reason. */
 export const failureReason = (agent: AgentGraphNode): string | undefined => agent.result ?? agent.turn ?? undefined;
 
-/** A recorded cost worth printing: a priced, non-zero one. "$0.00" on an unpriced agent read as free. */
+/** A covered subscription can report a real zero bill. Legacy zeros may mean unpriced. */
 export function knownCost(agent: AgentGraphNode | undefined) {
   const usd = agent?.costUsd
-  if (usd == null || !Number.isFinite(usd) || usd <= 0) return undefined
-  return (agent?.costBound === "lower" ? "≥" : "") + fmtCost(usd)
+  if (usd == null || !Number.isFinite(usd) || usd < 0 || (usd === 0 && agent?.costBasis !== "billed")) return undefined
+  return formatTraceCost(usd, agent?.costBasis, agent?.costBound)
 }
 
 /** A one-line account of completed work. A clock never turns into a charge. */
@@ -139,6 +141,14 @@ export function recordedWork(agent: AgentGraphNode) {
   return [fmtDuration(agent.durationMs), volume].filter(Boolean).join(" · ") || undefined
 }
 
+/** Keep list and grid measurements on the same baseline, outside the agent's text. */
+export function AgentUsageLine({ price, tokens }: { price: string; tokens?: string }) {
+  return <div className="ag-price-line">
+    <span data-agent-price="">{price}</span>
+    {tokens && <span data-agent-tokens="" title="Tokens">{tokens}</span>}
+  </div>;
+}
+
 /** A compact card: its state glyph and full name, then only what was recorded (identity, why it failed or what it returned, tokens). */
 export function AgentCardView({ agent, selected, direction, now: fixed, onOpen, parentLabel, whole, handles = false }: AgentCardNode["data"] & { handles?: boolean }) {
   const now = useRunNow(fixed);
@@ -147,6 +157,9 @@ export function AgentCardView({ agent, selected, direction, now: fixed, onOpen, 
   const identity = [agent.harness, agent.model ? shortModel(agent.model) : null].filter(Boolean).join(" · ");
   const said = failed ? failureReason(agent) : (agent.status === "done" || agent.status === "stopped") ? agent.result ?? agent.turn : undefined;
   const tokens = fmtTokenTotal(agent.tokens), cost = knownCost(agent);
+  // Keep the name independent of the width of a labelled price.
+  const footer = !handles && agent.costBasis && cost;
+  const price = !footer && cost && <span data-agent-price={agent.costBasis ? "" : undefined} className="text-[13px] text-muted-foreground tabular-nums whitespace-nowrap" title={cost}>{cost}</span>;
   return <div data-status={agent.status} data-activity={quiet ? "quiet" : undefined} data-selected={selected || undefined}
     title={agentDescription(agent)} className={`ag-agent-card relative flex h-full w-full flex-col gap-0.5 rounded-[var(--radius-card)] border bg-card px-3 py-2 text-left ${MOTION_CONTROL}`}
     style={{ boxShadow: RESTING_SHADOW, ...cardBorder(agent.status), ...(selected ? SELECTION_OUTLINE : {}) }}>
@@ -155,15 +168,17 @@ export function AgentCardView({ agent, selected, direction, now: fixed, onOpen, 
       <AgentMark agent={agent} layout="tree" size={24} />
       <span className="mt-0.5 flex shrink-0" style={{ color: agentStatus(agent.status).color }} title={agentStatus(agent.status).label}><StatusGlyph status={agent.status} size={14} /></span>
       <span className="ag-card-name min-w-0 flex-1 text-sm font-semibold leading-[18px]" title={parentLabel ? `${parentLabel} / ${agent.label}` : agent.label}>{parentLabel && <span className="ag-parent-label">{parentLabel} / </span>}{agent.label}</span>
-      {cost && <span className="text-[13px] text-muted-foreground tabular-nums" title="Cost">{cost}</span>}
+      {!agent.costBasis && price}
     </div>
     {identity && <p data-agent-identity="" className="m-0 truncate text-[13px] leading-[18px] text-muted-foreground" title={identity}>{identity}</p>}
     {said && <p className={`m-0 text-[13px] leading-4 ${whole ? "line-clamp-none" : "line-clamp-2"}`} style={{ ...(whole ? { overflowWrap: "anywhere" as const } : {}) }} title={said}>{said}</p>}
-    {(quiet || tokens || agent.status === "needs-you") && <div className="mt-auto flex items-center justify-between gap-1 text-[13px]">
+    {(quiet || (tokens && !footer) || (price && agent.costBasis) || agent.status === "needs-you") && <div className="mt-auto flex flex-wrap items-center justify-between gap-1 text-[13px]">
+      {agent.costBasis && price}
       {quiet && <span style={{ color: "var(--surface-warning-text)" }}>{quiet.label}</span>}
-      {tokens && <span data-agent-tokens="" title="Tokens" className="ml-auto text-muted-foreground tabular-nums whitespace-nowrap">{tokens}</span>}
+      {!footer && tokens && <span data-agent-tokens="" title="Tokens" className="ml-auto text-muted-foreground tabular-nums whitespace-nowrap">{tokens}</span>}
       {agent.status === "needs-you" && <button type="button" className="ag-live-respond nodrag nopan" disabled={!onOpen} onClick={event => { event.stopPropagation(); onOpen?.(); }}>Respond</button>}
     </div>}
+    {footer && <AgentUsageLine price={footer} tokens={tokens} />}
   </div>;
 }
 

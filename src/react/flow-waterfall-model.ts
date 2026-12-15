@@ -1,5 +1,5 @@
 import { runStatus, statusMeta } from '@tangle-network/ui/run/status-meta'
-import { formatSpanDuration, formatCost, formatCount, percentile } from '../format.js'
+import { formatSpanDuration, formatCost, formatTraceCost, traceAmount, formatCount, percentile } from '../format.js'
 export { formatSpanDuration, formatCost, formatCount, percentile } from '../format.js'
 import { type FlowOutcome, type FlowSpan, type FlowTrace, finiteNumber, reportedCount, sumReportedCounts } from '../flow-trace.js'
 
@@ -22,6 +22,7 @@ export interface FlowSegment {
   tool?: string
   /** What the merged steps cost, when any of them recorded a cost. */
   costUsd?: number
+  costBound?: FlowSpan['costBound']
   /** A failed mark that was a model call, so it draws the model's icon and no tool name. */
   modelCall?: boolean
 }
@@ -63,12 +64,14 @@ export interface FlowWaterfallRow {
   tokens?: TokenCounts
   /** Its cost is a floor ("≥"): its own bound, its trace's, or a family with unpriced members. */
   costFloor?: boolean
+  costBasis?: FlowTrace['costBasis']
   /** The span retries a failed one; its bar carries a retry glyph. */
   retry: boolean
   /** The row delegates to child agents, so the gaps in its own work are waiting. */
   hasAgents: boolean
   /** Recorded cost of the row and its descendants, only when every model call below it has a recorded cost. */
   rollupCostUsd?: number
+  rollupCostBound?: FlowSpan['costBound']
   /** Agent view: the family row this agent belongs to, when agents sharing a role are folded together. */
   family?: string
   /** Agent view: the agent whose steps this row is, shown nested under it. */
@@ -85,6 +88,34 @@ export const spanFailed = (span: FlowSpan): boolean => span.status === 'failed'
 export const spanRunning = (span: FlowSpan): boolean => span.status === 'running'
 export const spanFact = (span: FlowSpan, label: string): string | undefined => new Map((span.facts ?? []).map(fact => [fact.label.toLowerCase(), fact.value])).get(label.toLowerCase())
 const ordered = (span: FlowSpan) => Number.isFinite(span.startMs) && Number.isFinite(span.endMs) && span.endMs >= span.startMs
+
+type Price = Pick<FlowSpan, 'costUsd' | 'costBound'>
+
+function ownPrice(row: FlowWaterfallRow): Price {
+  return { costUsd: row.span.costUsd, costBound: row.costFloor ? 'lower' : row.span.costBound }
+}
+
+function displayedPrice(row: FlowWaterfallRow): Price {
+  if (row.span.costUsd !== undefined) return ownPrice(row)
+  return { costUsd: row.rollupCostUsd, costBound: row.rollupCostBound }
+}
+
+// Missing coverage gives a floor on non-negative charges. A ceiling
+// contributes nothing to that floor, even if it was the first item.
+function priceSum(prices: readonly Price[]): Price {
+  let lower = false, upper = false
+  let known: number | undefined, ceilings = 0
+  for (const price of prices) {
+    const value = finiteNumber(price.costUsd)
+    if (value == null || value < 0) { lower = true; continue }
+    if (price.costBound === 'upper') { upper = true; ceilings += value; continue }
+    if (price.costBound === 'lower') lower = true
+    known = (known ?? 0) + value
+  }
+  if (lower) return { costUsd: known, costBound: 'lower' }
+  if (upper) return { costUsd: (known ?? 0) + ceilings, costBound: 'upper' }
+  return { costUsd: known }
+}
 
 /** Merge marks closer than `gapMs` so a dense row stays a readable strip of at most `cap` marks. Marks narrower
  * than the gap merge across kinds and take the kind that covers more time; failures and retries stay distinct. */
@@ -106,7 +137,7 @@ function mergeSegments(marks: FlowSegment[], gapMs: number, cap = 240): FlowSegm
         last.endMs = Math.max(last.endMs, mark.endMs)
         last.count += mark.count
         if (last.tool !== mark.tool) last.tool = undefined
-        if (mark.costUsd !== undefined) last.costUsd = (last.costUsd ?? 0) + mark.costUsd
+        if (mark.costUsd !== undefined || last.costUsd !== undefined) Object.assign(last, priceSum([last, mark]))
         last.kind = share.model >= share.tool ? 'model' : 'tool'
       } else out.push({ ...mark })
     }
@@ -138,6 +169,7 @@ export function flowWaterfallRows(trace: FlowTrace, resolutionMs?: number): Flow
         durationLabel: ordered(span) ? `${formatSpanDuration(span.endMs - span.startMs)}${span.approx ? '~' : ''}` : '—',
         approx: span.approx === true, ok: !spanFailed(span), depth: 0, hasChildren: false, span,
         tone: -1, descendants: 0, segments: [], own: [], retry: span.retryOf !== undefined, hasAgents: false,
+        costBasis: trace.costBasis,
         ...(span.costBound === 'lower' || (span.costBound === undefined && trace.costBound === 'lower') ? { costFloor: true } : {}),
       }
     })
@@ -170,21 +202,25 @@ export function flowWaterfallRows(trace: FlowTrace, resolutionMs?: number): Flow
     ordered_.push(row)
     const marks: FlowSegment[] = []
     const own = row.span.promptTokens !== undefined || row.span.completionTokens !== undefined || row.span.cachedTokens !== undefined
-    let cost = row.span.costUsd ?? 0, priced = row.span.costUsd !== undefined
-    let costKnown = row.span.kind !== 'model' || priced
+    const prices = row.span.costUsd !== undefined ? [ownPrice(row)] : []
+    let costKnown = row.span.kind !== 'model' || prices.length > 0
     for (const child of kids) {
       for (const mark of visit(child, depth + 1, row.tone)) marks.push(mark)
       row.descendants += 1 + child.descendants
       if (child.kind === 'pipeline') row.hasAgents = true
       const childCost = child.hasChildren ? child.rollupCostUsd : child.span.costUsd
       if (childCost === undefined) { if (child.kind === 'model' || child.hasChildren) costKnown = false }
-      else { cost += childCost; priced = true }
+      else prices.push(child.hasChildren ? { costUsd: childCost, costBound: child.rollupCostBound } : ownPrice(child))
       if (child.kind !== 'pipeline' && child.kind !== 'waiting' && ordered(child.span)) row.own.push(segmentOf(child))
     }
     Object.assign(row, stepStats(kids))
     const tokens = own ? { prompt: reportedCount(row.span.promptTokens), completion: reportedCount(row.span.completionTokens), cached: reportedCount(row.span.cachedTokens) } : sumTokens(kids)
     if (tokens) row.tokens = tokens
-    if (row.hasChildren && costKnown && priced) row.rollupCostUsd = cost
+    if (row.hasChildren && costKnown && prices.length) {
+      const total = priceSum(prices)
+      row.rollupCostUsd = total.costUsd
+      row.rollupCostBound = total.costBound
+    }
     if (row.hasChildren) {
       row.segments = mergeSegments(marks.map(mark => ({ ...mark })), gap)
       row.own = mergeSegments(row.own, gap)
@@ -252,7 +288,7 @@ function segmentOf(row: FlowWaterfallRow): FlowSegment {
     retry: row.retry,
     name: row.name,
     tool: toolOf(row.name),
-    ...(row.span.costUsd === undefined ? {} : { costUsd: row.span.costUsd }),
+    ...(row.span.costUsd === undefined ? {} : ownPrice(row)),
     ...(!row.ok && row.kind === 'model' ? { modelCall: true } : {}),
   }
 }
@@ -388,7 +424,9 @@ export function costSummary(costUsd: number | undefined, trace: Pick<FlowTrace, 
   const coverage = trace.costCoverage
   const partial = coverage !== undefined && coverage.priced < coverage.total
   const upper = !partial && trace.costBound === 'upper'
-  const value = `${partial || trace.costBound === 'lower' ? '≥' : upper ? '≤' : list ? '≈' : ''}${formatCost(costUsd)}${billedUsd !== undefined ? ` · ${formatCost(billedUsd)} billed` : ''}`
+  const bound = partial ? 'lower' : trace.costBound
+  const amount = partial && trace.costBound === 'upper' ? '—' : traceAmount(costUsd, bound)
+  const value = `${list && !bound ? '≈' : ''}${amount}${billedUsd !== undefined ? ` · ${formatCost(billedUsd)} billed` : ''}`
   const parts = [partial ? `${coverage.priced} of ${coverage.total} model calls priced` : coverage ? `all ${coverage.total} model calls priced` : '',
     list ? 'at the model catalog list price; not a bill' : '', upper ? 'cached input is not split out, so it is priced as fresh input: at most this' : '', trace.costBound === 'lower' ? 'a floor: the producer reports at least this' : '', billedUsd !== undefined ? `billed ${formatCost(billedUsd)} (the seat charge)` : '']
   return { value, title: parts.filter(Boolean).join('; '), label }
@@ -423,22 +461,25 @@ export function agentFamilies(agents: readonly FlowWaterfallRow[], open: Readonl
     const startMs = Math.min(...members.map(row => row.span.startMs))
     const endMs = Math.max(...members.map(row => row.span.endMs))
     const running = members.some(row => spanRunning(row.span))
-    const costs = members.map(row => row.span.costUsd ?? (spanFact(row.span, 'Cost') === undefined ? row.rollupCostUsd : undefined))
-    const known = costs.filter((cost): cost is number => cost !== undefined && Number.isFinite(cost))
+    const costs = members.map<Price>(row => row.span.costUsd === undefined && spanFact(row.span, 'Cost') !== undefined
+      ? {} : displayedPrice(row))
+    const known = costs.filter(price => finiteNumber(price.costUsd) !== undefined)
+    const total = priceSum(costs)
     // Failed means the outcome the host recorded when it gave one (a member can fail a step and still ship); status otherwise.
     const failed = members.filter(row => row.span.outcome ? row.span.outcome.tone === 'failed' : !row.ok).length
     // A family takes its members' outcome when they share one; mixed outcomes leave it without, drawn neutral.
     const outcome = members.every(row => row.span.outcome && row.span.outcome.tone === members[0]!.span.outcome?.tone && !row.span.outcome.ring === !members[0]!.span.outcome?.ring) ? members[0]!.span.outcome : undefined
     out.push({
       // The family hangs off its members' parent, so the spawn elbow reaches it from the agent that started them.
-      costFloor: known.length < members.length || members.some(row => row.costFloor),
+      costBasis: members[0]!.costBasis,
+      costFloor: total.costBound === 'lower',
       id, parentId: members[0]!.parentId, name: role, kind: 'pipeline', durationLabel: formatSpanDuration(endMs - startMs),
       approx: members.some(row => row.approx), ok: failed === 0, depth: 0, hasChildren: true, tone,
       outcomes: [...new Map(members.map(row => { const state = row.span.outcome ?? { tone: 'neutral' as const, label: 'Unknown', ring: true }; return [`${state.label}:${state.tone}:${state.ring}`, state] as const })).values()],
       descendants: members.length, segments: [], retry: false, hasAgents: false, members,
       // One hue per family (round 5: mixed member hues in one lane read as "muddy"); members alternate shades of it.
       own: members.flatMap((row, i) => row.own.map(mark => ({ ...mark, tone, alt: i % 2 === 1 }))).sort((a, b) => a.startMs - b.startMs),
-      ...(known.length ? { rollupCostUsd: known.reduce((sum, cost) => sum + cost, 0) } : {}),
+      rollupCostUsd: total.costUsd, rollupCostBound: total.costBound,
       ...mergeStats(members),
       span: { id, kind: 'pipeline', name: role, startMs, endMs, activityAt: members.flatMap(row => row.span.activityAt ?? row.own.flatMap(mark => [mark.startMs, mark.endMs])), status: running ? 'running' : failed ? 'failed' : 'done', ...(outcome ? { outcome } : {}), detail: members.every(row => row.span.detail === members[0]!.span.detail) ? members[0]!.span.detail : undefined, meta: { failedAgents: failed, costPartial: known.length < members.length, members: members.map(row => row.id) } },
     })
@@ -487,14 +528,14 @@ function stepRuns(steps: readonly FlowWaterfallRow[]): FlowWaterfallRow[] {
     const startMs = Math.min(...run.map(step => step.span.startMs))
     const endMs = Math.max(...run.map(step => step.span.endMs))
     const failed = run.filter(step => !step.ok).length
-    const costs = run.map(step => step.span.costUsd ?? step.rollupCostUsd).filter((cost): cost is number => cost !== undefined)
+    const total = priceSum(run.map(displayedPrice))
     const noun = first.kind === 'model' ? 'model calls' : first.kind === 'tool' ? `${first.name} calls` : `${first.name} steps`
     out.push({
       ...first, id: `run:${first.id}`, name: `${run.length} ${noun}`, durationLabel: formatSpanDuration(endMs - startMs), ok: failed === 0,
       hasChildren: false, descendants: 0, segments: [], ...stepStats(run), tokens: sumTokens(run),
       own: run.map(step => ({ ...segmentOf(step), tone: first.tone })),
-      ...(costs.length ? { rollupCostUsd: costs.reduce((sum, cost) => sum + cost, 0) } : {}),
-      span: { ...first.span, id: `run:${first.id}`, name: `${run.length} ${noun}`, startMs, endMs, status: failed ? 'failed' : first.span.status, costUsd: undefined },
+      rollupCostUsd: total.costUsd, rollupCostBound: total.costBound, costFloor: total.costBound === 'lower',
+      span: { ...first.span, id: `run:${first.id}`, name: `${run.length} ${noun}`, startMs, endMs, status: failed ? 'failed' : first.span.status, costUsd: undefined, costBound: total.costBound },
     })
     i = j
   }
@@ -513,7 +554,9 @@ export function drawnRow(row: FlowWaterfallRow, visible: readonly FlowWaterfallR
 export const costIsTotal = (row: FlowWaterfallRow): boolean => row.id.startsWith('family:') || (row.hasAgents && row.span.costUsd === undefined && spanFact(row.span, 'Cost') === undefined)
 
 /** A row's cost as printed: "≥" when it is a floor, "Σ" when it totals descendants (panel round 2: a team's $1.05 beside its own $0.60). */
-export const rowCostText = (row: FlowWaterfallRow, cost: number | undefined): string => spanFact(row.span, 'Cost') ?? (cost === undefined ? '' : `${costIsTotal(row) ? 'Σ ' : ''}${row.costFloor ? '≥' : ''}${formatCost(cost)}`)
+export const rowCostText = (row: FlowWaterfallRow, cost: number | undefined): string =>
+  spanFact(row.span, 'Cost') ?? (cost === undefined ? '' :
+    `${costIsTotal(row) ? 'Σ ' : ''}${formatTraceCost(cost, row.costBasis, displayedPrice(row).costBound)}`)
 
 export function restartCount(row: FlowWaterfallRow): number {
   return row.span.marks?.filter(mark => mark.kind === 'restart').length ?? 0

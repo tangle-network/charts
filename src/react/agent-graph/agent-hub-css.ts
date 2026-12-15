@@ -12,19 +12,25 @@ export const AGENT_HUB_CSS = `
 .ag-chip-needs-you, .ag-pill-needs-you { color: var(--surface-warning-text); }
 .ag-chip-failed, .ag-pill-failed { color: var(--surface-danger-text); }
 .ag-pill-done { color: var(--surface-success-text); }
-.ag-stats { margin-left: auto; display: flex; gap: 12px; flex-wrap: wrap; color: var(--ag-muted); font-variant-numeric: tabular-nums; }
+.ag-stats { margin-left: auto; display: flex; gap: 4px 12px; flex-wrap: wrap; color: var(--ag-muted); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.ag-stats > span { white-space: nowrap; }
 .ag-stats b, .ag-pop-call b, .ag-pop-foot b { color: var(--ag-fg); font-weight: 500; }
 .ag-canvas-wrap { position: relative; min-height: 0; border: 1px solid var(--ag-border); border-radius: var(--radius-container); background: var(--bg-root); overflow: auto; }
 .ag-canvas-wrap:not(.ag-list-mode) { display: flex; flex-grow: 1; overscroll-behavior: contain; }
 .ag-stage { flex: none; position: relative; margin: auto; overflow: clip; }
 .ag-canvas { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; }
-.ag-edges { position: absolute; inset: 0; overflow: visible; }
+.ag-edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 .ag-edge { fill: none; stroke: color-mix(in srgb, var(--ag-muted) 80%, transparent); stroke-width: 1.25; }
 .ag-edge-live, .ag-flow { fill: none; stroke-linecap: round; }
 .ag-edge-live { stroke-width: 1.25; }
 .ag-flow { stroke-width: 2; }
 .ag-root g, .ag-node { transition: opacity var(--motion-control); }
-.ag-dimmed .ag-tile { opacity: .45; } .ag-edges .ag-dimmed { opacity: .32; }
+.ag-dimmed .ag-tile { opacity: .45; } .ag-edges .ag-dimmed { opacity: .22; }
+.ag-edges .ag-traced .ag-edge { stroke: var(--ag-accent); stroke-width: 2.25; }
+.ag-trace-halo { fill: none; stroke: var(--bg-root); stroke-width: 6; }
+.ag-route { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding-inline: 12px; color: var(--ag-muted); font-size: 14px; }
+.ag-route b { font-weight: 600; color: var(--ag-fg); }
 .ag-node { position: absolute; display: flex; flex-direction: column; align-items: center; width: var(--ag-label-w, 176px); margin-left: calc(var(--ag-label-w, 176px) / -2); margin-top: calc(var(--ag-tile) / -2); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; outline: none; }
 .ag-tile { position: relative; display: grid; place-items: center; width: var(--ag-tile); height: var(--ag-tile); flex-shrink: 0; border-radius: var(--radius-card); background: var(--ag-surface); border: 1px solid var(--ag-border); box-shadow: var(--shadow-card); transition: box-shadow var(--motion-control); }
 .ag-node:is(:hover,:focus-visible) .ag-tile { box-shadow: var(--shadow-dropdown); }
@@ -33,9 +39,24 @@ export const AGENT_HUB_CSS = `
 .ag-node:focus-visible, .ag-selected .ag-tile, .ag-close:focus-visible, .ag-chip:focus-visible { outline: 2px solid color-mix(in srgb, var(--ag-fg) 70%, transparent); outline-offset: 2px; }
 .ag-node[data-status="needs-you"] .ag-tile { border: 1.5px solid var(--ag-tone); }
 .ag-node-you .ag-tile { background: var(--ag-fg); color: var(--ag-surface); }
+.ag-node-hub .ag-name { font-weight: 700; }
+.ag-node-hub:not([data-status="needs-you"]) .ag-tile {
+  border-color: color-mix(in srgb, var(--ag-accent) 52%, var(--ag-border));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ag-accent) 9%, transparent), var(--shadow-card);
+}
+.ag-canvas .ag-node:is(:hover,:focus-visible,.ag-selected) .ag-tile {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ag-accent) 16%, transparent), var(--shadow-dropdown);
+}
 .ag-name, .ag-sub { max-width: var(--ag-label-w, 176px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-name { margin-top: 6px; font-size: 14px; font-weight: 600; line-height: 20px; }
 .ag-name, .ag-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+/* In a single-line caption use a known price ahead of routine counters.
+   A request for attention or a live status always wins that line. */
+.ag-node-price { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ag-fg); }
+.ag-stage[data-density="full"] .ag-priced { display: flex; flex-direction: column; }
+.ag-stage[data-density="full"] .ag-priced .ag-caption { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ag-stage:not([data-density="full"]) .ag-priced[data-work] .ag-caption,
+.ag-stage:not([data-density="full"]) .ag-priced:not([data-work]) .ag-caption + .ag-node-price,
 .ag-stage[data-density="names"] .ag-sub { display: none; }
 .ag-stage:is([data-density="names"], [data-density="compact"]) .ag-name, .ag-stage:not([data-density="full"]) .ag-sub { -webkit-line-clamp: 1; }
 .ag-canvas :is(.ag-name,.ag-sub) { background: var(--bg-root); padding-inline: 3px; }
@@ -68,6 +89,9 @@ export const AGENT_HUB_CSS = `
 .ag-mobile .ag-node:is(:hover,:focus-visible) { background: var(--ix-hover-bg); }
 .ag-mobile .ag-name, .ag-mobile .ag-sub { max-width: 100%; width: 100%; margin: 0; }
 .ag-mobile .ag-sub { display: block; white-space: nowrap; font-size: 13px; }
+.ag-mobile .ag-priced { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.ag-mobile .ag-priced .ag-caption { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ag-mobile .ag-node-price { grid-column: 2; }
 .ag-mobile .ag-from { font-weight: 400; color: var(--ag-muted); }
 .ag-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 44px; }
 .ag-tools button { color: var(--ag-muted); background: transparent; border: 1px solid var(--ag-border); border-radius: var(--radius-pill); min-height: 28px; padding: 0 8px; font: inherit; cursor: pointer; }

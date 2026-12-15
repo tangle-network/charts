@@ -6,7 +6,7 @@ import { HoverCard, HoverCardContent } from "@tangle-network/ui/primitives/hover
 import { hubAgentId } from "./agent-hub-layout";
 import { fmtTokenTotal } from "./format";
 import { LatestEvents } from "./latest-events";
-import { AGENT_CARD, FRAME_CAPTION, type AgentGraphStatus, LIVE_AGENT_CARD, type AgentLayout, buildAgentTopology, layoutAgents } from "./agent-graph-layout";
+import { AGENT_CARD, BRANCH_CARD, FRAME_CAPTION, type AgentGraphStatus, LIVE_AGENT_CARD, type AgentLayout, buildAgentTopology, layoutAgents } from "./agent-graph-layout";
 import { AGENT_NODE_CLASS, AgentCard, AgentCardView, type AgentCardNode, AgentFrameBox, type AgentFrameNode, type AgentMessageEdge, AgentMessageEdgeView, agentStatus, agentDescription, type AttentionStatus, failureReason, knownCost, MESSAGE_EDGE_COLOR, StatusCaption, StatusGlyph } from "./agent-graph-parts";
 import { shortModel, toolLabel } from "./naming";
 import { LiveAgentCard, LiveAgentCardView, type LiveAgentCardNode } from "./agent-live-card";
@@ -51,8 +51,8 @@ function useCanvasSize(): [
   return [size, measure];
 }
 
-/** Keep the selected card inside the actual viewport without resetting the reader's camera. */
-function revealSelection(inst: ReactFlowInstance, wrapper: HTMLDivElement | null, id: string) {
+/** Keep a selected card or folded team's control in view without resetting zoom. */
+function revealNode(inst: ReactFlowInstance, wrapper: HTMLDivElement | null, id: string) {
   const node = inst.getInternalNode(id), box = wrapper?.querySelector(".ag-graph-viewport")?.getBoundingClientRect();
   const width = node?.measured.width ?? node?.width, height = node?.measured.height ?? node?.height;
   if (!node || !box || !width || !height) return;
@@ -104,40 +104,66 @@ export function AgentGraphCanvas({
   const place = useMemo(() => hovered && cornerAnchor(hovered.anchor, wrapperRef.current?.querySelector<HTMLElement>(".ag-graph-viewport") ?? null), [hovered]);
   const [canvas, measureCanvas] = useCanvasSize();
   const colorMode = useColorMode(wrapperRef, nodes.length > 0);
-  const narrow = canvas !== null && canvas.width < 600;
+  const smallCanvas = canvas !== null && canvas.width < 600;
   const inspectRoutes = !!onInspectEdge && direction === "LR";
-  const nextTopology = buildAgentTopology(nodes, edges, inspectRoutes);
+  const nextTopology = buildAgentTopology(nodes, edges, inspectRoutes, live && direction === "TB");
   const topologyRef = useRef(nextTopology);
   if (topologyRef.current.key !== nextTopology.key) topologyRef.current = nextTopology;
   const topology = topologyRef.current;
-  const initialTeams = useRef(false);
-  useEffect(() => {
-    if (initialTeams.current || !nodes.length) return;
-    initialTeams.current = true;
-    const successful = new Set(nodes.filter(node => node.status === "done").map(node => node.id));
-    setCollapsed(new Set(topology.groups.filter(group => group.memberIds.every(id => successful.has(id))).map(group => group.id)));
-  }, [topology]);
-  const sizeKey = `${live}:${topology.key}`;
+  const onlyTeam = direction === "TB" && topology.groups.length === 1 &&
+    topology.groups[0].memberIds.length + 1 === topology.agentIds.length ? topology.groups[0] : null;
+  const foldedTeam = onlyTeam && collapsed.has(onlyTeam.id) ? onlyTeam.id : null;
+  const openTeam = onlyTeam && !foldedTeam;
+  const sizeKey = `${live}:${direction}:${topology.key}`;
   const cardRef = useRef<{ key: string; size: { width: number; height: number } }>({ key: "", size: live ? LIVE_AGENT_CARD : AGENT_CARD });
-  if (cardRef.current.key !== sizeKey) cardRef.current = { key: sizeKey, size: live && nodes.every(node => ["done", "stopped", "failed"].includes(node.status)) ? { width: 256, height: 88 } : live ? LIVE_AGENT_CARD : AGENT_CARD };
+  if (cardRef.current.key !== sizeKey) {
+    const finished = live && nodes.every(node => ["done", "stopped", "failed"].includes(node.status));
+    const settled = direction === "TB" && topology.groups.length > 1 ? BRANCH_CARD : { width: 256, height: 88 };
+    cardRef.current = { key: sizeKey, size: finished ? settled : live ? LIVE_AGENT_CARD : AGENT_CARD };
+  }
   const card = cardRef.current.size;
+  const stacked = card === BRANCH_CARD;
   const columnKey = `${direction}:${live}:${topology.key}`;
   const columnRef = useRef<{ key: string; columns: number } | null>(null);
-  if (canvas && !narrow && columnRef.current?.key !== columnKey) columnRef.current = { key: columnKey, columns: Math.max(1, Math.min(6, Math.floor((canvas.width - 2 * FIT_PADDING - (!live && direction === "LR" ? card.width + (inspectRoutes ? 176 : 70) : 0)) / (card.width + 10)))) };
+  // A single open grid can reflow as its pane changes width. Keep the
+  // columns stable in larger trees so resizing doesn't move other teams.
+  if (canvas && !smallCanvas && (openTeam || stacked || columnRef.current?.key !== columnKey)) {
+    const width = canvas.width - 2 * FIT_PADDING - (!live && direction === "LR" ? card.width + (inspectRoutes ? 176 : 70) : 0);
+    const budget = stacked ? width / topology.groups.length : width;
+    columnRef.current = { key: columnKey, columns: Math.max(1, Math.min(6, onlyTeam?.memberIds.length ?? 6, Math.floor(budget / (card.width + 10)))) };
+  }
   const columns = columnRef.current?.columns ?? 1;
   const layoutKey = JSON.stringify([direction, live, topology.key, columns, [...collapsed]]);
   const [placed, setPlaced] = useState<{ key: string; layout: AgentLayout } | null>(null);
   useEffect(() => {
-    if (narrow) return;
+    if (smallCanvas) return;
     let active = true;
     void (async () => {
       let layout = await layoutAgents(topology, direction, columns, card, collapsed, live, inspectRoutes ? 160 : undefined);
-      for (let cols = columns - 1; direction === "TB" && cols >= 2 && canvas && layout.width * READABLE_ZOOM > canvas.width - 2 * FIT_PADDING; cols--) layout = await layoutAgents(topology, direction, cols, card, collapsed, live, inspectRoutes ? 160 : undefined);
+      const minColumns = stacked ? 1 : 2;
+      for (let cols = columns - 1; active && direction === "TB" && cols >= minColumns && canvas && layout.width * READABLE_ZOOM > canvas.width - 2 * FIT_PADDING; cols--) layout = await layoutAgents(topology, direction, cols, card, collapsed, live, inspectRoutes ? 160 : undefined);
       if (active) setPlaced({ key: layoutKey, layout });
     })();
     return () => { active = false; };
-  }, [layoutKey, narrow]);
+  }, [layoutKey, smallCanvas]);
   const layout = placed?.key === layoutKey ? placed.layout : null;
+  // With one column per branch, further shrinking cuts off whole teams or
+  // makes the labels illegible. Keep the parent links in the compact reader.
+  const narrow = smallCanvas || !!(stacked && canvas && layout && layout.columns === 1 &&
+    layout.width * READABLE_ZOOM > canvas.width - 2 * FIT_PADDING);
+  const minZoom = layout && canvas ? Math.max(0.02, Math.min(1, (canvas.width - 2 * FIT_PADDING) / layout.width, (canvas.height - 2 * FIT_PADDING) / layout.height)) : 0.2;
+  const initialTeams = useRef(false);
+  useEffect(() => {
+    if (initialTeams.current || !nodes.length) return;
+    // Show the entire team when it fits. Decide once, so streaming, resizing
+    // or a status change cannot undo the reader's choice.
+    if ((onlyTeam || stacked) && (!canvas || narrow || !layout)) return;
+    initialTeams.current = true;
+    if ((onlyTeam || stacked) && minZoom >= READABLE_ZOOM) return;
+    const successful = new Set(nodes.filter(node => node.status === "done").map(node => node.id));
+    setCollapsed(new Set(topology.groups.filter(group => !group.memberIds.includes(selectedId ?? "") &&
+      group.memberIds.every(id => successful.has(id))).map(group => group.id)));
+  }, [topology, onlyTeam, stacked, layout, canvas, narrow, minZoom, selectedId]);
   useEffect(() => {
     const group = selectedId && topology.groupOf.get(selectedId);
     if (group) setCollapsed(current => { if (!current.has(group)) return current; const next = new Set(current); next.delete(group); return next; });
@@ -187,16 +213,16 @@ export function AgentGraphCanvas({
         type: live ? "liveAgent" : "agent",
         position,
         width, height, measured: measured?.width === width && measured.height === height ? measured : undefined,
-        className: `${AGENT_NODE_CLASS}${owned ? " ag-frame-owner" : ""}`,
+        className: `${AGENT_NODE_CLASS}${owned ? " ag-frame-owner" : ""}${stacked ? " ag-branch" : ""}`,
         draggable: false,
         ariaRole: "button",
         ariaLabel: agentDescription(agent),
         domAttributes: { "aria-pressed": selected, "aria-describedby": hovered?.id === id ? detailsId : undefined },
-        data: { agent, selected, direction, now: clock, onOpen: onSelect ? () => onSelect(agent.id) : undefined, renderEventIcon },
+        data: { agent, selected, direction, teamOwner: !!owned, now: clock, onOpen: onSelect ? () => onSelect(agent.id) : undefined, renderEventIcon },
       } as AgentCardNode | LiveAgentCardNode);
     }
     return [...frames, ...cards];
-  }, [layout, topology, byId, selectedId, direction, live, card, clock, onSelect, renderEventIcon, hovered]);
+  }, [layout, topology, byId, selectedId, direction, live, card, stacked, clock, onSelect, renderEventIcon, hovered]);
   const flowEdges = useMemo((): Edge[] => {
     if (!layout) return [];
     const out: Edge[] = [];
@@ -262,24 +288,26 @@ export function AgentGraphCanvas({
   const [shown, setShown] = useState(false);
   const selection = useRef(selectedId);
   selection.current = selectedId;
-  const framed = useRef<string | null>(null);
+  const framed = useRef<{ key: string; fit: string | null } | null>(null);
   useEffect(() => { if (narrow) { rfRef.current = null; setReady(false); setShown(false); framed.current = null; } }, [narrow]);
   const layoutIdentity = layout ? `${layoutKey}:${layout.columns}` : null;
-  const cameraKey = `${direction}:${topology.key}`;
+  // Recenter a fitted team on resize, even within the same column count.
+  // A panned tree keeps its camera while it remains too large to fit.
+  const cameraKey = `${direction}:${topology.key}:${foldedTeam ?? ""}:${stacked ? columns : ""}`;
+  const fit = (openTeam || stacked) && canvas && minZoom >= READABLE_ZOOM ? `${canvas.width}:${canvas.height}:${live}` : null;
   const rootId = hubAgentId(nodes, edges);
-  const minZoom = layout && canvas ? Math.max(0.02, Math.min(1, (canvas.width - 2 * FIT_PADDING) / layout.width, (canvas.height - 2 * FIT_PADDING) / layout.height)) : 0.2;
   useEffect(() => {
     const inst = rfRef.current;
     if (!ready || !inst || !layoutIdentity || !canvas) return;
-    const relayout = framed.current !== cameraKey;
-    const preserveView = !relayout;
-    if (preserveView && !selection.current) return;
+    const relayout = framed.current?.key !== cameraKey;
+    const preserveView = !relayout && framed.current?.fit === fit;
+    if (preserveView && !selection.current && !foldedTeam) return;
     const animate = framed.current !== null && relayout && animateMotion;
     const frame = requestAnimationFrame(() => {
-      framed.current = cameraKey;
-      if (preserveView) revealSelection(inst, wrapperRef.current, selection.current!);
+      framed.current = { key: cameraKey, fit };
+      if (preserveView) revealNode(inst, wrapperRef.current, foldedTeam ?? selection.current!);
       else {
-        const zoom = Math.min(1, Math.max(READABLE_ZOOM, Math.min((canvas.width - 2 * FIT_PADDING) / layout!.width, (canvas.height - 2 * FIT_PADDING) / layout!.height)));
+        const zoom = Math.max(READABLE_ZOOM, minZoom);
         const w = layout!.width * zoom, h = layout!.height * zoom;
         // A layout change can put the selected agent beyond the mounted
         // cards. Frame that selection on entry, otherwise start at the root.
@@ -298,7 +326,7 @@ export function AgentGraphCanvas({
       setShown(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, layoutIdentity, cameraKey, canvas, minZoom, animateMotion, selectedId, rootId, live, card.width, card.height]);
+  }, [ready, layoutIdentity, cameraKey, fit, foldedTeam, canvas, minZoom, animateMotion, selectedId, rootId, live, card.width, card.height]);
   const select = useCallback((id: string) => { if (byId.has(id)) { onSelect?.(id); wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }); } }, [byId, onSelect]);
   const handleNodeClick = useCallback((_event: ReactMouseEvent, node: Node) => select(node.id), [select]);
   const handleKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -310,7 +338,7 @@ export function AgentGraphCanvas({
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); select(id); return; }
     const origin = layout?.positions.get(id);
     const vector = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
-    const target = event.key === "Home" ? topology.agentIds[0] : origin && vector ? [...(layout?.positions ?? [])]
+    const target = event.key === "Home" ? rootId : origin && vector ? [...(layout?.positions ?? [])]
       .filter(([key, p]) => byId.has(key) && key !== id && (p.x - origin.x) * vector[0] + (p.y - origin.y) * vector[1] > 0)
       .sort((a, b) => Math.hypot(a[1].x - origin.x, a[1].y - origin.y) - Math.hypot(b[1].x - origin.x, b[1].y - origin.y))[0]?.[0] : null;
     if (!target) return;
@@ -321,12 +349,16 @@ export function AgentGraphCanvas({
     const focus = () => wrapperRef.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(target)}"]`);
     const visible = focus();
     if (visible) visible.focus(); else requestAnimationFrame(() => requestAnimationFrame(() => focus()?.focus()));
-  }, [byId, select, layout, topology, card, animateMotion]);
+  }, [byId, select, layout, rootId, card, animateMotion]);
   const activityRank = (agent: (typeof nodes)[number]) => agent.status === "needs-you" ? 0 : agent.status === "failed" ? 1 : agentQuietActivity(agent, clock) ? 2 : agent.status === "waiting" ? 3 : agent.status === "running" ? 4 : 5;
   const parentOf = new Map(edges.filter(e => e.kind === "spawn").map(e => [e.to, e.from]));
   const depthOf = (id: string) => { const seen = new Set([id]); let depth = 0; while (parentOf.has(id) && !seen.has(parentOf.get(id)!)) { id = parentOf.get(id)!; seen.add(id); depth++; } return depth; };
   const readingOrder = useRef<string[]>([]), known = new Set(readingOrder.current);
-  readingOrder.current = [...readingOrder.current.filter(id => byId.has(id)), ...nodes.filter(agent => !known.has(agent.id)).sort((a, b) => activityRank(a) - activityRank(b)).map(agent => agent.id)];
+  // The producer can list a lead last. Break ties in attention with the
+  // same lead as Hub, preserving the reading order as new agents arrive.
+  const added = nodes.filter(agent => !known.has(agent.id)).sort((a, b) =>
+    activityRank(a) - activityRank(b) || Number(b.id === rootId) - Number(a.id === rootId));
+  readingOrder.current = [...readingOrder.current.filter(id => byId.has(id)), ...added.map(agent => agent.id)];
   const phoneNodes = readingOrder.current.map(id => byId.get(id)!);
   useEffect(() => { const at = phoneNodes.findIndex(node => node.id === selectedId); if (at >= 0) setPhonePage(Math.floor(at / PHONE_PAGE)); }, [selectedId]);
   useEffect(() => { if (!narrow || !selectedId) return; const frame = requestAnimationFrame(() => wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" })); return () => cancelAnimationFrame(frame); }, [selectedId, phonePage, narrow]);
@@ -371,7 +403,7 @@ export function AgentGraphCanvas({
       {showLatestEvents && live && <LatestEvents agents={nodes} now={now} live={live} selectedId={selectedId} onSelect={onSelect ? select : undefined} />}
       {narrow ? <ul className="ag-graph-viewport ag-phone-list overflow-auto" aria-label="Agents by attention">
         {phoneNodes.slice(first, first + PHONE_PAGE).map(agent => <li key={agent.id} style={{ ["--depth" as string]: depthOf(agent.id) }}>
-          <div role="button" tabIndex={0} aria-pressed={selectedId === agent.id} aria-label={agentDescription(agent)} data-agent-id={agent.id} className="ag-phone-select"
+          <div role="button" tabIndex={0} aria-pressed={selectedId === agent.id} aria-label={agentDescription(agent, byId.get(parentOf.get(agent.id) ?? "")?.label)} data-agent-id={agent.id} className="ag-phone-select"
             onClick={() => select(agent.id)} onKeyDown={e => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); select(agent.id); } }}>
             {live
               ? <LiveAgentCardView agent={agent} parentLabel={byId.get(parentOf.get(agent.id) ?? "")?.label} selected={selectedId === agent.id} now={clock} renderEventIcon={renderEventIcon} onOpen={onSelect ? () => select(agent.id) : undefined} whole={wholeClaims} />
