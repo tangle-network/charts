@@ -161,7 +161,7 @@ export const FlowRow = memo(function FlowRow(props: RowProps) {
           {summary.length > 0 && <span className="fw-subtitle">{summary.join(' · ')}</span>}
         </span>
         {folded && <span className="fw-count" aria-label={`${row.descendants} hidden steps`}>+{row.descendants}</span>}
-        {!row.ok && !agentView && <span className="fw-alert"><AlertGlyph label="failed" /></span>}
+        {!row.ok && !agentView && state !== "failed" && <span className="fw-alert"><AlertGlyph label="failed" /></span>}
       </div>
       <div role="gridcell" className="fw-lane" data-waterfall-track aria-label={`${KIND_LABEL[span.kind]}, ${label}${slowest ? ', longest leaf step' : ''}${critical ? ', critical path' : ''}`}>
         {invalid ? <span className="fw-invalid">—</span> : <>
