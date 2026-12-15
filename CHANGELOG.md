@@ -1,3 +1,7 @@
+## 4.0.48
+
+- The live team graph keeps the tool icons mounted as agents switch tasks. The latest activity list reads its update interval when the theme changes instead of measuring styles again during a burst.
+
 ## 4.0.47
 
 - In the team tree, hovering over a worker keeps the zoom and fit buttons clickable, including after a resize.

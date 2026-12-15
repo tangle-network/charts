@@ -9,16 +9,24 @@ const svg = (children: ReactNode, label?: string) => (
   </svg>
 )
 
-/** Kind glyphs drawn when the host supplies no `renderIcon`. Brand marks belong to the host. */
-/** Generic tool identity by name: a terminal, a file, a pencil, a lens, a globe or a branch, never a vendor mark. */
+// A live card can change tools several times a second. Keep the SVG and
+// its path mounted so a tool change only updates the path geometry.
+const terminal = svg(<path d="M4 3h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM5 7l2 1.5L5 10M8.5 10.5h2.5" />)
+const edit = svg(<path d="M3 13l1-3.5L10.5 3a1.4 1.4 0 0 1 2 2L6 11.5 3 13ZM9.5 4l2 2" />)
+const search = svg(<path d="M11.25 7a4.25 4.25 0 1 1-8.5 0 4.25 4.25 0 1 1 8.5 0ZM10.25 10.25l3.25 3.25" />)
+const read = svg(<path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3M6 9h4M6 11h3" />)
+const web = svg(<path d="M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 1 1 11 0ZM2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11" />)
+const branch = svg(<path d="M6.5 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0ZM6.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0ZM12.5 6a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0ZM5 5.5v5M11 7.5c0 2-3 2-6 3" />)
+
+/** Generic tool identity by name. Brand marks belong to the host. */
 export function toolGlyph(name: string | undefined) {
   const n = (name ?? '').toLowerCase()
-  if (/bash|shell|exec|terminal|command|run/.test(n)) return svg(<><rect x="2" y="3" width="12" height="10" rx="2" /><path d="m5 7 2 1.5L5 10M8.5 10.5h2.5" /></>)
-  if (/edit|write|patch|apply/.test(n)) return svg(<path d="M3 13l1-3.5L10.5 3a1.4 1.4 0 0 1 2 2L6 11.5 3 13ZM9.5 4l2 2" />)
-  if (/grep|search|find|query/.test(n)) return svg(<><circle cx="7" cy="7" r="4.25" /><path d="m10.25 10.25 3.25 3.25" /></>)
-  if (/read|glob|list|ls|cat|file|view/.test(n)) return svg(<><path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3M6 9h4M6 11h3" /></>)
-  if (/web|fetch|http|browser|url/.test(n)) return svg(<><circle cx="8" cy="8" r="5.5" /><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11" /></>)
-  if (/git|commit|branch|merge/.test(n)) return svg(<><circle cx="5" cy="4" r="1.5" /><circle cx="5" cy="12" r="1.5" /><circle cx="11" cy="6" r="1.5" /><path d="M5 5.5v5M11 7.5c0 2-3 2-6 3" /></>)
+  if (/bash|shell|exec|terminal|command|run/.test(n)) return terminal
+  if (/edit|write|patch|apply/.test(n)) return edit
+  if (/grep|search|find|query/.test(n)) return search
+  if (/read|glob|list|ls|cat|file|view/.test(n)) return read
+  if (/web|fetch|http|browser|url/.test(n)) return web
+  if (/git|commit|branch|merge/.test(n)) return branch
   return undefined
 }
 
