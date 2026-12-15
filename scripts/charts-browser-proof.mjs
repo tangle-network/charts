@@ -224,11 +224,13 @@ try {
     const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05) }
     const out = { cut: [], ellipsis: 0, low: [], shown: 0 }
     for (const label of document.querySelectorAll('.fw-view-agents .fw-seg-label')) {
-      if (getComputedStyle(label).display === 'none') continue
       const box = label.getBoundingClientRect(), seg = label.closest('.fw-seg')
       // The profile reader audits every text range, including extra parts on
       // the next flex line. A narrow step still needs a complete accessible name.
       if (seg.title && seg.getAttribute('aria-label') !== seg.title) throw Error('Missing full step label')
+      if (seg.querySelector('[data-glyph=fail]') && !seg.title.includes('Failed')) throw Error('Missing failed state')
+      if (seg.querySelector('[data-glyph=retry]') && !seg.title.includes('Retry')) throw Error('Missing retry state')
+      if (getComputedStyle(label).display === 'none') continue
       const visible = []
       for (const part of label.children) {
         const bounds = part.getBoundingClientRect()
@@ -264,8 +266,12 @@ try {
   await band.hover({ timeout: 5000 })
   await page.getByRole('tooltip').getByText(combined, { exact: true }).waitFor({ timeout: 5000 })
   await band.click()
-  await page.getByRole('dialog', { name: combined, exact: true }).getByText(combined, { exact: true }).waitFor({ timeout: 5000 })
+  const groupCard = page.getByRole('dialog', { name: combined, exact: true })
+  await groupCard.getByText(combined, { exact: true }).waitFor({ timeout: 5000 })
+  await groupCard.getByRole('button', { name: 'Close details' }).focus()
   await page.keyboard.press('Escape')
+  await groupCard.waitFor({ state: 'hidden', timeout: 5000 })
+  assert.ok(await band.evaluate(node => node.closest('[role=row]') === document.activeElement), 'Escape should return to the visible lane')
   await page.mouse.move(0, 0)
   checks.groupedSteps = 'PASS'
   // Every filled agent dot is an outcome the legend shows (critique gate A2): the set of drawn dot colours is within the legend's.

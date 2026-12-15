@@ -52,7 +52,9 @@ export function segmentText(mark: FlowSegment, basis: FlowWaterfallRow['costBasi
   const name = toolLabel((mark.count === 1 ? mark.name : mark.tool) ?? '')
   const subject = mark.count === 1 ? name : name ? `${name} ×${mark.count}` : `${mark.count} steps`
   const examples = !mark.tool && mark.examples ? mark.examples.map(toolLabel).join(', ') + (mark.count > 2 ? ` +${mark.count - 2} more` : '') : ''
-  return { duration, cost, name, label: [subject, duration, cost, examples].filter(Boolean).join(' · ') }
+  const label = [subject, mark.retry && 'Retry', mark.kind === 'failed' && 'Failed', duration, cost, examples]
+    .filter(Boolean).join(' · ')
+  return { duration, cost, name, label }
 }
 
 function Segment({ mark, events, agentView, basis }: { mark: FlowSegment; basis: FlowWaterfallRow['costBasis']; events: RowEvents; agentView: boolean }) {

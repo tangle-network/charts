@@ -2,6 +2,7 @@
 
 - The agent timeline centers a single icon on narrow steps. Wider steps show whole labels as space permits. Screen readers get the step name, duration and recorded price even when the text does not fit.
 - Hovering over a group of steps or pinning it shows how many steps it contains and how much time the whole group spans.
+- Closing a pinned step returns keyboard focus to its agent row. The accessible name includes failed and retried states.
 
 ## 4.0.48
 

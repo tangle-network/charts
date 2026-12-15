@@ -361,11 +361,13 @@ export function FlowWaterfall({
   useLayoutEffect(() => {
     if (openedStep && !keepStep) setOpenedStep(undefined)
   }, [openedStep, keepStep])
-  const selection = keepStep ? openedStep : selectedId ?? (card?.pinned ? card.target : undefined)
+  // A mark belongs to the row it was clicked in, even if its first step
+  // also has a separate row. Keep selection and keyboard focus together.
+  const cardRowId = card?.lane ?? card?.target
+  const selection = keepStep ? openedStep : selectedId ?? (card?.pinned ? cardRowId : undefined)
   const closeCard = () => {
-    const target = card?.target
     setCard(null)
-    if (target) root.current?.querySelector<HTMLElement>(`.fw-canvas [data-span-id="${CSS.escape(target)}"]`)?.focus({ preventScroll: true })
+    if (cardRowId) root.current?.querySelector<HTMLElement>(`.fw-canvas [data-span-id="${CSS.escape(cardRowId)}"]`)?.focus({ preventScroll: true })
   }
   const scrubTo = (ms: number) => playbackControl.scrub(ms, clock.limitMs())
   const changes = useMemo(() => view === 'graph' && graphPlayback ? teamChangeTimes(trace.spans, dataEnd) : [],
