@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
+import postcss from "postcss";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { FlowTrace } from "../flow-trace.js";
@@ -32,6 +33,16 @@ describe("FlowWaterfall stylesheet", () => {
   it("paints only Brand roles: no color of its own", () => {
     const css = readFileSync("src/react/flow-waterfall.css", "utf8");
     expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\((?!var\()/gi) ?? []).toEqual([]);
+  });
+
+  // Lightning CSS (Vite's minifier) rewrites a selector list that holds a :has() selector as one
+  // :is(...) subject, which hosts' scoped-:has checks refuse (agent-container sandbox-web, Charts 4.0.48).
+  it("keeps every :has() selector in a rule of its own", () => {
+    const listed: string[] = [];
+    postcss.parse(readFileSync("src/react/flow-waterfall.css", "utf8")).walkRules(/:has\(/i, (rule) => {
+      if (rule.selectors.length > 1) listed.push(rule.selector);
+    });
+    expect(listed).toEqual([]);
   });
 });
 
