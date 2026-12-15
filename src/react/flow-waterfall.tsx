@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { GraphPositionProvider, useGraphPositions } from './graph-position'
 import { statusMeta } from '@tangle-network/ui/run/status-meta'
 import { SegmentedControl } from '@tangle-network/ui/primitives'
 import { type FlowMarker, type FlowSpan, type FlowTrace, reportedCount, sumReportedCounts } from '../flow-trace.js'
@@ -187,6 +188,7 @@ export function FlowWaterfall({
   const slider = useRef<HTMLInputElement>(null)
   const searchId = useId(), cardId = useId()
   const [requestedView, setView] = useState<FlowView>(defaultView)
+  const graphPositions = useGraphPositions()
   const view = requestedView === 'graph' && graph == null ? 'agents' : requestedView
   const [query, setQuery] = useHostable(queryProp, onQueryChange, '')
   const [collapsed, setCollapsed] = useHostable<ReadonlySet<string>>(collapsedProp, onCollapsedChange, () => new Set(defaultCollapsed ? trace.spans.flatMap(span => span.parentId ? [span.parentId] : []) : []))
@@ -457,7 +459,7 @@ export function FlowWaterfall({
         </div>)}
       </dl>}
       {(view === 'agents' || (view === 'graph' && graphPlayback)) && playback}
-      {view === 'graph' ? <div className="fw-graph">{graph}</div> : <>
+      {view === 'graph' ? <div className="fw-graph"><GraphPositionProvider value={graphPositions}>{graph}</GraphPositionProvider></div> : <>
       <FlowBody rows={visible} byId={byId} totalRows={rows.length} view={view} maxHeight={rowsHeight} fill={fill} onViewport={setBodyPx} collapsed={collapsed} searching={Boolean(query.trim())} query={query} matchSpan={matchSpan}
         pauses={observed.pauses} errorEnds={errorEnds} cursorLine={isLive || position !== null || playing} expandedIds={view === 'agents' ? new Set([...openFamilies, ...openSteps]) : undefined} startedAt={startedAt} holdHeight={isLive} slowestId={slowest?.id} criticalIds={criticalPath && view === 'spans' ? critical : undefined} activeId={activeId} selectedId={selection} focusId={cardAgent?.id ?? (view === 'agents' ? activeId : undefined)} clockMs={clockMs} window={win}
         trackPx={trackPx} showCursor={showCursor} markers={markers} zoomed={zoom !== null} renderIcon={renderIcon}

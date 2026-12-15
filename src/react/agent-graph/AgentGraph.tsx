@@ -1,4 +1,5 @@
 import { GraphMarksProvider, type GraphMarks } from "./marks";
+import { GraphPositionProvider, useGraphPositions } from "../graph-position";
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import type {
   AgentGraphDirection,
@@ -156,5 +157,6 @@ function AgentGraphTree(props: AgentGraphProps) {
 export function AgentGraph(props: AgentGraphProps) {
   const { renderAgentMark, renderAgentSeat, renderToolMark } = props;
   const marks = useMemo(() => ({ renderAgentMark, renderAgentSeat, renderToolMark }), [renderAgentMark, renderAgentSeat, renderToolMark]);
-  return <GraphMarksProvider value={marks}><AgentGraphBody {...props} /></GraphMarksProvider>;
+  const positions = useGraphPositions();
+  return <GraphPositionProvider value={positions}><GraphMarksProvider value={marks}><AgentGraphBody {...props} /></GraphMarksProvider></GraphPositionProvider>;
 }

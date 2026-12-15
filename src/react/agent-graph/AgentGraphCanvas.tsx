@@ -1,5 +1,6 @@
 import { Background, Controls, type Edge, MarkerType, type Node, ReactFlow, type ReactFlowInstance } from "@xyflow/react";
-import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useGraphPositions, useGraphScroll } from "../graph-position";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { AgentGraphNode, AgentGraphProps } from "./AgentGraph";
 import { HoverCard, HoverCardContent } from "@tangle-network/ui/primitives/hover-card";
@@ -393,16 +394,39 @@ export function AgentGraphCanvas({
   // A panned tree keeps its camera while it remains too large to fit.
   const cameraKey = `${direction}:${topology.key}:${foldedTeam ?? ""}:${stacked ? columns : ""}`;
   const fit = (openTeam || stacked || replay) && canvas && minZoom >= READABLE_ZOOM ? `${canvas.width}:${canvas.height}:${inlineTeams}` : null;
+  const positions = useGraphPositions();
+  const beforeHighlight = useRef<{ key: string; camera: ReturnType<ReactFlowInstance["getViewport"]> } | null>(null);
+  const viewKey = ready && !narrow && layoutIdentity && canvas
+    ? JSON.stringify([cameraKey, layoutIdentity, inlineTeams, Math.round(canvas.width), Math.round(canvas.height)])
+    : null;
+  // Save before React Flow disposes its store. A different topology, frame
+  // size or selection should use the ordinary entry framing instead.
+  useLayoutEffect(() => {
+    const inst = rfRef.current;
+    if (!viewKey || !inst) return;
+    return () => {
+      if (positions.current && framed.current?.key === cameraKey)
+        positions.current.tree = { key: viewKey, viewport: beforeHighlight.current?.key === viewKey ? beforeHighlight.current.camera : inst.getViewport(), selected: selection.current };
+    };
+  }, [viewKey, cameraKey, positions]);
+  useEffect(() => {
+    const saved = beforeHighlight.current;
+    if (saved && !highlight && saved.key === viewKey) void rfRef.current?.setViewport(saved.camera);
+    if (!highlight || saved?.key !== viewKey) beforeHighlight.current = null;
+  }, [highlight, viewKey]);
   useEffect(() => {
     const inst = rfRef.current;
-    if (!ready || !inst || !layoutIdentity || !canvas) return;
+    if (!viewKey || !inst || !canvas) return;
     const relayout = framed.current?.key !== cameraKey;
     const preserveView = !relayout && framed.current?.fit === fit;
     if (preserveView && !selection.current && !foldedTeam) return;
     const animate = framed.current !== null && relayout && animateMotion;
     const frame = requestAnimationFrame(() => {
+      const saved = !framed.current && positions.current?.tree;
       framed.current = { key: cameraKey, fit };
-      if (preserveView) revealNode(inst, wrapperRef.current, foldedTeam ?? selection.current!);
+      if (saved && saved.key === viewKey && (!selection.current || selection.current === saved.selected)) {
+        void inst.setViewport(saved.viewport);
+      } else if (preserveView) revealNode(inst, wrapperRef.current, foldedTeam ?? selection.current!);
       else {
         const zoom = Math.max(READABLE_ZOOM, minZoom);
         const w = layout!.width * zoom, h = layout!.height * zoom;
@@ -423,7 +447,7 @@ export function AgentGraphCanvas({
       setShown(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, layoutIdentity, cameraKey, fit, foldedTeam, canvas, minZoom, animateMotion, selectedId, rootId, inlineTeams, card.width, card.height]);
+  }, [viewKey, positions, cameraKey, fit, foldedTeam, canvas, minZoom, animateMotion, selectedId, rootId, inlineTeams, card.width, card.height]);
   const select = useCallback((id: string) => { if (topology.agentIds.includes(id)) { onSelect?.(id); wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }); } }, [topology, onSelect]);
   const handleInit = useCallback((inst: ReactFlowInstance) => {
     rfRef.current = inst;
@@ -469,6 +493,7 @@ export function AgentGraphCanvas({
   useEffect(() => { const at = phoneNodes.findIndex(node => node.id === selectedId); if (at >= 0) setPhonePage(Math.floor(at / PHONE_PAGE)); }, [selectedId]);
   useEffect(() => { if (!narrow || !selectedId) return; const frame = requestAnimationFrame(() => wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" })); return () => cancelAnimationFrame(frame); }, [selectedId, phonePage, narrow]);
   const first = Math.min(phonePage * PHONE_PAGE, Math.max(0, Math.ceil(nodes.length / PHONE_PAGE) - 1) * PHONE_PAGE);
+  useGraphScroll(wrapperRef, "phone", narrow ? JSON.stringify(readingOrder.current.slice(first, first + PHONE_PAGE)) : null);
   const light = (status: AttentionStatus) => {
     const lit = toggle(status);
     if (!lit) return;
@@ -479,7 +504,14 @@ export function AgentGraphCanvas({
     if (groups.size) setCollapsed(current => [...groups].some(group => current.has(group)) ? new Set([...current].filter(group => !groups.has(group))) : current);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (narrow) { wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(phoneNodes[target]?.id ?? "")}"]`)?.scrollIntoView({ block: "nearest" }); return; }
-      void rfRef.current?.fitView({ nodes: ids.map(id => ({ id })), padding: `${FIT_PADDING * 4}px`, minZoom: READABLE_ZOOM, maxZoom: 1, duration: animateMotion ? tokenMilliseconds("--duration-base", wrapperRef.current) : 0 });
+      const inst = rfRef.current;
+      if (!inst || !viewKey || !canvas) return;
+      const camera = inst.getViewport();
+      const bounds = inst.getNodesBounds(ids);
+      const left = bounds.x * camera.zoom + camera.x, top = bounds.y * camera.zoom + camera.y;
+      if (left >= 0 && top >= 0 && left + bounds.width * camera.zoom <= canvas.width && top + bounds.height * camera.zoom <= canvas.height) return;
+      beforeHighlight.current ??= { key: viewKey, camera };
+      void inst.fitView({ nodes: ids.map(id => ({ id })), padding: `${FIT_PADDING * 4}px`, minZoom: READABLE_ZOOM, maxZoom: 1, duration: animateMotion ? tokenMilliseconds("--duration-base", wrapperRef.current) : 0 });
     }));
   };
   const caption = <StatusCaption nodes={nodes} groups={attention} highlight={highlight} onHighlight={light} />;
@@ -539,6 +571,7 @@ export function AgentGraphCanvas({
         edgeTypes={EDGE_TYPES}
         colorMode={colorMode}
         onInit={handleInit}
+        onMoveStart={event => { if (event) beforeHighlight.current = null; }}
         onNodeClick={handleNodeClick}
         onNodeMouseEnter={handleNodeEnter}
         proOptions={PRO_OPTIONS}

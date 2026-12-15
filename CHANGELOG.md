@@ -1,5 +1,6 @@
 ## 4.0.53
 
+- Keep the tree’s pan and zoom and each list’s scroll position when switching layouts or returning from the timeline. Changing the team or canvas size still frames the new view.
 - Select the running count in Tree, Grid or Hub to find the sessions open at the displayed time. Highlights clear when the last match disappears.
 - `AgentGraph` accepts `renderAgentSeat` for the harness and model alongside the agent’s own identity. The default is plain text. Both presentations retain the accessible names and prices.
 
