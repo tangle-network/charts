@@ -461,7 +461,7 @@
   /* A labelled price needs the full second line at 320px. Keep the
      state with the name instead of truncating "list price" or "billed". */
   .fw-root .fw-row[data-cost-basis] :is(.fw-row-state, .fw-quiet) { position: static; flex: none; }
-  .fw-root .fw-row[data-cost-basis] .fw-end,
+  .fw-root .fw-row[data-cost-basis] .fw-end { max-width: calc(100% - 12px); }
   .fw-root .fw-view-agents .fw-agent-row:not(:has(.fw-quiet)) .fw-end { max-width: calc(100% - 12px); }
   .fw-root-spans .fw-time { display: block; grid-column: 2; position: absolute; top: -12px; left: var(--fw-progress); transform: translateX(calc(-1 * var(--fw-progress))); width: max-content; max-width: 100%; background: var(--fw-surface); }
   .fw-root .fw-playback { position: relative; padding: 12px 8px 8px; }
