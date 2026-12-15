@@ -1,3 +1,7 @@
+## 4.0.46
+
+- In the team tree, a screen reader announces who assigned each worker on desktop as well as on a phone. The relationship comes from a recorded delegation.
+
 ## 4.0.45
 
 - Agent graphs and timelines distinguish list prices from billed amounts. A partial reading rounds down so its displayed minimum never exceeds the recorded amount.
