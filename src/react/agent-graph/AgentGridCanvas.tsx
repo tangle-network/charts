@@ -67,7 +67,7 @@ export function AgentGridCanvas({ nodes, edges, selectedId, onSelect, className,
     return <div className={`agent-graph flex items-center justify-center rounded-lg border border-border border-dashed p-4 text-center text-muted-foreground text-xs ${className ?? ""}`}>{emptyState ?? "No agents yet"}</div>;
   }
   return (
-    <div ref={root} className={`agent-graph ag-live${live ? "" : " ag-topology"} relative flex flex-col ${className ?? ""}`} data-layout="grid" data-highlight={highlight ?? undefined}>
+    <div ref={root} className={`agent-graph ag-live${live ? "" : " ag-topology"} relative flex flex-col ${className ?? ""}`} data-layout="grid" data-highlight={highlight} data-historical={(!live && now != null) || undefined}>
       <StatusCaption nodes={nodes} groups={groups} highlight={highlight} onHighlight={status => {
         const lit = toggle(status);
         const first = lit && ordered.find(agent => lit.has(agent.id));

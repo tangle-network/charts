@@ -144,7 +144,6 @@ export function AgentGraphCanvas({
   const [hovered, setHovered] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const hideDetails = useCallback((open?: boolean) => { if (!open) setHovered(null); }, []);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const [phonePage, setPhonePage] = useState(0);
   const { groups: attention, highlight, toggle } = useAgentHighlight(nodes, clock);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [canvas, measureCanvas] = useCanvasSize();
@@ -409,6 +408,9 @@ export function AgentGraphCanvas({
         positions.current.tree = { key: viewKey, viewport: beforeHighlight.current?.key === viewKey ? beforeHighlight.current.camera : inst.getViewport(), selected: selection.current };
     };
   }, [viewKey, cameraKey, positions]);
+  // React Activity retains refs while disconnecting the canvas and resetting
+  // its store. Reframe from the saved position when the pane is shown again.
+  useLayoutEffect(() => () => { framed.current = null; }, []);
   useEffect(() => {
     const saved = beforeHighlight.current;
     if (saved && !highlight && saved.key === viewKey) void rfRef.current?.setViewport(saved.camera);
@@ -490,10 +492,15 @@ export function AgentGraphCanvas({
     activityRank(a) - activityRank(b) || Number(b.id === rootId) - Number(a.id === rootId));
   readingOrder.current = [...readingOrder.current.filter(id => byId.has(id)), ...added.map(agent => agent.id)];
   const phoneNodes = readingOrder.current.map(id => byId.get(id)!);
+  const rosterKey = JSON.stringify(readingOrder.current);
+  const [phonePage, setPhonePage] = useState(() => {
+    const saved = positions.current?.phone;
+    return saved?.key === rosterKey ? saved.page : 0;
+  });
   useEffect(() => { const at = phoneNodes.findIndex(node => node.id === selectedId); if (at >= 0) setPhonePage(Math.floor(at / PHONE_PAGE)); }, [selectedId]);
   useEffect(() => { if (!narrow || !selectedId) return; const frame = requestAnimationFrame(() => wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" })); return () => cancelAnimationFrame(frame); }, [selectedId, phonePage, narrow]);
   const first = Math.min(phonePage * PHONE_PAGE, Math.max(0, Math.ceil(nodes.length / PHONE_PAGE) - 1) * PHONE_PAGE);
-  useGraphScroll(wrapperRef, "phone", narrow ? JSON.stringify(readingOrder.current.slice(first, first + PHONE_PAGE)) : null);
+  useGraphScroll(wrapperRef, "phone", narrow ? rosterKey : null, first / PHONE_PAGE);
   const light = (status: AttentionStatus) => {
     const lit = toggle(status);
     if (!lit) return;
@@ -534,6 +541,7 @@ export function AgentGraphCanvas({
       onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget) && (event.relatedTarget as HTMLElement | null)?.id !== detailsId) hideDetails(); }}
       data-layout={narrow ? "list" : layout && shown ? "ready" : "pending"}
       data-highlight={highlight ?? undefined}
+      data-historical={historical || undefined}
       data-columns={layout?.columns}
     >
       {caption}

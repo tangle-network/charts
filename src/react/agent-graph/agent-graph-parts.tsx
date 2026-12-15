@@ -52,6 +52,14 @@ export function cardBorder(status: AgentGraphStatus) {
 }
 
 /** The words a reader without the picture receives for one agent. */
+/** The newest public event describes an observation, never an inferred state. */
+export function latestAction(agent: AgentGraphNode): string | undefined {
+  if (agent.status !== "running") return;
+  const event = agent.events?.at(-1);
+  if (!event?.label.trim()) return;
+  return `Last · ${event.label.trim()}`;
+}
+
 export function agentDescription(agent: AgentGraphNode, parentLabel?: string, tokens = fmtTokenTotal(agent.tokens)): string {
   const cost = knownCost(agent);
   return [
@@ -61,6 +69,7 @@ export function agentDescription(agent: AgentGraphNode, parentLabel?: string, to
     agent.harness,
     agent.model,
     agentStatus(agent.status).label,
+    latestAction(agent),
     agent.turn,
     agent.result !== agent.turn && agent.result,
     recordedWork(agent),
@@ -174,6 +183,8 @@ export function AgentCardView({
   const tokens = fmtTokenTotal(agent.tokens), cost = knownCost(agent);
   // Keep the name independent of the width of a labelled price.
   const footer = !handles && agent.costBasis && cost;
+  // The small fixed tree reserves its last line for usage or a quiet notice.
+  const action = !quiet && !(handles && (tokens || (agent.costBasis && cost))) && latestAction(agent);
   const respond = !historical && agent.status === "needs-you";
   const price = !footer && cost && <span data-agent-price={agent.costBasis ? "" : undefined} className="text-[13px] text-muted-foreground tabular-nums whitespace-nowrap" title={cost}>{cost}</span>;
   return <div data-status={agent.status} data-activity={quiet ? "quiet" : undefined} data-selected={selected || undefined}
@@ -190,6 +201,7 @@ export function AgentCardView({
     {identity && <p data-agent-identity="" className="m-0 truncate text-[13px] leading-[18px] text-muted-foreground" title={identity}>
       <AgentSeat agent={agent}>{identity}</AgentSeat>
     </p>}
+    {action && <p data-agent-latest="" className="m-0 truncate text-[13px] leading-[18px] text-muted-foreground" title={action}>{action}</p>}
     {said && <p className={`m-0 text-[13px] leading-4 ${whole ? "line-clamp-none" : "line-clamp-2"}`} style={{ ...(whole ? { overflowWrap: "anywhere" as const } : {}) }} title={said}>{said}</p>}
     {(quiet || (tokens && !footer) || (price && agent.costBasis) || respond) && <div className="mt-auto flex flex-wrap items-center justify-between gap-1 text-[13px]">
       {agent.costBasis && price}

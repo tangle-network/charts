@@ -163,9 +163,12 @@
 .ag-topology .ag-agent-card { background: var(--ag-surface); }
 .ag-topology .ag-agent-card[data-selected] { background: hsl(var(--hsl-raised-2)); }
 .ag-topology .react-flow__node-agentFrame .react-flow__handle-left { top: 40px; }
-.agent-graph[data-highlight] :is(.react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-list > li, .ag-grid > li) { transition: opacity var(--motion-control); }
-.agent-graph[data-highlight="failed"] :is(.react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-list > li, .ag-grid > li):not(:has([data-status="failed"])),
-.agent-graph[data-highlight="running"] :is(.react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-list > li, .ag-grid > li):not(:has([data-status="running"])),
-.agent-graph[data-highlight="needs-you"] :is(.react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-list > li, .ag-grid > li):not(:has([data-status="needs-you"])),
-.agent-graph[data-highlight="quiet"] :is(.react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-list > li, .ag-grid > li):not(:has([data-activity="quiet"])) { opacity: .3; }
+.agent-graph[data-historical] .ag-running-dot { animation: none !important; }
+.agent-graph[data-highlight="failed"] :is(.ag-agent-card, .ag-live-card)[data-status="failed"],
+.agent-graph[data-highlight="running"] :is(.ag-agent-card, .ag-live-card)[data-status="running"],
+.agent-graph[data-highlight="needs-you"] :is(.ag-agent-card, .ag-live-card)[data-status="needs-you"],
+.agent-graph[data-highlight="quiet"] :is(.ag-agent-card, .ag-live-card)[data-activity="quiet"] {
+  box-shadow: inset 0 0 0 2px var(--brand-primary);
+  background: color-mix(in oklab, var(--brand-primary) 9%, var(--ag-surface));
+}
 .ag-status-button[aria-pressed="true"] { background: color-mix(in oklab, currentColor 14%, transparent); border-color: currentColor; }

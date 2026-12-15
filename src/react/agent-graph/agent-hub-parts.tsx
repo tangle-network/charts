@@ -84,7 +84,7 @@ export function HubNode({ entity, parentLabel, shortCaption, x, y, tile, dimmed,
   const price = entity.agent?.costBasis ? knownCost(entity.agent) : undefined;
   const caption = sub ? toolLabel(sub) : undefined;
   const label = [
-    entity.label, parentLabel && `assigned by ${parentLabel}`, sub, price,
+    entity.label, parentLabel && `assigned by ${parentLabel}`, entity.agent?.harness, entity.agent?.model, sub, price,
     entity.status === "needs-you" ? "needs you" : entity.status,
   ].filter(Boolean).join(", ");
   return (
