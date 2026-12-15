@@ -257,6 +257,17 @@ try {
   assert.deepEqual(labels.cut, [], `step label parts cut or past their step: ${JSON.stringify(labels.cut.slice(0, 5))}`)
   assert.equal(labels.ellipsis, 0, 'a step label part ellipsizes')
   assert.deepEqual(labels.low, [], `step label ink under 4.5:1: ${JSON.stringify(labels.low.slice(0, 5))}`)
+  // The recorded 412 ms model step overlaps a shell call. Both the visible
+  // bar and its card cover 61,394–91,825 ms, including the overlap once.
+  const combined = '2 steps · 30s · Model, bash'
+  const band = page.getByRole('img', { name: combined, exact: true })
+  await band.hover({ timeout: 5000 })
+  await page.getByRole('tooltip').getByText(combined, { exact: true }).waitFor({ timeout: 5000 })
+  await band.click()
+  await page.getByRole('dialog', { name: combined, exact: true }).getByText(combined, { exact: true }).waitFor({ timeout: 5000 })
+  await page.keyboard.press('Escape')
+  await page.mouse.move(0, 0)
+  checks.groupedSteps = 'PASS'
   // Every filled agent dot is an outcome the legend shows (critique gate A2): the set of drawn dot colours is within the legend's.
   const dots = await page.evaluate(() => {
     const fill = el => getComputedStyle(el).backgroundColor

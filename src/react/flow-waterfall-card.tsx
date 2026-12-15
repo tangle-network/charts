@@ -25,6 +25,8 @@ export interface SpanCardProps {
   renderIcon?: (span: FlowSpan) => ReactNode
   /** The agent timeline's card: three lines, the agent and how it ended, its time, cost and model, then why it failed or what it did last. */
   compact?: boolean
+  /** What the compact card's timeline mark covers when several steps share a bar. */
+  groupLabel?: string
 }
 
 const count = (n: number, unit: string) => <span title={`${n.toLocaleString()} ${unit}`}>{formatCount(n)} {unit}</span>
@@ -70,14 +72,14 @@ export function AgentFacts({ facts = [], tools = [], className = 'fw-card-table'
 }
 
 /** The span card: what ran, for how long, on what tokens and at what recorded cost, then its input and output. */
-export function SpanCard({ id, row, agent, clockMs, mode, onClose, renderIcon, compact }: SpanCardProps) {
+export function SpanCard({ id, row, agent, clockMs, mode, onClose, renderIcon, compact, groupLabel }: SpanCardProps) {
   const span = row.span
   const failure = spanFact(span, 'Failure')
   const state = runStatus(span.status ?? 'unknown')
   const meta = statusMeta(state)
   const owner = agent && agent.id !== row.id ? agent : undefined
   const frame = {
-    id, 'data-mode': mode, role: { hover: 'tooltip', pinned: 'dialog', docked: 'region' }[mode], 'aria-label': mode === 'hover' ? undefined : `${span.name} details`, style: { '--fw-status': `var(${meta.token})` } as CSSProperties,
+    id, 'data-mode': mode, role: { hover: 'tooltip', pinned: 'dialog', docked: 'region' }[mode], 'aria-label': mode === 'hover' ? undefined : groupLabel ?? `${span.name} details`, style: { '--fw-status': `var(${meta.token})` } as CSSProperties,
     onKeyDown: (event: { key: string; stopPropagation: () => void }) => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } },
   }
   const close = mode === 'pinned' && <button type="button" className="fw-icon-button fw-card-close" aria-label="Close details" onClick={onClose} autoFocus><CloseGlyph /></button>
@@ -102,7 +104,8 @@ export function SpanCard({ id, row, agent, clockMs, mode, onClose, renderIcon, c
           {close}
         </div>
         {facts && <p className="fw-card-line" title={facts}>{facts}</p>}
-        {reason || failedStep ? <p className="fw-card-error" title={reason ?? failedStep}>{reason ?? failedStep}</p> : team ? <p className="fw-card-line">{team}</p> : last ? <p className="fw-card-line" title={last}>{last}</p> : null}
+        {groupLabel ? <p className="fw-card-line" title={groupLabel}>{groupLabel}</p>
+          : reason || failedStep ? <p className="fw-card-error" title={reason ?? failedStep}>{reason ?? failedStep}</p> : team ? <p className="fw-card-line">{team}</p> : last ? <p className="fw-card-line" title={last}>{last}</p> : null}
       </div>
     )
   }

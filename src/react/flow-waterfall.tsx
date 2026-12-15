@@ -12,7 +12,7 @@ import {
   traceAt, visibleFlowWaterfallRows,
 } from './flow-waterfall-model.js'
 import { HoverCard, HoverCardContent } from '@tangle-network/ui/primitives/hover-card'
-import type { FlowView } from './flow-waterfall-row.js'
+import { type FlowView, segmentText } from './flow-waterfall-row.js'
 import { type ViewWindow, useZoomWindow } from './flow-waterfall-time.js'
 export type { FlowView } from './flow-waterfall-row.js'
 const LANE_PAD = 12
@@ -105,7 +105,7 @@ function useHostable<T>(value: T | undefined, onChange: ((next: T) => void) | un
   return [current, set] as const
 }
 /** The inspected span and its real DOM anchor; UI owns floating geometry and hover intent. */
-interface CardState { target: string; pinned: boolean; anchor: { contextElement: HTMLElement; getBoundingClientRect: () => DOMRect } }
+interface CardState { target: string; lane?: string; pinned: boolean; anchor: { contextElement: HTMLElement; getBoundingClientRect: () => DOMRect } }
 /** The value at least half of several agents share, if one does. */
 function usual(values: readonly (string | undefined)[]): string | undefined {
   const counts = new Map<string, number>()
@@ -319,10 +319,17 @@ export function FlowWaterfall({
   }
   latest.current.toggle = toggleNow
   const toggle = useCallback((row: FlowWaterfallRow) => latest.current.toggle(row), [])
-  const place = (target: string, element: HTMLElement, pinned: boolean, x?: number) => setCard({ target, pinned, anchor: {
-    contextElement: element,
-    getBoundingClientRect: () => { const rect = element.getBoundingClientRect(), row = element.closest(".fw-row")?.getBoundingClientRect() ?? rect; return DOMRect.fromRect({ x: (x ?? rect.left + 24) - 24, y: row.top, width: 0, height: row.height }) },
-  } })
+  const place = (target: string, element: HTMLElement, pinned: boolean, x?: number) => setCard({
+    target, pinned,
+    lane: element.matches('.fw-seg') ? element.closest<HTMLElement>('[data-span-id]')?.dataset.spanId : undefined,
+    anchor: {
+      contextElement: element,
+      getBoundingClientRect: () => {
+        const rect = element.getBoundingClientRect(), row = element.closest('.fw-row')?.getBoundingClientRect() ?? rect
+        return DOMRect.fromRect({ x: (x ?? rect.left + 24) - 24, y: row.top, width: 0, height: row.height })
+      },
+    },
+  })
   latest.current.inspect = (target, element, x) => { if (!card?.pinned) place(target, element, false, x) }
   const inspect = useCallback((target: string, element: HTMLElement, x?: number) => latest.current.inspect(target, element, x), [])
   latest.current.pin = (target, element, x) => {
@@ -388,6 +395,10 @@ export function FlowWaterfall({
   const shown = (row?: FlowWaterfallRow) => row && drawnRow(row, visible)
   const cardRow = shown(card ? byId.get(card.target) ?? visible.find(row => row.id === card.target) : undefined)
   const cardAgent = shown(ownerOf(cardRow))
+  // A grouped mark and its first step share an id. Resolve against the drawn
+  // lane on each update so zoom and replay never leave old totals in the card.
+  const lane = card?.lane ? visible.find(row => row.id === card.lane) : undefined
+  const group = lane?.own.find(mark => mark.id === card?.target && mark.count > 1)
   const moving = isLive || position !== null || playing
   const showCursor = moving || view === 'agents'
   const overviewMarks = useMemo(() => rows.filter(row => !row.parentId).flatMap(row => row.hasChildren ? row.segments : row.kind === 'pipeline' ? [] : [{ startMs: row.span.startMs, endMs: row.span.endMs, kind: row.ok ? 'tool' as const : 'failed' as const, tone: row.tone, id: row.id, count: 1, retry: false }]), [rows])
@@ -455,7 +466,8 @@ export function FlowWaterfall({
         onExpandAll={rows.some(row => row.hasChildren) ? () => setCollapsed(new Set()) : undefined}
         onCollapseAll={() => setCollapsed(new Set(rows.filter(row => row.hasChildren).map(row => row.id)))} />
       {card && cardRow && <HoverCardContent role="presentation" container={root.current} side={view === 'agents' ? 'top' : 'bottom'} align="start" collisionPadding={8} className="border-0 bg-transparent p-0 shadow-none" style={{ width: `min(${view === 'agents' ? 280 : 320}px, calc(100vw - 16px))`, maxHeight: "var(--radix-hover-card-content-available-height, calc(100vh - 16px))", overflowY: "auto", zIndex: 20, padding: 0, border: 0, background: "transparent", boxShadow: "none" }} onEscapeKeyDown={event => { event.preventDefault(); closeCard() }} onInteractOutside={event => { if (event.detail.originalEvent.type !== 'pointerdown') return; const target = event.detail.originalEvent.target; if (target instanceof Element && target.closest('.fw-bar, .fw-seg')) event.preventDefault(); else setCard(null) }}>
-        <SpanCard id={cardId} row={cardRow} agent={cardAgent} clockMs={clockMs} mode={card.pinned ? 'pinned' : 'hover'} onClose={closeCard} renderIcon={renderIcon} compact={view === 'agents'} />
+        <SpanCard id={cardId} row={cardRow} agent={cardAgent} clockMs={clockMs} mode={card.pinned ? 'pinned' : 'hover'} onClose={closeCard} renderIcon={renderIcon} compact={view === 'agents'}
+          groupLabel={group && lane && segmentText(group, lane.costBasis).label} />
       </HoverCardContent>}
       {view === 'spans' && playback}
       </>}

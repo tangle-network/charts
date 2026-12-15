@@ -276,8 +276,8 @@
 .fw-root .fw-seg-name { font-weight: 600; }
 .fw-root .fw-seg-chip { padding: 0 4px; border-radius: var(--radius-pill); background: color-mix(in oklab, currentColor 18%, transparent); font-weight: 600; font-variant-numeric: tabular-nums; }
 .fw-root .fw-seg-meta { font-variant-numeric: tabular-nums; }
+@container (width < 120px) { .fw-root .fw-seg-label { justify-content: center; } }
 @container (width < 40px) {
-  .fw-root .fw-seg-label { justify-content: center; }
   .fw-root .fw-seg-label > :not(.fw-seg-icon), .fw-root .fw-glyph + .fw-seg-label { display: none; }
 }
 @container (max-width: 24px) { .fw-root .fw-seg-label { display: none; } }
