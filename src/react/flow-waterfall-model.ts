@@ -18,6 +18,8 @@ export interface FlowSegment {
   alt?: boolean
   /** The first merged span's name, e.g. a tool's: shown in the segment's tooltip, and in the bar when one step fits it. */
   name?: string
+  /** First two activities in a combined mark, in time order. */
+  examples?: [string, string]
   /** The tool every merged step shares (the name before " · "); undefined once the merged steps differ. */
   tool?: string
   /** What the merged steps cost, when any of them recorded a cost. */
@@ -134,6 +136,7 @@ function mergeSegments(marks: FlowSegment[], gapMs: number, cap = 240): FlowSegm
         const share = covered.get(last) ?? { model: last.kind === 'model' ? last.endMs - last.startMs : 0, tool: last.kind === 'tool' ? last.endMs - last.startMs : 0 }
         share[mark.kind === 'model' ? 'model' : 'tool'] += width
         covered.set(last, share)
+        if (last.count === 1) last.examples = [stepName(last), stepName(mark)]
         last.endMs = Math.max(last.endMs, mark.endMs)
         last.count += mark.count
         if (last.tool !== mark.tool) last.tool = undefined
@@ -277,6 +280,8 @@ function sumTokens(rows: readonly FlowWaterfallRow[]): TokenCounts | undefined {
   }
   return out
 }
+
+const stepName = (step: FlowSegment) => workKind(step) === 'model' ? 'Model' : step.tool || step.name || 'Tool'
 
 function segmentOf(row: FlowWaterfallRow): FlowSegment {
   return {

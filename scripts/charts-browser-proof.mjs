@@ -190,10 +190,25 @@ try {
   await page.screenshot({ path: `${output}/healthy-desktop-dark.png`, fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: `${output}/healthy-phone-dark.png`, fullPage: true })
+  // The playhead can cross any label. Its 9 px handle, 2 px bottom
+  // offset and 2 px halo must fit below the text at every position.
+  const checkClock = async selector => {
+    const gap = await page.locator(selector).first().evaluate(tick => {
+      const track = tick.closest('.fw-axis-track')
+      const cursor = track.querySelector('.fw-cursor-handle')
+      const top = cursor ? cursor.getBoundingClientRect().top - 2 : track.getBoundingClientRect().bottom - 13
+      return top - tick.getBoundingClientRect().bottom
+    })
+    assert.ok(gap >= 2, `The playhead needs space below ${selector}, got ${gap}px`)
+  }
+  await story('clock-precision')
+  await checkClock('.fw-tick-utc')
   await page.setViewportSize({ width: 1100, height: 900 })
   // A host's brand mark (renderIcon) sits on the agent row's second line, inside the row, never spilling into the next.
   await story('host-marks')
   await page.locator('[data-host-mark]').first().waitFor({ timeout: 10_000 })
+  await checkClock('.fw-tick')
+  checks.clockClearance = 'PASS'
   const hostMarks = await page.evaluate(() => [...document.querySelectorAll('.fw-view-agents .fw-row')].flatMap(row => {
     const box = row.getBoundingClientRect(), mark = row.querySelector('[data-host-mark]')?.getBoundingClientRect()
     return mark ? [{ top: mark.top - box.top, bottom: box.bottom - mark.bottom }] : []
@@ -224,9 +239,24 @@ try {
     const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05) }
     const out = { cut: [], ellipsis: 0, low: [], shown: 0 }
     for (const label of document.querySelectorAll('.fw-view-agents .fw-seg-label')) {
-      if (getComputedStyle(label).display === 'none') continue
       const box = label.getBoundingClientRect(), seg = label.closest('.fw-seg')
-      const visible = [...label.children].filter(part => part.getBoundingClientRect().top < box.top + 8)
+      // The profile reader audits every text range, including extra parts on
+      // the next flex line. A narrow step still needs a complete accessible name.
+      if (seg.title && seg.getAttribute('aria-label') !== seg.title) throw Error('Missing full step label')
+      if (seg.querySelector('[data-glyph=fail]') && !seg.title.includes('Failed')) throw Error('Missing failed state')
+      if (seg.querySelector('[data-glyph=retry]') && !seg.title.includes('Retry')) throw Error('Missing retry state')
+      if (getComputedStyle(label).display === 'none') continue
+      const visible = []
+      for (const part of label.children) {
+        const bounds = part.getBoundingClientRect()
+        if (!bounds.width) continue
+        const range = document.createRange()
+        range.selectNodeContents(part)
+        for (const line of range.getClientRects()) {
+          if (line.width && (line.left < box.left - 1 || line.right > box.right + 1)) out.cut.push(part.textContent)
+        }
+        if (bounds.top < box.top + 8) visible.push(part)
+      }
       for (const part of visible) {
         const r = part.getBoundingClientRect()
         if (r.right > box.right + 0.5 || r.right > seg.getBoundingClientRect().right) out.cut.push(`${seg.innerText.slice(0, 30)} ${Math.round(r.right - box.right)}px`)
@@ -244,6 +274,21 @@ try {
   assert.deepEqual(labels.cut, [], `step label parts cut or past their step: ${JSON.stringify(labels.cut.slice(0, 5))}`)
   assert.equal(labels.ellipsis, 0, 'a step label part ellipsizes')
   assert.deepEqual(labels.low, [], `step label ink under 4.5:1: ${JSON.stringify(labels.low.slice(0, 5))}`)
+  // The recorded 412 ms model step overlaps a shell call. Both the visible
+  // bar and its card cover 61,394–91,825 ms, including the overlap once.
+  const combined = '2 steps · 30s · Model, bash'
+  const band = page.getByRole('img', { name: combined, exact: true })
+  await band.hover({ timeout: 5000 })
+  await page.getByRole('tooltip').getByText(combined, { exact: true }).waitFor({ timeout: 5000 })
+  await band.click()
+  const groupCard = page.getByRole('dialog', { name: combined, exact: true })
+  await groupCard.getByText(combined, { exact: true }).waitFor({ timeout: 5000 })
+  await groupCard.getByRole('button', { name: 'Close details' }).focus()
+  await page.keyboard.press('Escape')
+  await groupCard.waitFor({ state: 'hidden', timeout: 5000 })
+  assert.ok(await band.evaluate(node => node.closest('[role=row]') === document.activeElement), 'Escape should return to the visible lane')
+  await page.mouse.move(0, 0)
+  checks.groupedSteps = 'PASS'
   // Every filled agent dot is an outcome the legend shows (critique gate A2): the set of drawn dot colours is within the legend's.
   const dots = await page.evaluate(() => {
     const fill = el => getComputedStyle(el).backgroundColor

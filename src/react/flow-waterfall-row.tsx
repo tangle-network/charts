@@ -46,15 +46,24 @@ export interface RowProps extends RowEvents {
   expanded?: boolean
 }
 
+export function segmentText(mark: FlowSegment, basis: FlowWaterfallRow['costBasis']) {
+  const duration = Number.isFinite(mark.endMs) ? formatSpanDuration(mark.endMs - mark.startMs) : ''
+  const cost = mark.costUsd !== undefined && (mark.costUsd > 0 || basis === 'billed') ? formatTraceCost(mark.costUsd, basis, mark.costBound) : ''
+  const name = toolLabel((mark.count === 1 ? mark.name : mark.tool) ?? '')
+  const subject = mark.count === 1 ? name : name ? `${name} ×${mark.count}` : `${mark.count} steps`
+  const examples = !mark.tool && mark.examples ? mark.examples.map(toolLabel).join(', ') + (mark.count > 2 ? ` +${mark.count - 2} more` : '') : ''
+  const label = [subject, mark.retry && 'Retry', mark.kind === 'failed' && 'Failed', duration, cost, examples]
+    .filter(Boolean).join(' · ')
+  return { duration, cost, name, label }
+}
+
 function Segment({ mark, events, agentView, basis }: { mark: FlowSegment; basis: FlowWaterfallRow['costBasis']; events: RowEvents; agentView: boolean }) {
   const glyph = mark.kind === 'failed' ? 'fail' : mark.retry ? 'retry' : null
   const model = workKind(mark) === 'model'
-  const name = model ? undefined : toolLabel((mark.count === 1 ? mark.name : mark.tool) ?? '') || undefined
-  const duration = Number.isFinite(mark.endMs) ? formatSpanDuration(mark.endMs - mark.startMs) : ''
-  const cost = mark.costUsd !== undefined && (mark.costUsd > 0 || basis === 'billed') ? formatTraceCost(mark.costUsd, basis, mark.costBound) : ''
-  const meta = [duration, cost].filter(Boolean).join(' · ')
+  const { duration, cost, name: tool, label } = segmentText(mark, basis)
+  const name = model ? undefined : tool
   return <span className={`fw-seg fw-seg-${mark.kind}${mark.alt ? ' fw-seg-alt' : ''}`} data-tone={toneKey(mark.tone)} data-model={model || undefined} style={at(mark.startMs, mark.endMs)}
-    title={mark.name ? `${toolLabel(mark.name)}${mark.count > 1 ? ` +${mark.count - 1} more` : ''}${meta ? ` · ${meta}` : ''}` : undefined}
+    title={label} role={agentView && label ? 'img' : undefined} aria-label={agentView ? label : undefined}
     onPointerEnter={agentView ? event => events.onInspect(mark.id, event.currentTarget, event.clientX) : undefined}
     onClick={agentView ? event => { event.stopPropagation(); events.onPin(mark.id, event.currentTarget, event.clientX) } : undefined}>
     {glyph && <span className="fw-glyph" data-glyph={glyph}>{glyph === 'fail' ? <FailGlyph /> : <RetryGlyph />}</span>}
