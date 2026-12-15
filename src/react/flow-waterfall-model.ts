@@ -217,7 +217,8 @@ export function flowWaterfallRows(trace: FlowTrace, resolutionMs?: number): Flow
     const tokens = own ? { prompt: reportedCount(row.span.promptTokens), completion: reportedCount(row.span.completionTokens), cached: reportedCount(row.span.cachedTokens) } : sumTokens(kids)
     if (tokens) row.tokens = tokens
     if (row.hasChildren && costKnown && prices.length) {
-      const total = priceSum(prices)
+      // An unfinished row's remaining work is not priced yet, so its total is a floor.
+      const total = priceSum(spanRunning(row.span) ? [...prices, {}] : prices)
       row.rollupCostUsd = total.costUsd
       row.rollupCostBound = total.costBound
     }

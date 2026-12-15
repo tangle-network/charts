@@ -160,6 +160,29 @@ it("keeps an exact completed charge while the replay total is a lower bound", ()
   expect(label()).toContain("≥$0.58 billed");
 });
 
+it("keeps an unfinished agent's total a lower bound between its priced steps", () => {
+  // Replay pauses after the worker and the lead's first call finish, before the lead's second call starts.
+  const run: FlowTrace = {
+    totalMs: 3000, costBasis: "billed",
+    spans: [
+      { id: "lead", name: "Lead", kind: "pipeline", startMs: 0, endMs: 3000, status: "done" },
+      { id: "worker", parentId: "lead", name: "Worker", kind: "pipeline", startMs: 0, endMs: 1000, status: "done" },
+      { id: "worker#0", parentId: "worker", name: "Call", kind: "model", startMs: 0, endMs: 1000, status: "done", costUsd: 1 },
+      { id: "lead#0", parentId: "lead", name: "Call", kind: "model", startMs: 1000, endMs: 1200, status: "done", costUsd: 1 },
+      { id: "lead#1", parentId: "lead", name: "Call", kind: "model", startMs: 2000, endMs: 3000, status: "done", costUsd: 1 },
+    ],
+  };
+  const draw = (position: number) => <FlowWaterfall trace={run} position={position} summary={false} />;
+  const ui = render(draw(1500));
+  const label = (id: string) => ui.container.querySelector(`[data-span-id="${id}"] .fw-duration`)?.textContent;
+  expect(label("lead")).toContain("Σ ≥$2.00 billed");
+  expect(label("worker")).toContain("$1.00 billed");
+  expect(label("worker")).not.toContain("≥");
+  ui.rerender(draw(3000));
+  expect(label("lead")).toContain("Σ $3.00 billed");
+  expect(label("lead")).not.toContain("≥");
+});
+
 it("restores the price and duration after jumping over a completed step in either direction", () => {
   const run: FlowTrace = {
     totalMs: 3000, costBasis: "list",
