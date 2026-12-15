@@ -63,12 +63,13 @@ export function AgentGridCanvas({ nodes, edges, selectedId, onSelect, className,
       <ul className="ag-grid ag-graph-viewport" aria-label="Agents">
         {ordered.map((agent, index) => {
           const selected = selectedId === agent.id, parentLabel = byId.get(parentOf.get(agent.id) ?? "")?.label, open = onSelect ? () => onSelect(agent.id) : undefined;
+          const description = agentDescription(agent, parentLabel);
           return <li key={agent.id}>
-            <div role="button" tabIndex={0} aria-pressed={selected} aria-label={agentDescription(agent)} data-agent-id={agent.id} className="ag-phone-select"
+            <div role="button" tabIndex={0} aria-pressed={selected} aria-label={description} data-agent-id={agent.id} className="ag-phone-select"
               onClick={open} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); open?.(); } else move(event, index); }}>
               {live
-                ? <LiveAgentCardView agent={agent} parentLabel={parentLabel} selected={selected} now={clock} renderEventIcon={renderEventIcon} onOpen={open} whole={wholeClaims} />
-                : <AgentCardView agent={agent} historical={now != null} parentLabel={parentLabel} selected={selected} now={clock} direction="TB" onOpen={open} whole={wholeClaims} />}
+                ? <LiveAgentCardView agent={agent} description={description} parentLabel={parentLabel} selected={selected} now={clock} renderEventIcon={renderEventIcon} onOpen={open} whole={wholeClaims} />
+                : <AgentCardView agent={agent} description={description} historical={now != null} parentLabel={parentLabel} selected={selected} now={clock} direction="TB" onOpen={open} whole={wholeClaims} />}
             </div>
           </li>;
         })}

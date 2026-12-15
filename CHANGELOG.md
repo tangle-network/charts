@@ -1,3 +1,7 @@
+## 4.0.50
+
+- In the agent grid, screen readers and card tooltips identify who assigned each worker, including workers with identical names on different teams.
+
 ## 4.0.49
 
 - The agent timeline centers a single icon on narrow steps. Wider steps show whole labels as space permits. Screen readers get the step name, duration and recorded price even when the text does not fit.
