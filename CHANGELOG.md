@@ -1,3 +1,8 @@
+## 4.0.53
+
+- Select the running count in Tree, Grid or Hub to find the sessions open at the displayed time. Highlights clear when the last match disappears.
+- `AgentGraph` accepts `renderAgentSeat` for the harness and model alongside the agent’s own identity. The default is plain text. Both presentations retain the accessible names and prices.
+
 ## 4.0.52
 
 - `Events` accepts an optional cursor. Pick a point by touch or mouse and use the arrow keys to reach each record, including records that share a timestamp. Enter opens the selected record when the host provides an action.

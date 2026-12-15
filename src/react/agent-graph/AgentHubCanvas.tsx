@@ -3,7 +3,7 @@ import { HoverCard } from "@tangle-network/ui/primitives/hover-card";
 
 import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentGraphEdge, AgentGraphNode } from "./agent-graph-layout";
-import { recordedWork } from "./agent-graph-parts";
+import { recordedWork, useAgentHighlight } from "./agent-graph-parts";
 import { AGENT_HUB_CSS } from "./agent-hub-css";
 import {
   type AgentGraphCall, type AgentGraphTool, hubFrame, layoutHub, orthogonalPath, YOU_ID,
@@ -214,9 +214,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const cost = comparable ? nodes.reduce((sum, n) => sum + n.costUsd!, 0) : undefined;
   const priced = nodes.filter(n => n.costBasis && n.costUsd != null && Number.isFinite(n.costUsd) &&
     (n.costUsd > 0 || n.costUsd === 0 && n.costBasis === "billed")).length;
-  const [highlight, setHighlight] = useState<"needs-you" | "failed" | "quiet" | null>(null);
-  const attention = (["needs-you", "failed", "quiet"] as const).map(status => ({ status, ids: new Set(nodes.filter(n => status === "quiet" ? agentQuietActivity(n, now) : n.status === status).map(n => n.id)) })).filter(group => group.ids.size);
-  const lit = highlight ? attention.find(group => group.status === highlight)?.ids : undefined;
+  const { groups: attention, highlight, toggle, lit } = useAgentHighlight(nodes, now);
 
   const openNode = (id: string, invoker?: HTMLButtonElement) => {
     if (external && entities.get(id)?.agent) {
@@ -274,8 +272,11 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
       <style>{AGENT_HUB_CSS}</style>
       <header className="ag-head">
         <span className="ag-title"><span className="ag-title-mark" aria-hidden />{title}</span>
-        {/* One control per state that needs a reader ("8 failed"); pressing it lights those agents and dims the rest. */}
-        {attention.map(group => <button type="button" key={group.status} aria-pressed={highlight === group.status} className={`ag-chip ag-chip-${group.status === "quiet" ? "waiting" : group.status}`} onClick={() => setHighlight(on => on === group.status ? null : group.status)}>
+        {attention.map(group => <button type="button" key={group.status} aria-pressed={highlight === group.status} className={`ag-chip ag-chip-${group.status === "quiet" ? "waiting" : group.status}`} onClick={() => {
+          const matches = toggle(group.status);
+          const first = list && matches && roster.find(entity => matches.has(entity.id));
+          if (first) buttons.current.get(first.id)?.scrollIntoView({ block: "nearest" });
+        }}>
           <RunStatusIcon status={group.status === "quiet" ? "waiting" : group.status} aria-hidden />{group.ids.size} {group.status === "needs-you" ? "need you" : group.status}</button>)}
         {width >= 880 && <span className="ag-route" aria-hidden>
           {focused && <>

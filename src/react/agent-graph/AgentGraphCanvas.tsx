@@ -10,8 +10,9 @@ import {
   AGENT_CARD, BRANCH_CARD, FRAME_CAPTION, LIVE_AGENT_CARD, buildAgentTopology, layoutAgents,
   type AgentGraphStatus, type AgentLayout, type AgentTopology, type CardSize,
 } from "./agent-graph-layout";
-import { AGENT_NODE_CLASS, AgentCard, AgentCardView, type AgentCardNode, AgentFrameBox, type AgentFrameNode, type AgentMessageEdge, AgentMessageEdgeView, agentStatus, agentDescription, type AttentionStatus, failureReason, knownCost, MESSAGE_EDGE_COLOR, StatusCaption, StatusGlyph } from "./agent-graph-parts";
+import { AGENT_NODE_CLASS, AgentCard, AgentCardView, type AgentCardNode, AgentFrameBox, type AgentFrameNode, type AgentMessageEdge, AgentMessageEdgeView, agentStatus, agentDescription, type AttentionStatus, failureReason, knownCost, MESSAGE_EDGE_COLOR, StatusCaption, StatusGlyph, useAgentHighlight } from "./agent-graph-parts";
 import { shortModel, toolLabel } from "./naming";
+import { AgentSeat } from "./marks";
 import { LiveAgentCard, LiveAgentCardView, LiveCardProvider, type LiveAgentCardNode } from "./agent-live-card";
 import { cornerAnchor, useColorMode } from "./canvas-theme";
 import { edgeColor } from "./graph-style";
@@ -143,7 +144,7 @@ export function AgentGraphCanvas({
   const hideDetails = useCallback((open?: boolean) => { if (!open) setHovered(null); }, []);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [phonePage, setPhonePage] = useState(0);
-  const [highlight, setHighlight] = useState<AttentionStatus | null>(null);
+  const { groups: attention, highlight, toggle } = useAgentHighlight(nodes, clock);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [canvas, measureCanvas] = useCanvasSize();
   const place = useMemo(() => {
@@ -469,17 +470,19 @@ export function AgentGraphCanvas({
   useEffect(() => { if (!narrow || !selectedId) return; const frame = requestAnimationFrame(() => wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" })); return () => cancelAnimationFrame(frame); }, [selectedId, phonePage, narrow]);
   const first = Math.min(phonePage * PHONE_PAGE, Math.max(0, Math.ceil(nodes.length / PHONE_PAGE) - 1) * PHONE_PAGE);
   const light = (status: AttentionStatus) => {
-    if (highlight === status) { setHighlight(null); return; }
-    setHighlight(status);
-    const ids = nodes.filter(agent => status === "quiet" ? agentQuietActivity(agent, clock) : agent.status === status).map(agent => agent.id);
+    const lit = toggle(status);
+    if (!lit) return;
+    const ids = Array.from(lit);
+    const target = phoneNodes.findIndex(node => lit.has(node.id));
+    if (narrow && target >= 0) setPhonePage(Math.floor(target / PHONE_PAGE));
     const groups = new Set(ids.flatMap(id => topology.groupOf.get(id) ?? []));
     if (groups.size) setCollapsed(current => [...groups].some(group => current.has(group)) ? new Set([...current].filter(group => !groups.has(group))) : current);
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (narrow) { wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(ids[0] ?? "")}"]`)?.scrollIntoView({ block: "nearest" }); return; }
+      if (narrow) { wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(phoneNodes[target]?.id ?? "")}"]`)?.scrollIntoView({ block: "nearest" }); return; }
       void rfRef.current?.fitView({ nodes: ids.map(id => ({ id })), padding: `${FIT_PADDING * 4}px`, minZoom: READABLE_ZOOM, maxZoom: 1, duration: animateMotion ? tokenMilliseconds("--duration-base", wrapperRef.current) : 0 });
     }));
   };
-  const caption = <StatusCaption nodes={nodes} now={clock} highlight={highlight} onHighlight={light} />;
+  const caption = <StatusCaption nodes={nodes} groups={attention} highlight={highlight} onHighlight={light} />;
   if (nodes.length === 0) {
     return (
       <div
@@ -573,7 +576,8 @@ export function AgentGraphCanvas({
 /** The hover card: three lines like the waterfall's (who and how it ended; model, cost, tokens; why it failed or what it did last), in
  *  the viewport corner across from the hovered card so it never covers that card or its neighbours. */
 function AgentMetrics({ container, place, mode, id, agent, onClose }: { container: HTMLElement | null; place: ReturnType<typeof cornerAnchor>; mode: string; id: string; agent: AgentGraphProps["nodes"][number]; onClose: () => void }) {
-  const line = [agent.model ? shortModel(agent.model) : undefined, knownCost(agent), fmtTokenTotal(agent.tokens)].filter(Boolean).join(" · ");
+  const usage = [knownCost(agent), fmtTokenTotal(agent.tokens)].filter(Boolean).join(" · ");
+  const line = [agent.model ? shortModel(agent.model) : undefined, usage].filter(Boolean).join(" · ");
   const reason = agent.status === "failed" ? failureReason(agent) : undefined;
   const last = reason ? undefined : agent.turn ?? agent.events?.at(-1)?.label;
   return <HoverCardContent container={container} side={place.side} align={place.align} sideOffset={0} avoidCollisions={false}
@@ -590,7 +594,9 @@ function AgentMetrics({ container, place, mode, id, agent, onClose }: { containe
     className={`${mode} rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground shadow-xl`}
     style={{ colorScheme: mode, width: "min(320px, calc(100vw - 24px))" }}>
     <div className="flex items-center gap-2"><span className="flex shrink-0" style={{ color: agentStatus(agent.status).color }}><StatusGlyph status={agent.status} size={14} /></span><strong className="min-w-0 flex-1 truncate">{agent.label}</strong><span className="sr-only">{agentStatus(agent.status).label}</span></div>
-    {line && <p className="m-0 truncate text-[13px] text-muted-foreground">{line}</p>}
+    {(line || agent.harness) && <p className="ag-agent-details m-0 truncate text-[13px] text-muted-foreground" title={line}>
+      <AgentSeat agent={agent} after={usage}>{line || agent.harness}</AgentSeat>
+    </p>}
     {(reason || last) && <p className="m-0 truncate text-[13px]" style={reason ? { color: agentStatus("failed").color } : { color: "hsl(var(--muted-foreground))" }} title={reason ?? last}>{toolLabel((reason ?? last)!)}</p>}
   </HoverCardContent>;
 }
