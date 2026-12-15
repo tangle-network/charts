@@ -1,4 +1,5 @@
 .tgc-flow {
+  container: tgc-flow / inline-size;
   display: grid;
   grid-template-columns: fit-content(27%) minmax(0, 1fr) fit-content(27%);
   gap: min(2%, 12px);
@@ -6,6 +7,9 @@
   color: var(--chart-live-fg, var(--text-primary));
   font-size: 14px;
   line-height: 20px;
+  /* A stacked label is 32px high. An outer lane can be only 28px. */
+  box-sizing: content-box;
+  padding-block: 2px;
 }
 .tgc-flow-from, .tgc-flow-to { display: grid; min-width: 0; }
 .tgc-flow-from > span, .tgc-flow-to > span {
@@ -22,6 +26,18 @@
 .tgc-flow-to > span { flex-direction: row-reverse; justify-content: flex-end; }
 .tgc-flow span span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tgc-flow b { font-size: 16px; font-weight: 600; flex: none; }
+@container tgc-flow (max-width: 260px) {
+  /* Keep the bands stable as counts pass 9 and 99. */
+  .tgc-flow-from, .tgc-flow-to { min-width: min(4ch, 27cqi); }
+  .tgc-flow-from > span, .tgc-flow-to > span {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+    line-height: 16px;
+  }
+  .tgc-flow-to > span { align-items: flex-start; }
+  .tgc-flow span span { max-width: 100%; }
+}
 .tgc-flow svg { display: block; min-width: 0; align-self: center; }
 .tgc-flow g { fill: var(--chart-live-accent, var(--chart-accent, var(--accent-text))); }
 .tgc-flow g[data-tone=positive] { fill: var(--chart-live-pass, var(--chart-pass, var(--surface-success-text))); }
