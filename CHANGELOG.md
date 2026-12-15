@@ -1,3 +1,7 @@
+## 4.0.51
+
+- The flow waterfall's compact layout keeps its `:has()` rule apart from the cost-basis rule. Vite's minifier had merged the pair into one `:is()` selector, which host checks for scoped `:has()` refuse (since 4.0.48, #164).
+
 ## 4.0.50
 
 - In the agent grid, screen readers and card tooltips identify who assigned each worker, including workers with identical names on different teams.
