@@ -195,16 +195,16 @@ export function AgentGraphCanvas({
   }, [layoutKey, smallCanvas]);
   const layout = placed?.key === layoutKey ? placed.layout : null;
   const minZoom = layout && canvas ? Math.max(0.02, Math.min(1, (canvas.width - 2 * FIT_PADDING) / layout.width, (canvas.height - 2 * FIT_PADDING) / layout.height)) : 0.2;
-  // Use the whole team's fit during playback. Seeking across a spawn must
-  // not swap the reader for a tree. Resizing still uses the current pane.
+  // Tree can open mid-replay, before the full team exists. Switch to named
+  // rows if any frame drops below 12px, then keep them through seeks. A new
+  // run or pane size gets its own fit (useCanvasSize keeps equal sizes stable).
   const rootId = hubAgentId(nodes, edges);
-  const extent = useRef<{ rootId: string; width: number; height: number } | null>(null);
-  if (layout && rootId && (!replay || extent.current?.rootId !== rootId)) {
-    extent.current = { rootId, width: layout.width, height: layout.height };
+  const reader = useRef<{ rootId: string; pane: typeof canvas } | null>(null);
+  if (!replay || reader.current?.rootId !== rootId || reader.current?.pane !== canvas) reader.current = null;
+  if ((stacked || replay) && rootId && layout && canvas && !smallCanvas && minZoom < fitFloor) {
+    reader.current = { rootId, pane: canvas };
   }
-  const bounds = replay && extent.current?.rootId === rootId ? extent.current : layout;
-  const narrow = smallCanvas || !!((stacked || replay) && canvas && bounds &&
-    (bounds.width * fitFloor > canvas.width - 2 * FIT_PADDING || bounds.height * fitFloor > canvas.height - 2 * FIT_PADDING));
+  const narrow = smallCanvas || reader.current !== null;
   const initialTeams = useRef(false);
   useEffect(() => {
     if (initialTeams.current || !nodes.length) return;
