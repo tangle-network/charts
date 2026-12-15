@@ -11,7 +11,9 @@
   box-sizing: content-box;
   padding-block: 2px;
 }
-.tgc-flow-from, .tgc-flow-to { display: grid; min-width: 0; }
+/* Keep the band endpoints fixed as short labels gain a second or
+   third digit. Longer names can still use the full fit-content track. */
+.tgc-flow-from, .tgc-flow-to { display: grid; min-width: min(7.25ch, 27cqi); }
 .tgc-flow-from > span, .tgc-flow-to > span {
   display: flex;
   gap: 6px;

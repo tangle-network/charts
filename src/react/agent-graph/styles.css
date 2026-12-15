@@ -96,6 +96,10 @@
 .ag-branch .ag-live-chip .ag-live-head,
 .ag-branch .ag-live-chip .ag-live-thinking-row { flex: none; margin-top: 0; }
 .ag-branch .ag-live-chip .ag-live-name { line-height: 17px; }
+/* The fold control shares this row with the branch owner. Keep room
+   for a full role name between the agent mark and the status glyph. */
+.ag-branch.ag-frame-owner .ag-live-chip { padding-inline: 5px; }
+.ag-branch.ag-frame-owner .ag-live-head { gap: 3px; }
 .ag-branch .ag-live-chip .ag-live-chip-cost { margin: 0; font-size: var(--font-size-sm); color: var(--ag-fg); font-weight: 500; }
 .ag-branch .ag-live-chip .ag-live-thinking { display: none; }
 .ag-branch .ag-live-chip .ag-live-work { display: block; font-size: var(--font-size-sm); line-height: 18px; color: var(--ag-muted); }

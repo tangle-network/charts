@@ -153,13 +153,13 @@ export function AgentGraphCanvas({
     if (initialTeams.current || !nodes.length) return;
     // Show the entire team when it fits. Decide once, so streaming, resizing
     // or a status change cannot undo the reader's choice.
-    if (onlyTeam && (!canvas || narrow || !layout)) return;
+    if ((onlyTeam || stacked) && (!canvas || narrow || !layout)) return;
     initialTeams.current = true;
-    if (onlyTeam && minZoom >= READABLE_ZOOM) return;
+    if ((onlyTeam || stacked) && minZoom >= READABLE_ZOOM) return;
     const successful = new Set(nodes.filter(node => node.status === "done").map(node => node.id));
     setCollapsed(new Set(topology.groups.filter(group => !group.memberIds.includes(selectedId ?? "") &&
       group.memberIds.every(id => successful.has(id))).map(group => group.id)));
-  }, [topology, onlyTeam, layout, canvas, narrow, minZoom, selectedId]);
+  }, [topology, onlyTeam, stacked, layout, canvas, narrow, minZoom, selectedId]);
   useEffect(() => {
     const group = selectedId && topology.groupOf.get(selectedId);
     if (group) setCollapsed(current => { if (!current.has(group)) return current; const next = new Set(current); next.delete(group); return next; });
