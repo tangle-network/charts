@@ -149,7 +149,9 @@ export function AgentUsageLine({ price, tokens }: { price: string; tokens?: stri
 }
 
 /** A compact card: its state glyph and full name, then only what was recorded (identity, why it failed or what it returned, tokens). */
-export function AgentCardView({ agent, selected, direction, historical, now: fixed, onOpen, parentLabel, whole, handles = false, description }: AgentCardNode["data"] & { handles?: boolean; description?: string }) {
+export function AgentCardView({
+  agent, selected, direction, historical, now: fixed, onOpen, parentLabel, whole, handles = false, description,
+}: AgentCardNode["data"] & { handles?: boolean; description?: string }) {
   const now = useRunNow(fixed);
   const quiet = agentQuietActivity(agent, now);
   const failed = agent.status === "failed";
@@ -161,7 +163,8 @@ export function AgentCardView({ agent, selected, direction, historical, now: fix
   const respond = !historical && agent.status === "needs-you";
   const price = !footer && cost && <span data-agent-price={agent.costBasis ? "" : undefined} className="text-[13px] text-muted-foreground tabular-nums whitespace-nowrap" title={cost}>{cost}</span>;
   return <div data-status={agent.status} data-activity={quiet ? "quiet" : undefined} data-selected={selected || undefined}
-    title={description ?? agentDescription(agent, parentLabel, tokens)} className={`ag-agent-card relative flex h-full w-full flex-col gap-0.5 rounded-[var(--radius-card)] border bg-card px-3 py-2 text-left ${MOTION_CONTROL}`}
+    title={description ?? agentDescription(agent, parentLabel, tokens)}
+    className={`ag-agent-card relative flex h-full w-full flex-col gap-0.5 rounded-[var(--radius-card)] border bg-card px-3 py-2 text-left ${MOTION_CONTROL}`}
     style={{ boxShadow: RESTING_SHADOW, ...cardBorder(agent.status), ...(selected ? SELECTION_OUTLINE : {}) }}>
     {handles && <Handles direction={direction} />}
     <div className="flex min-w-0 items-start gap-2">
