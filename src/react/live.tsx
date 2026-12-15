@@ -1,5 +1,6 @@
 /** Reusable, em-scaled charts for live operational series. Values, labels and status colors belong to callers. */
 import { useState } from 'react'
+import { EventSelection, type EventCursor } from './event-cursor.js'
 import { formatCompact } from '../format.js'
 import { useWidth, Tooltip, EventList, type Tip } from './live-presentation.js'
 export { useWidth } from './live-presentation.js'
@@ -402,34 +403,46 @@ export function Spark({ points, max = 1, color = LIVE_SERIES[0], label, format =
 
 /** Recorded instants on one time axis, such as process restarts or deploys: a tick per event in `[from, to]`, with
  * `ticks` evenly spaced axis labels under it. Hovering a tick names its time through `time`. The strip keeps its type
- * size at any width, and `label` names it for assistive tech. */
-export function Events({ at, from, to, label, color = LIVE_SERIES[0], ticks = 7, axis = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short' }), time = (t) => new Date(t).toLocaleString() }: { at: number[]; from: number; to: number; label: string; color?: string; ticks?: number; axis?: (t: number) => string; time?: (t: number) => string }) {
+ * size at any width, and `label` names it for assistive tech. A cursor adds a
+ * single keyboard stop. A marked event has a second shape as well as a color. */
+export function Events({ at, from, to, label, color = LIVE_SERIES[0], ticks = 7, axis = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short' }), time = (t) => new Date(t).toLocaleString(), cursor, mark }: {
+  at: number[]; from: number; to: number; label: string; color?: string; ticks?: number
+  axis?: (t: number) => string; time?: (t: number) => string
+  cursor?: EventCursor; mark?: (index: number) => string | undefined
+}) {
   const [ref, width, em] = useWidth<HTMLDivElement>()
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) throw new RangeError('Events needs a window with to after from.')
-  const shown = at.filter((t) => Number.isFinite(t) && t >= from && t <= to).sort((a, b) => a - b)
-  const strip = Math.round(2.2 * em)
+  const strip = Math.max(cursor ? 44 : 0, Math.round(2.2 * em))
   const height = strip + Math.round(1.5 * em)
   const pad = 6
   const x = (t: number) => pad + ((t - from) / (to - from)) * Math.max(0, width - 2 * pad)
+  const shown = at.flatMap((t, index) => Number.isFinite(t) && t >= from && t <= to ? [{ at: t, index, x: x(t) }] : [])
+    .sort((a, b) => a.at - b.at)
+  // Keep a stale controlled index from opening a different event when the
+  // window moves. The caller owns selection and can follow the new tail.
+  const position = cursor ? shown.findIndex(p => p.index === cursor.index) : -1
+  const interactive = position >= 0 && cursor
   const steps = Math.max(1, Math.round(ticks))
   return (
     <div ref={ref} className="ov-plot">
       {width > 0 && (
-        <svg width={width} height={height} role="img" aria-label={`${label}: ${shown.length} in the window`}>
+        <svg width={width} height={height} role="img" aria-hidden={interactive ? true : undefined} aria-label={`${label}: ${shown.length} in the window`}>
           <line x1={pad} x2={width - pad} y1={strip / 2} y2={strip / 2} className="ov-gridline" />
-          {shown.map((t, i) => (
-            <g key={`${t}-${i}`} data-event={t}>
-              <title>{time(t)}</title>
-              <rect x={x(t) - 6} y={0} width={12} height={strip} fill="transparent" />
-              <line x1={x(t)} x2={x(t)} y1={4} y2={strip - 4} stroke={color} strokeWidth={2} strokeLinecap="round" />
+          {shown.map(({ at: t, index, x }) => {
+            const accent = mark?.(index)
+            return <g key={`${t}-${index}`} data-event={t}>
+              {!interactive && <><title>{time(t)}</title><rect x={x - 6} y={0} width={12} height={strip} fill="transparent" /></>}
+              <line x1={x} x2={x} y1={4} y2={strip - 4} stroke={accent || color} strokeWidth={2} strokeLinecap="round" />
+              {accent && <circle cx={x} cy={5} r={4} fill={accent} />}
             </g>
-          ))}
+          })}
           {Array.from({ length: steps + 1 }, (_, i) => {
             const t = from + (i / steps) * (to - from)
             return <text key={i} x={x(t)} y={height - em * 0.35} className="ov-axis" textAnchor={i === 0 ? 'start' : i === steps ? 'end' : 'middle'}>{axis(t)}</text>
           })}
         </svg>
       )}
+      {width > 0 && interactive && <EventSelection label={label} cursor={interactive} position={position} points={shown} strip={strip} width={width} time={time} />}
     </div>
   )
 }

@@ -17,6 +17,7 @@ export { DayBars, Events, HBars, Histogram, Lines, Meter, Spark, Gantt, LIVE_SER
 export { Gap } from "./gap.js";
 export type { GapBand, GapProps } from "./gap.js";
 export type { LineSeries, MeterSegment } from "./live.js";
+export type { EventCursor } from "./event-cursor.js";
 export { FigureView } from "./figure-view.js";
 export type { FigureAtWidth, FigureViewProps } from "./figure-view.js";
 export { CountHeatmap } from './count-heatmap.js';

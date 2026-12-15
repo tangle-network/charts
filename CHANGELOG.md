@@ -1,3 +1,7 @@
+## 4.0.52
+
+- `Events` accepts an optional cursor. Pick a point by touch or mouse and use the arrow keys to reach each record, including records that share a timestamp. Enter opens the selected record when the host provides an action.
+
 ## 4.0.51
 
 - The flow waterfall's compact layout keeps its `:has()` rule apart from the cost-basis rule. Vite's minifier had merged the pair into one `:is()` selector, which host checks for scoped `:has()` refuse (since 4.0.48, #164).

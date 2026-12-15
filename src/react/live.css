@@ -6,6 +6,13 @@
 .ov-empty { margin: 0; color: var(--chart-live-faint, var(--text-dim)); font-size: 14px; }
 .ov-plot { position: relative; min-width: 0; }
 .ov-plot svg { display: block; overflow: visible; }
+.ov-event-cursor { position: absolute; inset: 0; touch-action: pan-y pinch-zoom; cursor: ew-resize; user-select: none; border-radius: 4px; color: var(--chart-live-fg, var(--chart-ink)); }
+.ov-event-cursor:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.ov-event-cursor span { pointer-events: none; position: absolute; top: 0; width: 3px; transform: translateX(-50%); border-radius: 3px; background: currentColor; box-shadow: 0 0 0 2px var(--chart-live-surface, var(--chart-canvas)); }
+.ov-event-cursor span::after { content: ""; position: absolute; top: 50%; left: 50%; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); background: currentColor; box-shadow: inherit; }
+.ov-event-cursor .ov-event-preview { width: 1px; opacity: .7; }
+.ov-event-cursor .ov-event-preview::after { width: 6px; height: 6px; }
+.ov-event-cursor + .ov-tip { overflow-wrap: anywhere; color: var(--chart-live-fg, var(--text-primary)); }
 line.ov-gridline { stroke: color-mix(in srgb, var(--chart-live-faint, var(--text-dim)) 22%, transparent); stroke-width: 1; }
 .ov-axis { fill: var(--chart-live-muted, var(--text-muted)); font-size: 14px; line-height: 20px; font-family: inherit; font-variant-numeric: tabular-nums; }
 .ov-crosshair { stroke: var(--chart-live-faint, var(--text-dim)); stroke-dasharray: 3 3; }
