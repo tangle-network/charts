@@ -32,9 +32,12 @@ function useCanvasSize(): [
 ] {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const observer = useRef<ResizeObserver | null>(null);
+  const frame = useRef<number | null>(null);
   const measure = useCallback((el: HTMLElement | null) => {
     observer.current?.disconnect();
     observer.current = null;
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
     if (!el || typeof ResizeObserver === "undefined") return;
     const read = () => {
       const r = el.getBoundingClientRect();
@@ -45,7 +48,14 @@ function useCanvasSize(): [
           : { width: r.width, height: r.height },
       );
     };
-    observer.current = new ResizeObserver(read);
+    // Crossing the list breakpoint unmounts the graph and its own observers.
+    // Finish delivering the current resize before switching those elements.
+    observer.current = new ResizeObserver(() => {
+      frame.current ??= requestAnimationFrame(() => {
+        frame.current = null;
+        read();
+      });
+    });
     observer.current.observe(el);
     read();
   }, []);
