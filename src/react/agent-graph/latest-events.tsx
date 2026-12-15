@@ -1,7 +1,7 @@
 import { RunStatusIcon, statusMeta } from "@tangle-network/ui/run/status-meta";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentGraphNode, AgentGraphStatus } from "./agent-graph-layout";
-import { tokenMilliseconds } from "./run-ui-state";
+import { tokenMilliseconds, useMotionAllowed } from "./run-ui-state";
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
 import { fmtEventTime } from "./format";
 import { toolLabel } from "./naming";
@@ -37,8 +37,18 @@ export function LatestEvents({ agents, n = 5, now, live = now === undefined, sel
   const [hovered, setHovered] = useState(false), [focused, setFocused] = useState(false), paused = hovered || focused;
   const source = useRef(latest), pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const announce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), messages = useRef(new Map<string, string>());
+  // Reading the duration just after each burst forces a style pass over
+  // the graph. Resolve it when the theme or motion preference changes.
+  const cadence = useRef(0), motion = useMotionAllowed();
+  useEffect(() => {
+    const read = () => { cadence.current = tokenMilliseconds("--duration-ambient"); };
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(document.documentElement, { attributeFilter: ["class", "style", "data-theme", "data-sandbox-theme"] });
+    return () => observer.disconnect();
+  }, [motion]);
   source.current = latest;
-  const previous = useRef(new Map(agents.map(agent => [agent.id, agent.status])));
+  const previous = useRef(new Map<string, AgentGraphStatus>());
   useEffect(() => {
     const changes: Entry[] = agents.filter(agent => previous.current.has(agent.id) && previous.current.get(agent.id) !== agent.status).map(agent => ({
       id: agent.id + ":status:" + clock, agentId: agent.id, name: agent.label, status: agent.status, label: agent.result ?? agent.turn ?? "Status changed", at: clock, observed: true,
@@ -52,12 +62,12 @@ export function LatestEvents({ agents, n = 5, now, live = now === undefined, sel
     });
     if (!changes.length) return;
     for (const entry of changes) messages.current.set(entry.agentId, entry.name + ": " + statusMeta(entry.status).label);
-    if (announce.current === undefined) announce.current = setTimeout(() => { setAnnouncement([...messages.current.values()].join("; ")); messages.current.clear(); announce.current = undefined; }, tokenMilliseconds("--duration-ambient"));
+    if (announce.current === undefined) announce.current = setTimeout(() => { setAnnouncement([...messages.current.values()].join("; ")); messages.current.clear(); announce.current = undefined; }, cadence.current);
   }, [agents, clock, limit, live]);
   useEffect(() => { if (selectedId) setPins(old => old.filter(entry => entry.agentId !== selectedId)); }, [selectedId]);
   useEffect(() => {
     if (paused) { clearTimeout(pending.current); pending.current = undefined; return; }
-    if (pending.current === undefined) pending.current = setTimeout(() => { setRows(source.current); pending.current = undefined; }, tokenMilliseconds("--duration-ambient") / 2);
+    if (pending.current === undefined) pending.current = setTimeout(() => { setRows(source.current); pending.current = undefined; }, cadence.current / 2);
   }, [latest, paused]);
   useEffect(() => () => { clearTimeout(pending.current); clearTimeout(announce.current); }, []);
   const current = [...pins, ...rows.filter(entry => !pins.some(pin => pin.agentId === entry.agentId))].slice(0, limit);

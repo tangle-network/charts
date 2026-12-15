@@ -13,6 +13,7 @@ import { agentQuietActivity, useAttention } from "./run-ui-state";
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
 
 const LiveHandles = memo(Handles);
+const LiveStatus = memo(StatusGlyph);
 
 // React Flow owns positions, selection and accessible names. Streamed activity
 // goes straight to visible cards without replacing every node in its store.
@@ -34,10 +35,10 @@ export const AGENT_ACTIVITIES: Readonly<Record<AgentGraphActivity, { label: stri
   restarting: { label: "Restarting", icon: RotateCcw }, testing: { label: "Testing", icon: TestTubes }, messaging: { label: "Messaging", icon: MessageSquare }, reviewing: { label: "Reviewing", icon: ScanSearch }, looping: { label: "Looping", icon: Repeat },
 };
 /** The activity chip: the producer's classification with its icon; an uncalibrated classifier reads in the neutral step with the badge. */
-function ActivityChip({ agent }: { agent: AgentGraphNode }) {
-  const meta = agent.activity && AGENT_ACTIVITIES[agent.activity], uncalibrated = agent.activityCalibrated === false;
-  return meta ? <span className="ag-live-activity" data-calibrated={uncalibrated ? "false" : undefined} data-serious={!uncalibrated && agent.activity === "looping" ? "" : undefined} title={`${meta.label}${uncalibrated ? " · uncalibrated classifier" : ""}`}><meta.icon size={12} strokeWidth={1.75} aria-hidden />{meta.label}{uncalibrated && <small className="ag-live-badge">uncalibrated</small>}</span> : null;
-}
+const ActivityChip = memo(function ActivityChip({ activity, activityCalibrated }: Pick<AgentGraphNode, "activity" | "activityCalibrated">) {
+  const meta = activity && AGENT_ACTIVITIES[activity], uncalibrated = activityCalibrated === false;
+  return meta ? <span className="ag-live-activity" data-calibrated={uncalibrated ? "false" : undefined} data-serious={!uncalibrated && activity === "looping" ? "" : undefined} title={`${meta.label}${uncalibrated ? " · uncalibrated classifier" : ""}`}><meta.icon size={12} strokeWidth={1.75} aria-hidden />{meta.label}{uncalibrated && <small className="ag-live-badge">uncalibrated</small>}</span> : null;
+});
 
 /** One shell survives settling. A settled or failed agent compacts to its glyph, full name and what it returned or why it failed;
  *  a running one adds what it is doing and its latest event. Nothing unrecorded is printed (round s-tier: "—", "$0.00", "Done" twice). */
@@ -73,7 +74,7 @@ export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB"
         style={{ boxShadow: RESTING_SHADOW, ...cardBorder(agent.status), ...(selected ? SELECTION_OUTLINE : {}), ["--ag-status" as string]: s.color }}>
         <div className="ag-live-head">
           <span className="ag-live-mark"><AgentMark agent={agent} layout="tree" size={18} /></span>
-          <span className="ag-live-glyph" title={quiet?.label ?? s.label}><StatusGlyph status={agent.status} size={14} /></span>
+          <span className="ag-live-glyph" title={quiet?.label ?? s.label}><LiveStatus status={agent.status} size={14} /></span>
           <span className="ag-live-name" title={parentLabel ? `${parentLabel} / ${agent.label}` : agent.label}>{parentLabel && <span className="ag-parent-label">{parentLabel} / </span>}{agent.label}</span>
           {!chip && quiet && <span className="ag-live-quiet">{quiet.label}</span>}
         </div>
@@ -82,7 +83,7 @@ export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB"
         {(said || (inlineCost && cost) || !chip) && <div className="ag-live-thinking-row">
           {said && <p className={`ag-live-thinking${failed ? " ag-live-failure" : ""}`} data-whole={whole || undefined} title={said}>{toolLabel(said)}</p>}
           {inlineCost && cost && <span className="ag-live-chip-cost" title={cost}>{cost}</span>}
-          {!chip && <ActivityChip agent={agent} />}
+          {!chip && agent.activity && <ActivityChip activity={agent.activity} activityCalibrated={agent.activityCalibrated} />}
           {!compact && agent.status === "needs-you" && <button type="button" className="ag-live-respond nodrag nopan" disabled={!onOpen} title={onOpen ? undefined : "Responses unavailable in this view"} onClick={event => { event.stopPropagation(); onOpen?.(); }}>Respond</button>}
         </div>}
         {!chip && event && <ol className="ag-live-events" aria-label="Latest events">
