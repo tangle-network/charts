@@ -8,7 +8,7 @@ The React entry also exports `DayBars`, `Events`, `HBars`, `Histogram`, `Lines`,
 
 `Events` draws one tick for each recorded time in its window. Pass `cursor={{ index, onChange, describe, onOpen }}` for a single keyboard stop. All indices refer to the original `at` array. Keep the selected index in the window. If it falls outside, the plot stays static until you select a visible record. Use `describe(index)` to name a record and `mark(index)` on the chart to give exceptional events a colored dot.
 
-Click or touch to select the nearest record. Tap a selected tick again to cycle through simultaneous records in input order. Arrow keys move in time order and visit each record. Home and End jump to the edges. Provide visible buttons for adjacent records and for opening the selection. Pass the open action as `onOpen` for the Enter shortcut.
+Tap a tick repeatedly to cycle through records that land within one pixel of it. Drag to select the nearest record. Arrow keys move in time order and visit each record. Home and End jump to the edges. Provide visible buttons for adjacent records and for opening the selection. Pass the open action as `onOpen` for the Enter shortcut.
 
 A row in `HBars` can include `reference: { label: "Target", value: 15 }`. The chart draws a tick on that row and prints the target below it. The default scale includes valid nonnegative references. With a fixed `max`, an off-scale reference keeps its label without a misleading tick at the edge.
 
