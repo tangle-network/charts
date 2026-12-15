@@ -70,7 +70,7 @@ export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB"
       {handles && <LiveHandles direction={direction} />}
       <div ref={ref} className={`ag-live-card${chip ? " ag-live-chip" : ""}`} data-status={agent.status}
         data-sparse={!event || undefined} data-activity={quiet ? "quiet" : agent.activity ?? undefined} data-selected={selected || undefined}
-        title={description ?? agentDescription(agent)}
+        title={description ?? agentDescription(agent, parentLabel)}
         style={{ boxShadow: RESTING_SHADOW, ...cardBorder(agent.status), ...(selected ? SELECTION_OUTLINE : {}), ["--ag-status" as string]: s.color }}>
         <div className="ag-live-head">
           <span className="ag-live-mark"><AgentMark agent={agent} layout="tree" size={18} /></span>

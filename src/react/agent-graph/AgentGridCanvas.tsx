@@ -13,12 +13,21 @@ import { LiveAgentCardView } from "./agent-live-card";
 
 /** Reading order: each agent nobody spawned, then its spawned children by start time, depth first. */
 export function gridOrder(nodes: readonly AgentGraphNode[], edges: readonly AgentGraphEdge[]): AgentGraphNode[] {
+  return agentGrid(nodes, edges).ordered;
+}
+
+// Use the same recorded spawn for reading order, visible names and speech.
+function agentGrid(nodes: readonly AgentGraphNode[], edges: readonly AgentGraphEdge[]) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const children = new Map<string, string[]>(), spawned = new Set<string>();
+  const children = new Map<string, string[]>(), parents = new Map<string, string>();
   for (const edge of edges) {
-    if (edge.kind !== "spawn" || edge.from === edge.to || !byId.has(edge.from) || !byId.has(edge.to) || spawned.has(edge.to)) continue;
-    spawned.add(edge.to);
-    children.set(edge.from, [...(children.get(edge.from) ?? []), edge.to]);
+    if (edge.kind !== "spawn" || edge.planned || edge.from === edge.to || parents.has(edge.to)) continue;
+    const parent = byId.get(edge.from);
+    if (!parent || !byId.has(edge.to)) continue;
+    parents.set(edge.to, parent.label);
+    const siblings = children.get(edge.from);
+    if (siblings) siblings.push(edge.to);
+    else children.set(edge.from, [edge.to]);
   }
   const start = (id: string) => byId.get(id)?.startedAt ?? Number.MAX_SAFE_INTEGER;
   const out: AgentGraphNode[] = [], seen = new Set<string>();
@@ -28,18 +37,16 @@ export function gridOrder(nodes: readonly AgentGraphNode[], edges: readonly Agen
     out.push(byId.get(id)!);
     for (const child of [...(children.get(id) ?? [])].sort((a, b) => start(a) - start(b))) walk(child);
   };
-  for (const node of nodes) if (!spawned.has(node.id)) walk(node.id);
+  for (const node of nodes) if (!parents.has(node.id)) walk(node.id);
   for (const node of nodes) walk(node.id);
-  return out;
+  return { ordered: out, parents };
 }
 
 export function AgentGridCanvas({ nodes, edges, selectedId, onSelect, className, emptyState, live = false, renderEventIcon, now, wholeClaims = false }: AgentGraphProps) {
   const clock = useRunNow(now);
   const [highlight, setHighlight] = useState<AttentionStatus | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const ordered = useMemo(() => gridOrder(nodes, edges), [nodes, edges]);
-  const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
-  const parentOf = useMemo(() => new Map(edges.filter((edge) => edge.kind === "spawn").map((edge) => [edge.to, edge.from])), [edges]);
+  const { ordered, parents } = useMemo(() => agentGrid(nodes, edges), [nodes, edges]);
   useEffect(() => {
     if (selectedId) root.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [selectedId]);
@@ -62,13 +69,16 @@ export function AgentGridCanvas({ nodes, edges, selectedId, onSelect, className,
       <StatusCaption nodes={nodes} now={clock} highlight={highlight} onHighlight={(status) => setHighlight((on) => (on === status ? null : status))} />
       <ul className="ag-grid ag-graph-viewport" aria-label="Agents">
         {ordered.map((agent, index) => {
-          const selected = selectedId === agent.id, parentLabel = byId.get(parentOf.get(agent.id) ?? "")?.label, open = onSelect ? () => onSelect(agent.id) : undefined;
+          const selected = selectedId === agent.id, parentLabel = parents.get(agent.id);
+          const open = onSelect ? () => onSelect(agent.id) : undefined;
+          const description = agentDescription(agent, parentLabel);
+          const card = { agent, description, parentLabel, selected, now: clock, onOpen: open, whole: wholeClaims };
           return <li key={agent.id}>
-            <div role="button" tabIndex={0} aria-pressed={selected} aria-label={agentDescription(agent)} data-agent-id={agent.id} className="ag-phone-select"
+            <div role="button" tabIndex={0} aria-pressed={selected} aria-label={description} data-agent-id={agent.id} className="ag-phone-select"
               onClick={open} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); open?.(); } else move(event, index); }}>
               {live
-                ? <LiveAgentCardView agent={agent} parentLabel={parentLabel} selected={selected} now={clock} renderEventIcon={renderEventIcon} onOpen={open} whole={wholeClaims} />
-                : <AgentCardView agent={agent} historical={now != null} parentLabel={parentLabel} selected={selected} now={clock} direction="TB" onOpen={open} whole={wholeClaims} />}
+                ? <LiveAgentCardView {...card} renderEventIcon={renderEventIcon} />
+                : <AgentCardView {...card} historical={now != null} direction="TB" />}
             </div>
           </li>;
         })}
