@@ -1,6 +1,7 @@
 ## 4.0.46
 
 - In the team tree, a screen reader announces who assigned each worker on desktop as well as on a phone. The relationship comes from a recorded delegation.
+- An agent that is still working shows its total so far as a minimum ("≥"), including when replay stops between its priced steps. Finished agents keep their exact amounts.
 
 ## 4.0.45
 
