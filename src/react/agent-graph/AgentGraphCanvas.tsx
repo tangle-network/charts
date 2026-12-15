@@ -6,7 +6,10 @@ import { HoverCard, HoverCardContent } from "@tangle-network/ui/primitives/hover
 import { hubAgentId } from "./agent-hub-layout";
 import { fmtTokenTotal } from "./format";
 import { LatestEvents } from "./latest-events";
-import { AGENT_CARD, BRANCH_CARD, FRAME_CAPTION, type AgentGraphStatus, LIVE_AGENT_CARD, type AgentLayout, buildAgentTopology, layoutAgents } from "./agent-graph-layout";
+import {
+  AGENT_CARD, BRANCH_CARD, FRAME_CAPTION, LIVE_AGENT_CARD, buildAgentTopology, layoutAgents,
+  type AgentGraphStatus, type AgentLayout, type AgentTopology, type CardSize,
+} from "./agent-graph-layout";
 import { AGENT_NODE_CLASS, AgentCard, AgentCardView, type AgentCardNode, AgentFrameBox, type AgentFrameNode, type AgentMessageEdge, AgentMessageEdgeView, agentStatus, agentDescription, type AttentionStatus, failureReason, knownCost, MESSAGE_EDGE_COLOR, StatusCaption, StatusGlyph } from "./agent-graph-parts";
 import { shortModel, toolLabel } from "./naming";
 import { LiveAgentCard, LiveAgentCardView, LiveCardProvider, type LiveAgentCardNode } from "./agent-live-card";
@@ -154,46 +157,72 @@ export function AgentGraphCanvas({
   const nextTopology = buildAgentTopology(nodes, edges, inspectRoutes, replay || (live && direction === "TB"), replay);
   const topologyRef = useRef(nextTopology);
   if (topologyRef.current.key !== nextTopology.key) topologyRef.current = nextTopology;
-  const topology = topologyRef.current;
-  const onlyTeam = direction === "TB" && topology.groups.length === 1 &&
-    topology.groups[0].memberIds.length + 1 === topology.agentIds.length ? topology.groups[0] : null;
+  const branches = topologyRef.current;
+  const onlyTeam = direction === "TB" && branches.groups.length === 1 &&
+    branches.groups[0].memberIds.length + 1 === branches.agentIds.length ? branches.groups[0] : null;
   const foldedTeam = onlyTeam && collapsed.has(onlyTeam.id) ? onlyTeam.id : null;
   const openTeam = onlyTeam && !foldedTeam;
-  const sizeKey = `${live}:${direction}:${topology.key}`;
+  const sizeKey = `${live}:${direction}:${branches.key}`;
   const cardRef = useRef<{ key: string; size: { width: number; height: number } }>({ key: "", size: live ? LIVE_AGENT_CARD : AGENT_CARD });
   if (cardRef.current.key !== sizeKey) {
     const finished = live && nodes.every(node => ["done", "stopped", "failed"].includes(node.status));
-    const settled = direction === "TB" && topology.groups.length > 1 ? BRANCH_CARD : { width: 256, height: 88 };
+    const settled = direction === "TB" && branches.groups.length > 1 ? BRANCH_CARD : { width: 256, height: 88 };
     cardRef.current = { key: sizeKey, size: finished ? settled : live ? LIVE_AGENT_CARD : AGENT_CARD };
   }
-  const card = replay && topology.groups.length > 1 ? BRANCH_CARD : cardRef.current.size;
-  const stacked = card === BRANCH_CARD;
-  const inlineTeams = live || stacked;
-  const fitFloor = stacked || replay ? 12 / 14 : READABLE_ZOOM;
-  const columnKey = `${direction}:${inlineTeams}:${topology.key}`;
+  const branchCard = replay && branches.groups.length > 1 ? BRANCH_CARD : cardRef.current.size;
+  const compact = branchCard === BRANCH_CARD;
+  const fitFloor = compact || replay ? 12 / 14 : READABLE_ZOOM;
+  const columnKey = `${direction}:${live || compact}:${branches.key}`;
   const columnRef = useRef<{ key: string; columns: number } | null>(null);
   // A single open grid can reflow as its pane changes width. Keep the
   // columns stable in larger trees so resizing doesn't move other teams.
-  if (canvas && !smallCanvas && (openTeam || stacked || columnRef.current?.key !== columnKey)) {
-    const width = canvas.width - 2 * FIT_PADDING - (!live && direction === "LR" ? card.width + (inspectRoutes ? 176 : 70) : 0);
-    const budget = stacked ? width / topology.groups.length : width;
-    columnRef.current = { key: columnKey, columns: Math.max(1, Math.min(6, onlyTeam?.memberIds.length ?? 6, Math.floor(budget / (card.width + 10)))) };
+  if (canvas && !smallCanvas && (openTeam || compact || columnRef.current?.key !== columnKey)) {
+    const width = canvas.width - 2 * FIT_PADDING - (!live && direction === "LR" ? branchCard.width + (inspectRoutes ? 176 : 70) : 0);
+    const budget = compact ? width / branches.groups.length : width;
+    columnRef.current = { key: columnKey, columns: Math.max(1, Math.min(6, onlyTeam?.memberIds.length ?? 6, Math.floor(budget / (branchCard.width + 10)))) };
   }
   const columns = columnRef.current?.columns ?? 1;
-  const layoutKey = JSON.stringify([direction, inlineTeams, topology.key, columns, card.width, card.height, [...collapsed]]);
-  const [placed, setPlaced] = useState<{ key: string; layout: AgentLayout } | null>(null);
+  // Prefer full cards and unbundled message routes at a fixed playhead.
+  // Measure both choices in one placement pass so only the winner is drawn.
+  const tryDetail = replay && compact && !branches.groups.some(group => collapsed.has(group.id));
+  const layoutKey = JSON.stringify([direction, live, branches.key, columns, branchCard.width, branchCard.height, [...collapsed], tryDetail ? canvas : null]);
+  const [placed, setPlaced] = useState<{ key: string; layout: AgentLayout; detail?: AgentTopology } | null>(null);
   useEffect(() => {
-    if (smallCanvas) return;
+    if (smallCanvas || (tryDetail && !canvas)) return;
     let active = true;
+    const placeCards = async (tree: AgentTopology, size: CardSize, cols: number, inline: boolean) => {
+      const minColumns = size === BRANCH_CARD ? 1 : 2;
+      let result = await layoutAgents(tree, direction, cols, size, collapsed, inline, inspectRoutes ? 160 : undefined);
+      while (active && direction === "TB" && tree.groups.length > 0 && cols > minColumns &&
+        canvas && result.width * fitFloor > canvas.width - 2 * FIT_PADDING) {
+        cols--;
+        result = await layoutAgents(tree, direction, cols, size, collapsed, inline);
+      }
+      return result;
+    };
     void (async () => {
-      let layout = await layoutAgents(topology, direction, columns, card, collapsed, inlineTeams, inspectRoutes ? 160 : undefined);
-      const minColumns = stacked ? 1 : 2;
-      for (let cols = columns - 1; active && direction === "TB" && cols >= minColumns && canvas && layout.width * fitFloor > canvas.width - 2 * FIT_PADDING; cols--) layout = await layoutAgents(topology, direction, cols, card, collapsed, inlineTeams, inspectRoutes ? 160 : undefined);
+      if (tryDetail && canvas) {
+        const detail = buildAgentTopology(nodes, edges);
+        const width = canvas.width - 2 * FIT_PADDING;
+        const cols = Math.max(1, Math.min(6, Math.floor(width / (AGENT_CARD.width + 10))));
+        const layout = await placeCards(detail, AGENT_CARD, cols, false);
+        if (!active) return;
+        if (layout.width * fitFloor <= width && layout.height * fitFloor <= canvas.height - 2 * FIT_PADDING) {
+          setPlaced({ key: layoutKey, layout, detail });
+          return;
+        }
+      }
+      const layout = await placeCards(branches, branchCard, columns, live || compact);
       if (active) setPlaced({ key: layoutKey, layout });
     })();
     return () => { active = false; };
   }, [layoutKey, smallCanvas]);
-  const layout = placed?.key === layoutKey ? placed.layout : null;
+  const current = placed?.key === layoutKey ? placed : null;
+  const topology = current?.detail ?? branches;
+  const layout = current?.layout ?? null;
+  const card = current?.detail ? AGENT_CARD : branchCard;
+  const stacked = card === BRANCH_CARD;
+  const inlineTeams = live || stacked;
   const minZoom = layout && canvas ? Math.max(0.02, Math.min(1, (canvas.width - 2 * FIT_PADDING) / layout.width, (canvas.height - 2 * FIT_PADDING) / layout.height)) : 0.2;
   // Tree can open mid-replay, before the full team exists. Switch to named
   // rows if any frame drops below 12px, then keep them through seeks. A new
@@ -358,7 +387,7 @@ export function AgentGraphCanvas({
   // Recenter a fitted team on resize, even within the same column count.
   // A panned tree keeps its camera while it remains too large to fit.
   const cameraKey = `${direction}:${topology.key}:${foldedTeam ?? ""}:${stacked ? columns : ""}`;
-  const fit = (openTeam || stacked) && canvas && minZoom >= READABLE_ZOOM ? `${canvas.width}:${canvas.height}:${inlineTeams}` : null;
+  const fit = (openTeam || stacked || replay) && canvas && minZoom >= READABLE_ZOOM ? `${canvas.width}:${canvas.height}:${inlineTeams}` : null;
   useEffect(() => {
     const inst = rfRef.current;
     if (!ready || !inst || !layoutIdentity || !canvas) return;
