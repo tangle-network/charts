@@ -2,7 +2,7 @@ import { AgentMark } from "./marks";
 import type { Node, NodeProps } from "@xyflow/react";
 import { BookOpen, Brain, FlaskConical, Hammer, Hourglass, type LucideIcon, MessageSquare, PenLine, Repeat, RotateCcw, ScanSearch, TestTubes, Wrench } from "lucide-react";
 import type { ReactNode } from "react";
-import { useRef } from "react";
+import { createContext, memo, useContext, useRef } from "react";
 import type { AgentGraphActivity, AgentGraphDirection, AgentGraphEvent, AgentGraphNode } from "./agent-graph-layout";
 import { AgentUsageLine, agentStatus, agentDescription, failureReason, Handles, knownCost, recordedWork, StatusGlyph, cardBorder } from "./agent-graph-parts";
 import { SELECTION_OUTLINE } from "./canvas-theme";
@@ -12,8 +12,19 @@ import { RESTING_SHADOW } from "./graph-style";
 import { agentQuietActivity, useAttention } from "./run-ui-state";
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
 
+const LiveHandles = memo(Handles);
+
+// React Flow owns positions, selection and accessible names. Streamed activity
+// goes straight to visible cards without replacing every node in its store.
+const LiveCards = createContext<{
+  agents: ReadonlyMap<string, AgentGraphNode>;
+  now: number;
+  onSelect?: (id: string) => void;
+  renderEventIcon?: (event: AgentGraphEvent) => ReactNode;
+} | null>(null);
+export const LiveCardProvider = LiveCards.Provider;
 export type LiveAgentCardNode = Node<
-  { agent: AgentGraphNode; selected: boolean; teamOwner?: boolean; direction: AgentGraphDirection; now?: number; onOpen?: () => void; parentLabel?: string; renderEventIcon?: (event: AgentGraphEvent) => ReactNode; whole?: boolean }, "liveAgent"
+  { selected: boolean; teamOwner: boolean; direction: AgentGraphDirection; description: string }, "liveAgent"
 >;
 
 /** Each activity's icon and label; looping alone takes the serious status colour. */
@@ -28,9 +39,9 @@ function ActivityChip({ agent }: { agent: AgentGraphNode }) {
 }
 
 /** One shell survives settling. A settled or failed agent compacts to its glyph, full name and what it returned or why it failed;
- *  a running one adds what it is doing and its last events. Nothing unrecorded is printed (round s-tier: "—", "$0.00", "Done" twice). */
-export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB", now: fixed, handles = false, onOpen, parentLabel, renderEventIcon, whole }: {
-  agent: AgentGraphNode; selected: boolean; teamOwner?: boolean; direction?: AgentGraphDirection; now?: number; handles?: boolean; onOpen?: () => void; parentLabel?: string; renderEventIcon?: (event: AgentGraphEvent) => ReactNode; whole?: boolean;
+ *  a running one adds what it is doing and its latest event. Nothing unrecorded is printed (round s-tier: "—", "$0.00", "Done" twice). */
+export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB", now: fixed, handles = false, onOpen, parentLabel, renderEventIcon, whole, description }: {
+  agent: AgentGraphNode; description?: string; selected: boolean; teamOwner?: boolean; direction?: AgentGraphDirection; now?: number; handles?: boolean; onOpen?: () => void; parentLabel?: string; renderEventIcon?: (event: AgentGraphEvent) => ReactNode; whole?: boolean;
 }) {
   const now = useRunNow(fixed);
   const ref = useRef<HTMLDivElement>(null);
@@ -40,7 +51,7 @@ export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB"
   const quiet = agentQuietActivity(agent, now);
   const s = agentStatus(agent.status);
   const meta = [agent.harness, agent.model ? shortModel(agent.model) : undefined, agent.effort].filter(Boolean).join(" · ");
-  const events = (agent.events ?? []).slice(-1);
+  const event = agent.events?.at(-1);
   const cost = knownCost(agent);
   const work = recordedWork(agent);
   // A team owner's compact caption has no metadata row. Keep its observed
@@ -52,10 +63,10 @@ export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB"
   const said = failed ? failureReason(agent) : settled ? agent.result ?? undefined : agent.turn ?? undefined;
   return (
     <div className="ag-live-slot">
-      {handles && <Handles direction={direction} />}
+      {handles && <LiveHandles direction={direction} />}
       <div ref={ref} className={`ag-live-card${settled ? " ag-live-chip" : ""}`} data-status={agent.status}
-        data-sparse={events.length === 0 || undefined} data-activity={quiet ? "quiet" : agent.activity ?? undefined} data-selected={selected || undefined}
-        title={agentDescription(agent)}
+        data-sparse={!event || undefined} data-activity={quiet ? "quiet" : agent.activity ?? undefined} data-selected={selected || undefined}
+        title={description ?? agentDescription(agent)}
         style={{ boxShadow: RESTING_SHADOW, ...cardBorder(agent.status), ...(selected ? SELECTION_OUTLINE : {}), ["--ag-status" as string]: s.color }}>
         <div className="ag-live-head">
           <span className="ag-live-mark"><AgentMark agent={agent} layout="tree" size={18} /></span>
@@ -71,18 +82,23 @@ export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB"
           {!settled && <ActivityChip agent={agent} />}
           {agent.status === "needs-you" && <button type="button" className="ag-live-respond nodrag nopan" disabled={!onOpen} title={onOpen ? undefined : "Responses unavailable in this view"} onClick={event => { event.stopPropagation(); onOpen?.(); }}>Respond</button>}
         </div>}
-        {!settled && events.length > 0 && <ol className="ag-live-events" aria-label="Latest events">
-          {events.map(event => <li key={event.id} title={event.label}>
+        {!settled && event && <ol className="ag-live-events" aria-label="Latest events">
+          <li title={event.label}>
             {renderEventIcon?.(event) ?? <Wrench size={12} strokeWidth={1.75} aria-hidden />}
             <span className="ag-live-event-label">{toolLabel(event.label)}</span>
             <time className="ag-live-event-at" dateTime={Number.isFinite(event.at) ? new Date(event.at!).toISOString() : undefined}>{fmtEventTime(event.at, now)}</time>
-          </li>)}
+          </li>
         </ol>}
         {footer && <AgentUsageLine price={footer} tokens={fmtTokenTotal(agent.tokens)} />}
       </div>
     </div>
   );
 }
-export function LiveAgentCard({ data }: NodeProps<LiveAgentCardNode>) {
-  return <LiveAgentCardView {...data} handles />;
+export function LiveAgentCard({ id, data }: NodeProps<LiveAgentCardNode>) {
+  const live = useContext(LiveCards);
+  const agent = live?.agents.get(id);
+  if (!live || !agent) return null;
+  const { now, renderEventIcon, onSelect } = live;
+  return <LiveAgentCardView {...data} handles agent={agent} now={now} renderEventIcon={renderEventIcon}
+    onOpen={onSelect ? () => onSelect(id) : undefined} />;
 }

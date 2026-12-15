@@ -56,16 +56,31 @@
 .ag-parent-label { color: var(--ag-muted); font-size: var(--font-size-xs); font-weight: 400; }
 .ag-agent-card[data-status="needs-you"] p { -webkit-line-clamp: 1; }
 .ag-latest { display: flex; align-items: center; gap: 12px; flex: none; min-width: 0; height: 36px; padding: 0 16px; border-top: 1px solid hsl(var(--border)); color: hsl(var(--foreground)); font-size: var(--font-size-xs); line-height: 16px; overflow: hidden; }
-.ag-latest header { flex: none; color: hsl(var(--muted-foreground)); }
+.ag-latest header { flex: none; min-width: 6em; color: hsl(var(--muted-foreground)); }
 .ag-latest header > button { padding: 0; border: 0; background: transparent; text-decoration: underline; font: inherit; color: inherit; cursor: pointer; }
-.ag-latest ol { display: flex; gap: 20px; min-width: 0; margin: 0; padding: 0; list-style: none; overflow: hidden; }
-.ag-latest li { flex: 0 1 auto; min-width: 0; }
-.ag-latest li > button { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+/* Page by whole entries based on the space left beside the pause control.
+   Keep every event in the tab order and let touch readers swipe the strip. */
+.ag-latest ol {
+  display: flex; flex: 1; gap: 0; container-type: inline-size; min-width: 0; margin: 0; padding: 0; list-style: none;
+  overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+}
+.ag-latest li { flex: 1 0 100%; min-width: 0; box-sizing: border-box; padding-inline: 3px; scroll-snap-align: start; }
+@container (width >= 28rem) { .ag-latest li { flex-basis: 50%; } }
+@container (width >= 39rem) { .ag-latest li { flex-basis: calc(100% / 3); } }
+@container (width >= 56rem) { .ag-latest li { flex-basis: 25%; } }
+@container (width >= 70rem) { .ag-latest li { flex-basis: 20%; } }
+.ag-latest li > button {
+  display: flex; align-items: center; gap: 6px; box-sizing: border-box; width: 100%; min-height: 28px; padding: 0 3px;
+  border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit;
+  cursor: pointer; white-space: nowrap; overflow: hidden;
+}
 .ag-latest li > button:disabled { cursor: default; }
-.ag-latest li strong { flex: none; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.ag-latest li > button:enabled:hover { background: var(--ix-hover-bg); }
+.ag-latest li > button:focus-visible { outline: 2px solid hsl(var(--foreground) / .7); outline-offset: -2px; }
+.ag-latest li strong { flex: none; max-width: min(18ch, 40%); overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .ag-latest-dot { flex: none; width: 6px; height: 6px; border-radius: var(--radius-pill); background: hsl(var(--muted-foreground)); }
 .ag-latest-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: hsl(var(--muted-foreground)); }
-.ag-latest time { flex: none; color: hsl(var(--muted-foreground)); font-variant-numeric: tabular-nums; }
+.ag-latest time { flex: none; max-width: 32%; overflow: hidden; text-overflow: ellipsis; color: hsl(var(--muted-foreground)); font-variant-numeric: tabular-nums; }
 /* Team captions have one row. Neither a long report nor a long name
    can take the reserved space of its neighbour. */
 .ag-frame-owner .ag-live-chip { display: flex; flex-direction: row; align-items: center; gap: 12px; }

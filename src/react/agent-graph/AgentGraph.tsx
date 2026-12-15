@@ -154,5 +154,7 @@ function AgentGraphTree(props: AgentGraphProps) {
 }
 
 export function AgentGraph(props: AgentGraphProps) {
-  return <GraphMarksProvider value={props}><AgentGraphBody {...props} /></GraphMarksProvider>;
+  const { renderAgentMark, renderToolMark } = props;
+  const marks = useMemo(() => ({ renderAgentMark, renderToolMark }), [renderAgentMark, renderToolMark]);
+  return <GraphMarksProvider value={marks}><AgentGraphBody {...props} /></GraphMarksProvider>;
 }
