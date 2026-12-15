@@ -26,7 +26,7 @@ import type {
 } from "./agent-graph-layout";
 import { shortModel } from "./naming";
 import { SELECTION_OUTLINE } from "./canvas-theme";
-import { formatTraceCost } from "../../format.js";
+import { formatTraceCost, formatUtcTime } from "../../format.js";
 import { fmtDuration, fmtTokenTotal } from "./format";
 import {
   RESTING_BORDER,
@@ -57,7 +57,8 @@ export function latestAction(agent: AgentGraphNode): string | undefined {
   if (agent.status !== "running") return;
   const event = agent.events?.at(-1);
   if (!event?.label.trim()) return;
-  return `Last · ${event.label.trim()}`;
+  const time = event.at != null && Number.isFinite(event.at) ? formatUtcTime(new Date(event.at)) : "Last";
+  return `${time} · ${event.label.trim()}`;
 }
 
 export function agentDescription(agent: AgentGraphNode, parentLabel?: string, tokens = fmtTokenTotal(agent.tokens)): string {

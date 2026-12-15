@@ -168,7 +168,7 @@
 .agent-graph[data-highlight="running"] :is(.ag-agent-card, .ag-live-card)[data-status="running"],
 .agent-graph[data-highlight="needs-you"] :is(.ag-agent-card, .ag-live-card)[data-status="needs-you"],
 .agent-graph[data-highlight="quiet"] :is(.ag-agent-card, .ag-live-card)[data-activity="quiet"] {
-  box-shadow: inset 0 0 0 2px var(--brand-primary);
+  --ag-card-inset: inset 0 0 0 2px var(--brand-primary);
   background: color-mix(in oklab, var(--brand-primary) 9%, var(--ag-surface));
 }
 .ag-status-button[aria-pressed="true"] { background: color-mix(in oklab, currentColor 14%, transparent); border-color: currentColor; }
