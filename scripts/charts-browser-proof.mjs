@@ -226,7 +226,20 @@ try {
     for (const label of document.querySelectorAll('.fw-view-agents .fw-seg-label')) {
       if (getComputedStyle(label).display === 'none') continue
       const box = label.getBoundingClientRect(), seg = label.closest('.fw-seg')
-      const visible = [...label.children].filter(part => part.getBoundingClientRect().top < box.top + 8)
+      // The profile reader audits every text range, including extra parts on
+      // the next flex line. A narrow step still needs a complete accessible name.
+      if (seg.title && seg.getAttribute('aria-label') !== seg.title) throw Error('Missing full step label')
+      const visible = []
+      for (const part of label.children) {
+        const bounds = part.getBoundingClientRect()
+        if (!bounds.width) continue
+        const range = document.createRange()
+        range.selectNodeContents(part)
+        for (const line of range.getClientRects()) {
+          if (line.width && (line.left < box.left - 1 || line.right > box.right + 1)) out.cut.push(part.textContent)
+        }
+        if (bounds.top < box.top + 8) visible.push(part)
+      }
       for (const part of visible) {
         const r = part.getBoundingClientRect()
         if (r.right > box.right + 0.5 || r.right > seg.getBoundingClientRect().right) out.cut.push(`${seg.innerText.slice(0, 30)} ${Math.round(r.right - box.right)}px`)

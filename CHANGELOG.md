@@ -1,3 +1,7 @@
+## 4.0.49
+
+- The agent timeline centers a single icon on narrow steps. Wider steps show whole labels as space permits. Screen readers get the step name, duration and recorded price even when the text does not fit.
+
 ## 4.0.48
 
 - The live team graph keeps the tool icons mounted as agents switch tasks. The latest activity list reads its update interval when the theme changes instead of measuring styles again during a burst.

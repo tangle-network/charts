@@ -267,11 +267,19 @@
 .fw-root .fw-view-agents .fw-seg { container-type: inline-size; justify-content: flex-start; font-size: 14px; line-height: 18px; white-space: nowrap; color: var(--fw-seg-ink); }
 .fw-root .fw-view-agents .fw-seg > * { pointer-events: none; }
 .fw-root .fw-seg-label { flex: 1; min-width: 0; height: 16px; margin: 0 6px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; overflow: hidden; }
-.fw-root .fw-seg-label > * { flex: none; height: 16px; display: inline-flex; align-items: center; }
+/* Only the first line of whole parts is painted. The icon always occupies
+   its start, so a part as wide as the label goes entirely below that line.
+   Bound even those later lines for long paths and unbroken tool names. */
+.fw-root .fw-seg-label > * { flex: none; max-inline-size: 100%; line-height: 16px; white-space: normal; overflow-wrap: anywhere; }
+.fw-root .fw-seg-icon { display: inline-flex; align-items: center; height: 16px; }
 .fw-root .fw-seg-icon svg { width: 12px; height: 12px; stroke-width: 1.75; }
 .fw-root .fw-seg-name { font-weight: 600; }
 .fw-root .fw-seg-chip { padding: 0 4px; border-radius: var(--radius-pill); background: color-mix(in oklab, currentColor 18%, transparent); font-weight: 600; font-variant-numeric: tabular-nums; }
 .fw-root .fw-seg-meta { font-variant-numeric: tabular-nums; }
+@container (width < 40px) {
+  .fw-root .fw-seg-label { justify-content: center; }
+  .fw-root .fw-seg-label > :not(.fw-seg-icon), .fw-root .fw-glyph + .fw-seg-label { display: none; }
+}
 @container (max-width: 24px) { .fw-root .fw-seg-label { display: none; } }
 @container (max-width: 5px) { .fw-root .fw-view-agents .fw-seg .fw-glyph { display: none; } }
 .fw-root .fw-view-agents .fw-seg .fw-glyph { flex: none; margin-left: 0; display: grid; place-items: center; width: min(14px, 100%); height: 14px; border-radius: 50%; background: var(--fw-failed); color: light-dark(var(--fw-surface), var(--bg-root)); }
