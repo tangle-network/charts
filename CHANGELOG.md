@@ -1,3 +1,7 @@
+## 4.0.47
+
+- In the team tree, hovering over a worker keeps the zoom and fit buttons clickable, including after a resize.
+
 ## 4.0.46
 
 - Stepping back through a team recording keeps related workers together. Small panes show named rows when a fitted tree would make names hard to read. Past requests no longer offer a reply.

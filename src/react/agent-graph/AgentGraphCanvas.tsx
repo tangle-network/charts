@@ -145,8 +145,12 @@ export function AgentGraphCanvas({
   const [phonePage, setPhonePage] = useState(0);
   const [highlight, setHighlight] = useState<AttentionStatus | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const place = useMemo(() => hovered && cornerAnchor(hovered.anchor, wrapperRef.current?.querySelector<HTMLElement>(".ag-graph-viewport") ?? null), [hovered]);
   const [canvas, measureCanvas] = useCanvasSize();
+  const place = useMemo(() => {
+    if (!hovered) return null;
+    const viewport = wrapperRef.current?.querySelector<HTMLElement>(".ag-graph-viewport") ?? null;
+    return cornerAnchor(hovered.anchor, viewport, viewport?.querySelector(".ag-graph-controls"));
+  }, [hovered, canvas]);
   const colorMode = useColorMode(wrapperRef, nodes.length > 0);
   const smallCanvas = canvas !== null && canvas.width < 600;
   const inspectRoutes = !!onInspectEdge && direction === "LR";
@@ -555,6 +559,7 @@ export function AgentGraphCanvas({
       >
         <Background bgColor="var(--bg-root)" gap={16} size={1} color="hsl(var(--foreground) / 0.06)" />
         <Controls
+          className="ag-graph-controls"
           showInteractive={false}
           position="bottom-right"
           fitViewOptions={{ padding: `${FIT_PADDING}px`, minZoom, maxZoom: 1 }}
