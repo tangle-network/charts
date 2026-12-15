@@ -4,7 +4,9 @@ React charts use the shared UI package named in `package.json`; install that pee
 
 Benchmark figures as static SVG and HTML tables, plus optional React timing primitives.
 
-The React entry also exports `DayBars`, `HBars`, `Histogram`, `Lines`, `Meter`, `Spark`, `Gantt`, `BehaviorStrip` and `DotStrip` for live operational pages. Import `@tangle-network/charts/react/live.css` for their layout with Brand tokens loaded; `--chart-live-*` properties may customize their semantic roles. Data, state colors, destination links, labels, and interpretation remain with the caller. `DayBars` accepts an `onOpen(index)` action with keyboard activation.
+The React entry also exports `DayBars`, `Events`, `HBars`, `Histogram`, `Lines`, `Meter`, `Spark`, `Gantt`, `BehaviorStrip` and `DotStrip` for live operational pages. Import `@tangle-network/charts/react/live.css` for their layout with Brand tokens loaded. Use `--chart-live-*` properties to customize their semantic roles. Data, state colors, destination links, labels and interpretation remain with the caller. `DayBars` accepts an `onOpen(index)` action with keyboard activation.
+
+`Events` draws one tick for each recorded time in its window. Pass `cursor={{ index, onChange, describe, onOpen }}` for a single keyboard stop. All indices refer to the original `at` array. Arrow keys move in time order and visit simultaneous events in input order. Home and End jump to the edges. If the selection falls outside the window the cursor shows the latest visible event. Use `describe(index)` to name a record and `mark(index)` on the chart to give exceptional events a colored dot. A click or touch selects a record. Pair it with a visible button that opens the selected record and pass that action as `onOpen` for the Enter shortcut.
 
 A row in `HBars` can include `reference: { label: "Target", value: 15 }`. The chart draws a tick on that row and prints the target below it. The default scale includes valid nonnegative references. With a fixed `max`, an off-scale reference keeps its label without a misleading tick at the edge.
 

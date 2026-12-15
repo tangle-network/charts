@@ -1,3 +1,7 @@
+## 4.0.51
+
+- `Events` accepts an optional cursor. Pick a point by touch or mouse and use the arrow keys to reach each record, including records that share a timestamp. Enter opens the selected record when the host provides an action.
+
 ## 4.0.50
 
 - In the agent grid, screen readers and card tooltips identify who assigned each worker, including workers with identical names on different teams.
