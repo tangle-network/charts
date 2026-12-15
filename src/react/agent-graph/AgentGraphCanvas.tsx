@@ -405,12 +405,13 @@ export function AgentGraphCanvas({
     if (!target) return;
     event.preventDefault();
     event.stopPropagation();
-    const position = layout?.positions.get(target), size = rfRef.current?.getInternalNode(target)?.measured;
-    if (position) void rfRef.current?.setCenter(position.x + (size?.width ?? card.width) / 2, position.y + (size?.height ?? card.height) / 2, { zoom: 1 });
+    // Arrow keys move focus, not the whole camera. An offscreen neighbour
+    // only needs enough pan to become visible at the reader's chosen zoom.
+    if (rfRef.current) revealNode(rfRef.current, wrapperRef.current, target);
     const focus = () => wrapperRef.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(target)}"]`);
     const visible = focus();
     if (visible) visible.focus(); else requestAnimationFrame(() => requestAnimationFrame(() => focus()?.focus()));
-  }, [byId, select, layout, rootId, card, animateMotion]);
+  }, [byId, select, layout, rootId]);
   const activityRank = (agent: (typeof nodes)[number]) => agent.status === "needs-you" ? 0 : agent.status === "failed" ? 1 : agentQuietActivity(agent, clock) ? 2 : agent.status === "waiting" ? 3 : agent.status === "running" ? 4 : 5;
   const parentOf = new Map(edges.filter(e => e.kind === "spawn").map(e => [e.to, e.from]));
   const depthOf = (id: string) => { const seen = new Set([id]); let depth = 0; while (parentOf.has(id) && !seen.has(parentOf.get(id)!)) { id = parentOf.get(id)!; seen.add(id); depth++; } return depth; };
