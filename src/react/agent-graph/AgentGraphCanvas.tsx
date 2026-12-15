@@ -104,7 +104,7 @@ export function AgentGraphCanvas({
   const place = useMemo(() => hovered && cornerAnchor(hovered.anchor, wrapperRef.current?.querySelector<HTMLElement>(".ag-graph-viewport") ?? null), [hovered]);
   const [canvas, measureCanvas] = useCanvasSize();
   const colorMode = useColorMode(wrapperRef, nodes.length > 0);
-  const narrow = canvas !== null && canvas.width < 600;
+  const smallCanvas = canvas !== null && canvas.width < 600;
   const inspectRoutes = !!onInspectEdge && direction === "LR";
   const nextTopology = buildAgentTopology(nodes, edges, inspectRoutes, live && direction === "TB");
   const topologyRef = useRef(nextTopology);
@@ -127,7 +127,7 @@ export function AgentGraphCanvas({
   const columnRef = useRef<{ key: string; columns: number } | null>(null);
   // A single open grid can reflow as its pane changes width. Keep the
   // columns stable in larger trees so resizing doesn't move other teams.
-  if (canvas && !narrow && (openTeam || stacked || columnRef.current?.key !== columnKey)) {
+  if (canvas && !smallCanvas && (openTeam || stacked || columnRef.current?.key !== columnKey)) {
     const width = canvas.width - 2 * FIT_PADDING - (!live && direction === "LR" ? card.width + (inspectRoutes ? 176 : 70) : 0);
     const budget = stacked ? width / topology.groups.length : width;
     columnRef.current = { key: columnKey, columns: Math.max(1, Math.min(6, onlyTeam?.memberIds.length ?? 6, Math.floor(budget / (card.width + 10)))) };
@@ -136,7 +136,7 @@ export function AgentGraphCanvas({
   const layoutKey = JSON.stringify([direction, live, topology.key, columns, [...collapsed]]);
   const [placed, setPlaced] = useState<{ key: string; layout: AgentLayout } | null>(null);
   useEffect(() => {
-    if (narrow) return;
+    if (smallCanvas) return;
     let active = true;
     void (async () => {
       let layout = await layoutAgents(topology, direction, columns, card, collapsed, live, inspectRoutes ? 160 : undefined);
@@ -145,8 +145,12 @@ export function AgentGraphCanvas({
       if (active) setPlaced({ key: layoutKey, layout });
     })();
     return () => { active = false; };
-  }, [layoutKey, narrow]);
+  }, [layoutKey, smallCanvas]);
   const layout = placed?.key === layoutKey ? placed.layout : null;
+  // With one column per branch, further shrinking cuts off whole teams or
+  // makes the labels illegible. Keep the parent links in the compact reader.
+  const narrow = smallCanvas || !!(stacked && canvas && layout && layout.columns === 1 &&
+    layout.width * READABLE_ZOOM > canvas.width - 2 * FIT_PADDING);
   const minZoom = layout && canvas ? Math.max(0.02, Math.min(1, (canvas.width - 2 * FIT_PADDING) / layout.width, (canvas.height - 2 * FIT_PADDING) / layout.height)) : 0.2;
   const initialTeams = useRef(false);
   useEffect(() => {
@@ -334,7 +338,7 @@ export function AgentGraphCanvas({
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); select(id); return; }
     const origin = layout?.positions.get(id);
     const vector = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
-    const target = event.key === "Home" ? topology.agentIds[0] : origin && vector ? [...(layout?.positions ?? [])]
+    const target = event.key === "Home" ? rootId : origin && vector ? [...(layout?.positions ?? [])]
       .filter(([key, p]) => byId.has(key) && key !== id && (p.x - origin.x) * vector[0] + (p.y - origin.y) * vector[1] > 0)
       .sort((a, b) => Math.hypot(a[1].x - origin.x, a[1].y - origin.y) - Math.hypot(b[1].x - origin.x, b[1].y - origin.y))[0]?.[0] : null;
     if (!target) return;
@@ -345,12 +349,16 @@ export function AgentGraphCanvas({
     const focus = () => wrapperRef.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(target)}"]`);
     const visible = focus();
     if (visible) visible.focus(); else requestAnimationFrame(() => requestAnimationFrame(() => focus()?.focus()));
-  }, [byId, select, layout, topology, card, animateMotion]);
+  }, [byId, select, layout, rootId, card, animateMotion]);
   const activityRank = (agent: (typeof nodes)[number]) => agent.status === "needs-you" ? 0 : agent.status === "failed" ? 1 : agentQuietActivity(agent, clock) ? 2 : agent.status === "waiting" ? 3 : agent.status === "running" ? 4 : 5;
   const parentOf = new Map(edges.filter(e => e.kind === "spawn").map(e => [e.to, e.from]));
   const depthOf = (id: string) => { const seen = new Set([id]); let depth = 0; while (parentOf.has(id) && !seen.has(parentOf.get(id)!)) { id = parentOf.get(id)!; seen.add(id); depth++; } return depth; };
   const readingOrder = useRef<string[]>([]), known = new Set(readingOrder.current);
-  readingOrder.current = [...readingOrder.current.filter(id => byId.has(id)), ...nodes.filter(agent => !known.has(agent.id)).sort((a, b) => activityRank(a) - activityRank(b)).map(agent => agent.id)];
+  // The producer can list a lead last. Break ties in attention with the
+  // same lead as Hub, preserving the reading order as new agents arrive.
+  const added = nodes.filter(agent => !known.has(agent.id)).sort((a, b) =>
+    activityRank(a) - activityRank(b) || Number(b.id === rootId) - Number(a.id === rootId));
+  readingOrder.current = [...readingOrder.current.filter(id => byId.has(id)), ...added.map(agent => agent.id)];
   const phoneNodes = readingOrder.current.map(id => byId.get(id)!);
   useEffect(() => { const at = phoneNodes.findIndex(node => node.id === selectedId); if (at >= 0) setPhonePage(Math.floor(at / PHONE_PAGE)); }, [selectedId]);
   useEffect(() => { if (!narrow || !selectedId) return; const frame = requestAnimationFrame(() => wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" })); return () => cancelAnimationFrame(frame); }, [selectedId, phonePage, narrow]);
@@ -395,7 +403,7 @@ export function AgentGraphCanvas({
       {showLatestEvents && live && <LatestEvents agents={nodes} now={now} live={live} selectedId={selectedId} onSelect={onSelect ? select : undefined} />}
       {narrow ? <ul className="ag-graph-viewport ag-phone-list overflow-auto" aria-label="Agents by attention">
         {phoneNodes.slice(first, first + PHONE_PAGE).map(agent => <li key={agent.id} style={{ ["--depth" as string]: depthOf(agent.id) }}>
-          <div role="button" tabIndex={0} aria-pressed={selectedId === agent.id} aria-label={agentDescription(agent)} data-agent-id={agent.id} className="ag-phone-select"
+          <div role="button" tabIndex={0} aria-pressed={selectedId === agent.id} aria-label={agentDescription(agent, byId.get(parentOf.get(agent.id) ?? "")?.label)} data-agent-id={agent.id} className="ag-phone-select"
             onClick={() => select(agent.id)} onKeyDown={e => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); select(agent.id); } }}>
             {live
               ? <LiveAgentCardView agent={agent} parentLabel={byId.get(parentOf.get(agent.id) ?? "")?.label} selected={selectedId === agent.id} now={clock} renderEventIcon={renderEventIcon} onOpen={onSelect ? () => select(agent.id) : undefined} whole={wholeClaims} />

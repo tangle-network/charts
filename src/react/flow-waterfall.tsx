@@ -205,6 +205,7 @@ export function FlowWaterfall({
   const hoverChange = useCallback((open: boolean) => { if (!open) setCard(current => current?.pinned ? current : null) }, [])
   const [filter, setFilter] = useState<string | null>(null)
   const [activeId, setActiveId] = useState<string>()
+  const [openedStep, setOpenedStep] = useState<string>()
   const [laneElement, setLaneElement] = useState<HTMLElement | null>(null)
   const observedTotal = Number.isFinite(trace.totalMs) && trace.totalMs >= 0 ? trace.totalMs : 0
   const isLive = live ?? trace.spans.some(spanRunning)
@@ -328,7 +329,13 @@ export function FlowWaterfall({
     const row = byId.get(target)
     // A pinned preview below a host drawer would consume the next activation of the same row.
     const external = Boolean(externalAgentReader && onSelect && row)
-    if (external) setCard(null)
+    if (external) {
+      setCard(null)
+      // The host opens a reader for the owning agent. Return focus to the
+      // step that opened it even when its parent is far above the viewport.
+      element.closest<HTMLElement>('.fw-row')?.focus({ preventScroll: true })
+      setOpenedStep(view === 'spans' && row?.kind !== 'pipeline' ? target : undefined)
+    }
     else {
       if (card?.pinned && card.target === target) { closeCard(); return }
       place(target, element, true, x)
@@ -339,7 +346,15 @@ export function FlowWaterfall({
     if (!external) zoomTo(row)
   }
   const pin = useCallback((target: string, element: HTMLElement, x?: number) => latest.current.pin(target, element, x), [])
-  const selection = selectedId ?? (card?.pinned ? card.target : undefined)
+  const ownerOf = (row?: FlowWaterfallRow) => {
+    for (let cur = row; cur; cur = cur.parentId ? byId.get(cur.parentId) : undefined) if (cur.kind === 'pipeline') return cur
+  }
+  const keepStep = openedStep && view === 'spans' && selectedId &&
+    ownerOf(byId.get(openedStep))?.id === selectedId && visible.some(row => row.id === openedStep)
+  useLayoutEffect(() => {
+    if (openedStep && !keepStep) setOpenedStep(undefined)
+  }, [openedStep, keepStep])
+  const selection = keepStep ? openedStep : selectedId ?? (card?.pinned ? card.target : undefined)
   const closeCard = () => {
     const target = card?.target
     setCard(null)
@@ -372,10 +387,7 @@ export function FlowWaterfall({
   const done = instant === null && !isLive && !trace.spans.some(spanRunning)
   const shown = (row?: FlowWaterfallRow) => row && drawnRow(row, visible)
   const cardRow = shown(card ? byId.get(card.target) ?? visible.find(row => row.id === card.target) : undefined)
-  const cardAgent = cardRow && (() => {
-    for (let cursor: FlowWaterfallRow | undefined = cardRow; cursor; cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined) if (cursor.kind === 'pipeline') return shown(cursor)
-    return undefined
-  })()
+  const cardAgent = shown(ownerOf(cardRow))
   const moving = isLive || position !== null || playing
   const showCursor = moving || view === 'agents'
   const overviewMarks = useMemo(() => rows.filter(row => !row.parentId).flatMap(row => row.hasChildren ? row.segments : row.kind === 'pipeline' ? [] : [{ startMs: row.span.startMs, endMs: row.span.endMs, kind: row.ok ? 'tool' as const : 'failed' as const, tone: row.tone, id: row.id, count: 1, retry: false }]), [rows])
