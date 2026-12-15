@@ -145,8 +145,12 @@ export function AgentGraphCanvas({
   const [phonePage, setPhonePage] = useState(0);
   const [highlight, setHighlight] = useState<AttentionStatus | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const place = useMemo(() => hovered && cornerAnchor(hovered.anchor, wrapperRef.current?.querySelector<HTMLElement>(".ag-graph-viewport") ?? null), [hovered]);
   const [canvas, measureCanvas] = useCanvasSize();
+  const place = useMemo(() => {
+    if (!hovered) return null;
+    const viewport = wrapperRef.current?.querySelector<HTMLElement>(".ag-graph-viewport") ?? null;
+    return cornerAnchor(hovered.anchor, viewport, viewport?.querySelector(".ag-graph-controls"));
+  }, [hovered, canvas]);
   const colorMode = useColorMode(wrapperRef, nodes.length > 0);
   const smallCanvas = canvas !== null && canvas.width < 600;
   const inspectRoutes = !!onInspectEdge && direction === "LR";
@@ -555,6 +559,7 @@ export function AgentGraphCanvas({
       >
         <Background bgColor="var(--bg-root)" gap={16} size={1} color="hsl(var(--foreground) / 0.06)" />
         <Controls
+          className="ag-graph-controls"
           showInteractive={false}
           position="bottom-right"
           fitViewOptions={{ padding: `${FIT_PADDING}px`, minZoom, maxZoom: 1 }}
@@ -571,7 +576,19 @@ function AgentMetrics({ container, place, mode, id, agent, onClose }: { containe
   const line = [agent.model ? shortModel(agent.model) : undefined, knownCost(agent), fmtTokenTotal(agent.tokens)].filter(Boolean).join(" · ");
   const reason = agent.status === "failed" ? failureReason(agent) : undefined;
   const last = reason ? undefined : agent.turn ?? agent.events?.at(-1)?.label;
-  return <HoverCardContent container={container} side={place.side} align={place.align} sideOffset={0} avoidCollisions={false} id={id} data-agent-metrics role="tooltip" tabIndex={0} onWheel={event => event.stopPropagation()} onEscapeKeyDown={event => { event.preventDefault(); onClose(); }} className={`${mode} rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground shadow-xl`} style={{ colorScheme: mode, width: "min(320px, calc(100vw - 24px))" }}>
+  return <HoverCardContent container={container} side={place.side} align={place.align} sideOffset={0} avoidCollisions={false}
+    id={id} data-agent-metrics role="tooltip" tabIndex={0} onWheel={event => event.stopPropagation()}
+    onFocusOutside={event => {
+      // Arrow navigation has already focused the next agent. Dismissing the
+      // previous card here would also close the new agent's details.
+      const next = event.detail.originalEvent.target;
+      if (next instanceof HTMLElement && next.matches(":focus-visible") &&
+          next.closest(".agent-graph") === container &&
+          next.closest(".react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-select")) event.preventDefault();
+    }}
+    onEscapeKeyDown={event => { event.preventDefault(); onClose(); }}
+    className={`${mode} rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground shadow-xl`}
+    style={{ colorScheme: mode, width: "min(320px, calc(100vw - 24px))" }}>
     <div className="flex items-center gap-2"><span className="flex shrink-0" style={{ color: agentStatus(agent.status).color }}><StatusGlyph status={agent.status} size={14} /></span><strong className="min-w-0 flex-1 truncate">{agent.label}</strong><span className="sr-only">{agentStatus(agent.status).label}</span></div>
     {line && <p className="m-0 truncate text-[13px] text-muted-foreground">{line}</p>}
     {(reason || last) && <p className="m-0 truncate text-[13px]" style={reason ? { color: agentStatus("failed").color } : { color: "hsl(var(--muted-foreground))" }} title={reason ?? last}>{toolLabel((reason ?? last)!)}</p>}

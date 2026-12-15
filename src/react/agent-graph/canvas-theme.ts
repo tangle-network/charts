@@ -55,11 +55,14 @@ export const SELECTION_OUTLINE: CSSProperties = {
 
 /** Where a hover card goes: the corner of `viewport` across from the hovered `node`, so the card never covers it or its neighbours.
  *  A zero-size anchor at that corner; the card opens inward from it. Without a viewport (a list) it opens below the node. */
-export function cornerAnchor(node: HTMLElement, viewport: HTMLElement | null) {
+export function cornerAnchor(node: HTMLElement, viewport: HTMLElement | null, bottomRightControls?: Element | null) {
   if (!viewport) return { side: "bottom" as const, align: "start" as const, anchor: { contextElement: node, getBoundingClientRect: () => node.getBoundingClientRect() } };
   const box = viewport.getBoundingClientRect(), at = node.getBoundingClientRect(), inset = 12;
   const left = at.left + at.width / 2 > box.left + box.width / 2, top = at.top + at.height / 2 > box.top + box.height / 2;
-  const x = left ? box.left + inset : box.right - inset, y = top ? box.top + inset : box.bottom - inset;
+  // The details card accepts focus and pointer input. Keep the zoom buttons
+  // reachable when the card opens in the same corner as the controls.
+  const right = !left && !top && bottomRightControls ? bottomRightControls.getBoundingClientRect().left : box.right;
+  const x = left ? box.left + inset : right - inset, y = top ? box.top + inset : box.bottom - inset;
   return {
     side: top ? "bottom" as const : "top" as const, align: left ? "start" as const : "end" as const,
     anchor: { contextElement: node, getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) },
