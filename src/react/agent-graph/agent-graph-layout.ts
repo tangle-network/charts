@@ -34,7 +34,7 @@ export interface AgentGraphNode {
   activity?: AgentGraphActivity | null;
   /** Whether the producer's activity classifier is calibrated for this agent; false draws the activity in the neutral step with the badge. */
   activityCalibrated?: boolean;
-  /** Live cards: its latest tool calls or events, oldest first; the card shows the last three. */
+  /** Live cards: its latest tool calls or events, oldest first; the card shows the latest. */
   events?: readonly AgentGraphEvent[] | null;
   /** Recorded activity and full-stream median, when the visible event tail is bounded. Epoch milliseconds. */
   lastActivityAt?: number;
@@ -136,7 +136,9 @@ export function buildAgentTopology(
     if (seen.has(key)) continue;
     seen.add(key);
     spawns.push({ from: e.from, to: e.to });
-    children.set(e.from, [...(children.get(e.from) ?? []), e.to]);
+    const siblings = children.get(e.from);
+    if (siblings) siblings.push(e.to);
+    else children.set(e.from, [e.to]);
     parentCount.set(e.to, (parentCount.get(e.to) ?? 0) + 1);
   }
   const groups: AgentLeafGroup[] = [];

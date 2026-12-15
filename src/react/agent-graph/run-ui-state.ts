@@ -6,7 +6,9 @@ import { statusMeta } from "@tangle-network/ui/run/status-meta";
 import { type AnimationEvent, type CSSProperties, type RefObject, useEffect, useSyncExternalStore } from "react";
 import type { AgentGraphNode } from "./agent-graph-layout";
 
-const motionQuery = () => typeof matchMedia === "undefined" ? null : matchMedia("(prefers-reduced-motion: reduce)");
+// One live media query for all cards, including useSyncExternalStore's snapshot checks.
+let motion: MediaQueryList | undefined;
+const motionQuery = () => typeof matchMedia === "undefined" ? null : (motion ??= matchMedia("(prefers-reduced-motion: reduce)"));
 const subscribeMotion = (listener: () => void) => {
   const query = motionQuery();
   query?.addEventListener("change", listener);

@@ -9,12 +9,14 @@ import { LatestEvents } from "./latest-events";
 import { AGENT_CARD, BRANCH_CARD, FRAME_CAPTION, type AgentGraphStatus, LIVE_AGENT_CARD, type AgentLayout, buildAgentTopology, layoutAgents } from "./agent-graph-layout";
 import { AGENT_NODE_CLASS, AgentCard, AgentCardView, type AgentCardNode, AgentFrameBox, type AgentFrameNode, type AgentMessageEdge, AgentMessageEdgeView, agentStatus, agentDescription, type AttentionStatus, failureReason, knownCost, MESSAGE_EDGE_COLOR, StatusCaption, StatusGlyph } from "./agent-graph-parts";
 import { shortModel, toolLabel } from "./naming";
-import { LiveAgentCard, LiveAgentCardView, type LiveAgentCardNode } from "./agent-live-card";
+import { LiveAgentCard, LiveAgentCardView, LiveCardProvider, type LiveAgentCardNode } from "./agent-live-card";
 import { cornerAnchor, useColorMode } from "./canvas-theme";
 import { edgeColor } from "./graph-style";
 import { agentQuietActivity, tokenMilliseconds, useMotionAllowed } from "./run-ui-state";
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
 
+const PRO_OPTIONS = { hideAttribution: true };
+const NO_ROUTES: ReturnType<typeof messageRoutes> = [];
 const NODE_TYPES = { agent: AgentCard, liveAgent: LiveAgentCard, agentFrame: AgentFrameBox };
 const EDGE_TYPES = { agentMessage: AgentMessageEdgeView };
 /** The fit's margin, in screen pixels. */
@@ -26,17 +28,16 @@ const READABLE_ZOOM = 0.8;
 /** The canvas's size, once it has one. */
 function useCanvasSize(): [
   { width: number; height: number } | null,
-  (el: HTMLDivElement | null) => void,
+  (el: HTMLElement | null) => void,
 ] {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const observer = useRef<ResizeObserver | null>(null);
-  const measure = useCallback((el: HTMLDivElement | null) => {
+  const measure = useCallback((el: HTMLElement | null) => {
     observer.current?.disconnect();
     observer.current = null;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const viewport = el.querySelector<HTMLElement>(".ag-graph-viewport") ?? el;
     const read = () => {
-      const r = viewport.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) return;
       setSize((prev) =>
         prev && Math.abs(prev.width - r.width) < 1 && Math.abs(prev.height - r.height) < 1
@@ -45,10 +46,40 @@ function useCanvasSize(): [
       );
     };
     observer.current = new ResizeObserver(read);
-    observer.current.observe(viewport);
+    observer.current.observe(el);
     read();
   }, []);
   return [size, measure];
+}
+
+// React Flow also renders names on its focusable wrappers and team captions.
+// A clock tick or a new tool event alone needn't rebuild those wrappers.
+function useLiveNames(agents: AgentGraphProps["nodes"] | null) {
+  type Name = { label: string; description: string };
+  const previous = useRef(new Map<string, Name>());
+  // Brand's compact count uses Intl. Keep only the current frame's readings.
+  const counts = useRef(new Map<number, string>());
+  return useMemo(() => {
+    if (!agents) return null;
+    const names = new Map<string, Name>();
+    const readings = new Map<number, string>();
+    let changed = previous.current.size !== agents.length;
+    for (const agent of agents) {
+      const old = previous.current.get(agent.id);
+      const count = agent.tokens;
+      const tokens = count == null ? undefined : readings.get(count) ?? counts.current.get(count) ?? fmtTokenTotal(count);
+      if (count != null && tokens) readings.set(count, tokens);
+      const description = agentDescription(agent, undefined, tokens);
+      if (old?.label === agent.label && old.description === description) names.set(agent.id, old);
+      else {
+        names.set(agent.id, { label: agent.label, description });
+        changed = true;
+      }
+    }
+    counts.current = readings;
+    if (changed) previous.current = names;
+    return previous.current;
+  }, [agents]);
 }
 
 /** Keep a selected card or folded team's control in view without resetting zoom. */
@@ -169,7 +200,8 @@ export function AgentGraphCanvas({
     if (group) setCollapsed(current => { if (!current.has(group)) return current; const next = new Set(current); next.delete(group); return next; });
   }, [selectedId, topology.key]);
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
-  const messages = useMemo(() => messageRoutes(edges, byId), [edges, byId]);
+  const showRoutes = !!(onInspectEdge || selectedId || hovered);
+  const messages = useMemo(() => showRoutes ? messageRoutes(edges, byId) : NO_ROUTES, [showRoutes, edges, byId]);
   // Show each direction once. Keep a child's conversation with its parent on
   // the child so the lead card never becomes a directory of every report.
   const compactRoutes = useMemo(() => {
@@ -184,8 +216,13 @@ export function AgentGraphCanvas({
     return routed;
   }, [narrow, !!onInspectEdge, topology, messages]);
   const rfRef = useRef<ReactFlowInstance | null>(null);
+  const liveData = useMemo(() => live ? { agents: byId, now: clock, onSelect, renderEventIcon } : null,
+    [live, byId, clock, onSelect, renderEventIcon]);
+  const liveNames = useLiveNames(live && layout && !narrow ? nodes : null);
+  const staticAgents = live ? null : byId;
+  const staticClock = live ? undefined : clock;
   const flowNodes = useMemo((): Node[] => {
-    if (!layout) return [];
+    if (!layout || narrow) return [];
     const frames: AgentFrameNode[] = layout.frames.map((frame) => ({
       id: frame.group.id,
       type: "agentFrame",
@@ -195,16 +232,18 @@ export function AgentGraphCanvas({
       selectable: false,
       focusable: false,
       draggable: false,
-      data: { frame, direction, groupParents: live, label: byId.get(frame.group.parentId)?.label ?? "Agent", onToggle: () => {
+      data: { frame, direction, groupParents: live, label: (liveNames ?? staticAgents)?.get(frame.group.parentId)?.label ?? "Agent", onToggle: () => {
         if (!frame.collapsed && selectedId && frame.group.memberIds.includes(selectedId)) onSelect?.(frame.group.parentId);
         setCollapsed(current => { const next = new Set(current); next.has(frame.group.id) ? next.delete(frame.group.id) : next.add(frame.group.id); return next; });
       } },
     }));
     const cards: (AgentCardNode | LiveAgentCardNode)[] = [];
     for (const id of topology.agentIds) {
-      const agent = byId.get(id);
       const position = layout.positions.get(id);
-      if (!agent || !position) continue;
+      if (!position) continue;
+      const agent = staticAgents?.get(id);
+      const description = agent ? agentDescription(agent) : liveNames?.get(id)?.description;
+      if (description === undefined) continue;
       const selected = selectedId === id, owned = live && layout.frames.find(frame => frame.group.parentId === id);
       const width = owned ? owned.width - 64 : card.width, height = owned ? FRAME_CAPTION - 16 : card.height;
       const measured = rfRef.current?.getInternalNode(id)?.measured;
@@ -216,18 +255,21 @@ export function AgentGraphCanvas({
         className: `${AGENT_NODE_CLASS}${owned ? " ag-frame-owner" : ""}${stacked ? " ag-branch" : ""}`,
         draggable: false,
         ariaRole: "button",
-        ariaLabel: agentDescription(agent),
+        ariaLabel: description,
         domAttributes: { "aria-pressed": selected, "aria-describedby": hovered?.id === id ? detailsId : undefined },
-        data: { agent, selected, direction, teamOwner: !!owned, now: clock, onOpen: onSelect ? () => onSelect(agent.id) : undefined, renderEventIcon },
+        data: agent
+          ? { agent, selected, direction, now: staticClock, onOpen: onSelect ? () => onSelect(id) : undefined }
+          : { selected, direction, teamOwner: !!owned, description },
       } as AgentCardNode | LiveAgentCardNode);
     }
     return [...frames, ...cards];
-  }, [layout, topology, byId, selectedId, direction, live, card, stacked, clock, onSelect, renderEventIcon, hovered]);
+  }, [layout, narrow, topology, staticAgents, staticClock, liveNames, selectedId, direction, live, card, stacked, onSelect, hovered, detailsId]);
+  const routeClock = messages.length ? clock : 0;
   const flowEdges = useMemo((): Edge[] => {
-    if (!layout) return [];
+    if (!layout || narrow) return [];
     const out: Edge[] = [];
     const seen = new Set<string>();
-    const label = (id: string) => byId.get(id)?.label ?? id;
+    const label = (id: string) => (liveNames ?? staticAgents)?.get(id)?.label ?? id;
     const parent = new Map(topology.spawns.map(s => [s.to, s.from]));
     const team = (id: string) => { const group = topology.groups.find(g => g.id === id); return group ? `${label(group.parentId)} team` : label(id); };
     const routed = new Set<string>();
@@ -266,7 +308,7 @@ export function AgentGraphCanvas({
         ? child === e.to ? "out" : "in"
         : undefined;
       const color = MESSAGE_EDGE_COLOR[e.kind];
-      const fresh = !e.planned && !!e.at && clock >= e.at && clock - e.at < 5000;
+      const fresh = !e.planned && !!e.at && routeClock >= e.at && routeClock - e.at < 5000;
       const edge: AgentMessageEdge = {
         id: e.id,
         source: e.from,
@@ -283,7 +325,7 @@ export function AgentGraphCanvas({
       out.push(edge);
     }
     return out;
-  }, [layout, topology, messages, byId, selectedId, hovered, onInspectEdge, inspectRoutes, clock, live]);
+  }, [layout, narrow, topology, messages, liveNames, staticAgents, selectedId, hovered, onInspectEdge, inspectRoutes, routeClock, live]);
   const [ready, setReady] = useState(false);
   const [shown, setShown] = useState(false);
   const selection = useRef(selectedId);
@@ -327,7 +369,16 @@ export function AgentGraphCanvas({
     });
     return () => cancelAnimationFrame(frame);
   }, [ready, layoutIdentity, cameraKey, fit, foldedTeam, canvas, minZoom, animateMotion, selectedId, rootId, live, card.width, card.height]);
-  const select = useCallback((id: string) => { if (byId.has(id)) { onSelect?.(id); wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }); } }, [byId, onSelect]);
+  const select = useCallback((id: string) => { if (topology.agentIds.includes(id)) { onSelect?.(id); wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }); } }, [topology, onSelect]);
+  const handleInit = useCallback((inst: ReactFlowInstance) => {
+    rfRef.current = inst;
+    setReady(true);
+  }, []);
+  const handleNodeEnter = useCallback((event: ReactMouseEvent, node: Node) => {
+    const anchor = (event.target as HTMLElement).closest<HTMLElement>(".react-flow__node");
+    hoverTarget.current = anchor;
+    if (anchor) setHovered({ id: node.id, anchor });
+  }, []);
   const handleNodeClick = useCallback((_event: ReactMouseEvent, node: Node) => select(node.id), [select]);
   const handleKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!(event.target instanceof HTMLElement)) return;
@@ -386,10 +437,7 @@ export function AgentGraphCanvas({
   }
   return (
     <HoverCard anchor={place?.anchor ?? null} onOpenChange={hideDetails}><div
-      ref={(el) => {
-        wrapperRef.current = el;
-        measureCanvas(el);
-      }}
+      ref={wrapperRef}
       className={`agent-graph ag-live${live ? "" : " ag-topology"} relative flex flex-col ${className ?? ""}`}
       tabIndex={-1}
       onKeyDownCapture={event => { if (event.target instanceof HTMLElement && event.target.closest("[data-agent-metrics]")) return; if (event.key === "Tab" && !event.shiftKey && hovered) { event.preventDefault(); document.getElementById(detailsId)?.focus(); return; } if (event.key === "Escape") hideDetails(); handleKeyDown(event); }}
@@ -401,7 +449,7 @@ export function AgentGraphCanvas({
     >
       {caption}
       {showLatestEvents && live && <LatestEvents agents={nodes} now={now} live={live} selectedId={selectedId} onSelect={onSelect ? select : undefined} />}
-      {narrow ? <ul className="ag-graph-viewport ag-phone-list overflow-auto" aria-label="Agents by attention">
+      {narrow ? <ul ref={measureCanvas} className="ag-graph-viewport ag-phone-list overflow-auto" aria-label="Agents by attention">
         {phoneNodes.slice(first, first + PHONE_PAGE).map(agent => <li key={agent.id} style={{ ["--depth" as string]: depthOf(agent.id) }}>
           <div role="button" tabIndex={0} aria-pressed={selectedId === agent.id} aria-label={agentDescription(agent, byId.get(parentOf.get(agent.id) ?? "")?.label)} data-agent-id={agent.id} className="ag-phone-select"
             onClick={() => select(agent.id)} onKeyDown={e => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); select(agent.id); } }}>
@@ -426,19 +474,17 @@ export function AgentGraphCanvas({
         {nodes.length > PHONE_PAGE && <li className="flex items-center justify-between gap-2 border-t border-border pt-3 text-sm" aria-label="Agent pages">
           <button type="button" className="rounded px-2 py-1 hover:bg-muted disabled:opacity-40 focus-visible:outline" disabled={!first} onClick={() => { setPhonePage(page => page - 1); wrapperRef.current?.querySelector(".ag-phone-list")?.scrollTo({ top: 0 }); }}>Previous</button><span>{first + 1}–{Math.min(nodes.length, first + PHONE_PAGE)} of {nodes.length}</span><button type="button" className="rounded px-2 py-1 hover:bg-muted disabled:opacity-40 focus-visible:outline" disabled={first + PHONE_PAGE >= nodes.length} onClick={() => { setPhonePage(page => page + 1); wrapperRef.current?.querySelector(".ag-phone-list")?.scrollTo({ top: 0 }); }}>Next</button>
         </li>}
-      </ul> : <div className="ag-graph-viewport min-h-0 flex-1" style={{ opacity: shown ? 1 : 0 }}><ReactFlow
+      </ul> : <div ref={measureCanvas} className="ag-graph-viewport min-h-0 flex-1" style={{ opacity: shown ? 1 : 0 }}>
+        <LiveCardProvider value={liveData}><ReactFlow
         nodes={flowNodes}
         edges={flowEdges}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         colorMode={colorMode}
-        onInit={(inst) => {
-          rfRef.current = inst;
-          setReady(true);
-        }}
+        onInit={handleInit}
         onNodeClick={handleNodeClick}
-        onNodeMouseEnter={(event, node) => { hoverTarget.current = (event.target as HTMLElement).closest<HTMLElement>(".react-flow__node"); if (hoverTarget.current) setHovered({ id: node.id, anchor: hoverTarget.current }); }}
-        proOptions={{ hideAttribution: true }}
+        onNodeMouseEnter={handleNodeEnter}
+        proOptions={PRO_OPTIONS}
         onlyRenderVisibleElements
         nodesDraggable={false}
         nodesConnectable={false}
@@ -463,7 +509,7 @@ export function AgentGraphCanvas({
           position="bottom-right"
           fitViewOptions={{ padding: `${FIT_PADDING}px`, minZoom, maxZoom: 1 }}
         />
-      </ReactFlow></div>}
+      </ReactFlow></LiveCardProvider></div>}
       {hovered && place && byId.has(hovered.id) && <AgentMetrics container={wrapperRef.current} place={place} mode={colorMode} id={detailsId} agent={byId.get(hovered.id)!} onClose={() => { hideDetails(); returningFocus.current = true; hoverTarget.current?.focus({ preventScroll: true }); returningFocus.current = false; }} />}
     </div></HoverCard>
   );

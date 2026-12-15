@@ -51,9 +51,8 @@ export function cardBorder(status: AgentGraphStatus) {
 }
 
 /** The words a reader without the picture receives for one agent. */
-export function agentDescription(agent: AgentGraphNode, parentLabel?: string): string {
+export function agentDescription(agent: AgentGraphNode, parentLabel?: string, tokens = fmtTokenTotal(agent.tokens)): string {
   const cost = knownCost(agent);
-  const tokens = fmtTokenTotal(agent.tokens);
   return [
     agent.label,
     parentLabel && `assigned by ${parentLabel}`,
