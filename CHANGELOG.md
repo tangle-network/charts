@@ -1,7 +1,12 @@
+## 4.0.46
+
+- Stepping back through a team recording keeps related workers together. Small panes show named rows when a fitted tree would make names hard to read. Past requests no longer offer a reply.
+- In the team tree, a screen reader announces who assigned each worker on desktop as well as on a phone. The relationship comes from a recorded delegation.
+- An agent that is still working shows its total so far as a minimum ("≥"), including when replay stops between its priced steps. Finished agents keep their exact amounts.
+
 ## 4.0.45
 
 - Agent graphs and timelines distinguish list prices from billed amounts. A partial reading rounds down so its displayed minimum never exceeds the recorded amount.
-- An agent that is still working shows its total so far as a minimum ("≥"), including when replay stops between its priced steps. Finished agents keep their exact amounts.
 - In Graph, step between recorded team changes. Large trees group related workers together and keep the lead and fold control separate.
 - Comparison bars accept formatted values. Narrow flow diagrams stack names and counts to keep three-digit transfers readable.
 

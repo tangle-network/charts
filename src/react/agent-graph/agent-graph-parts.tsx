@@ -90,7 +90,7 @@ export function StatusCaption({ nodes, now, highlight, onHighlight }: { nodes: r
 }
 
 export type AgentCardNode = Node<
-  { agent: AgentGraphNode; selected: boolean; direction: AgentGraphDirection; now?: number; onOpen?: () => void; parentLabel?: string; whole?: boolean },
+  { agent: AgentGraphNode; selected: boolean; direction: AgentGraphDirection; historical?: boolean; now?: number; onOpen?: () => void; parentLabel?: string; whole?: boolean },
   "agent"
 >;
 
@@ -149,7 +149,7 @@ export function AgentUsageLine({ price, tokens }: { price: string; tokens?: stri
 }
 
 /** A compact card: its state glyph and full name, then only what was recorded (identity, why it failed or what it returned, tokens). */
-export function AgentCardView({ agent, selected, direction, now: fixed, onOpen, parentLabel, whole, handles = false }: AgentCardNode["data"] & { handles?: boolean }) {
+export function AgentCardView({ agent, selected, direction, historical, now: fixed, onOpen, parentLabel, whole, handles = false }: AgentCardNode["data"] & { handles?: boolean }) {
   const now = useRunNow(fixed);
   const quiet = agentQuietActivity(agent, now);
   const failed = agent.status === "failed";
@@ -158,6 +158,7 @@ export function AgentCardView({ agent, selected, direction, now: fixed, onOpen, 
   const tokens = fmtTokenTotal(agent.tokens), cost = knownCost(agent);
   // Keep the name independent of the width of a labelled price.
   const footer = !handles && agent.costBasis && cost;
+  const respond = !historical && agent.status === "needs-you";
   const price = !footer && cost && <span data-agent-price={agent.costBasis ? "" : undefined} className="text-[13px] text-muted-foreground tabular-nums whitespace-nowrap" title={cost}>{cost}</span>;
   return <div data-status={agent.status} data-activity={quiet ? "quiet" : undefined} data-selected={selected || undefined}
     title={agentDescription(agent)} className={`ag-agent-card relative flex h-full w-full flex-col gap-0.5 rounded-[var(--radius-card)] border bg-card px-3 py-2 text-left ${MOTION_CONTROL}`}
@@ -171,11 +172,11 @@ export function AgentCardView({ agent, selected, direction, now: fixed, onOpen, 
     </div>
     {identity && <p data-agent-identity="" className="m-0 truncate text-[13px] leading-[18px] text-muted-foreground" title={identity}>{identity}</p>}
     {said && <p className={`m-0 text-[13px] leading-4 ${whole ? "line-clamp-none" : "line-clamp-2"}`} style={{ ...(whole ? { overflowWrap: "anywhere" as const } : {}) }} title={said}>{said}</p>}
-    {(quiet || (tokens && !footer) || (price && agent.costBasis) || agent.status === "needs-you") && <div className="mt-auto flex flex-wrap items-center justify-between gap-1 text-[13px]">
+    {(quiet || (tokens && !footer) || (price && agent.costBasis) || respond) && <div className="mt-auto flex flex-wrap items-center justify-between gap-1 text-[13px]">
       {agent.costBasis && price}
       {quiet && <span style={{ color: "var(--surface-warning-text)" }}>{quiet.label}</span>}
       {!footer && tokens && <span data-agent-tokens="" title="Tokens" className="ml-auto text-muted-foreground tabular-nums whitespace-nowrap">{tokens}</span>}
-      {agent.status === "needs-you" && <button type="button" className="ag-live-respond nodrag nopan" disabled={!onOpen} onClick={event => { event.stopPropagation(); onOpen?.(); }}>Respond</button>}
+      {respond && <button type="button" className="ag-live-respond nodrag nopan" disabled={!onOpen} onClick={event => { event.stopPropagation(); onOpen?.(); }}>Respond</button>}
     </div>}
     {footer && <AgentUsageLine price={footer} tokens={tokens} />}
   </div>;

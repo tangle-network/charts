@@ -117,6 +117,7 @@ export function buildAgentTopology(
   edges: readonly AgentGraphEdge[],
   inspectRoutes = false,
   stackBranches = false,
+  replay = false,
 ): AgentTopology {
   const ids = new Set<string>();
   const agentIds: string[] = [];
@@ -147,21 +148,22 @@ export function buildAgentTopology(
   for (const [parent, ids] of children) {
     leavesByParent.set(parent, ids.filter(c => !children.has(c) && parentCount.get(c) === 1));
   }
-  // In a branching tree, fanning even three siblings out beside each
-  // neighbouring team makes the whole graph too wide to read at Fit.
-  const multiple = stackBranches && [...leavesByParent.values()].filter(leaves => leaves.length >= 3).length > 1;
+  // Playback can stop between the second and third assignment. Keep those
+  // siblings together without treating the lead's own peers as another team.
+  const minimum = (parent: string) => replay && leavesByParent.get(parent)?.length === children.get(parent)?.length ? 2 : 3;
+  const multiple = stackBranches && [...leavesByParent].filter(([id, leaves]) => leaves.length >= minimum(id)).length > 1;
   for (const parentId of agentIds) {
     const leaves = leavesByParent.get(parentId);
     if (!leaves) continue;
     // Leave room for the route buttons in an inspectable, single-screen
     // team. Decide from the spawn tree so the first message never moves it.
-    if (leaves.length < (multiple ? 3 : GRID_MIN_LEAVES) || (inspectRoutes && leaves.length <= 6)) continue;
+    if (leaves.length < (multiple ? minimum(parentId) : GRID_MIN_LEAVES) || (inspectRoutes && leaves.length <= 6)) continue;
     const id = `agent-group:${parentId}`;
     groups.push({ id, parentId, memberIds: leaves });
     for (const leaf of leaves) groupOf.set(leaf, id);
   }
   return {
-    key: JSON.stringify([agentIds, spawns.map((s) => [s.from, s.to]), inspectRoutes, multiple]),
+    key: JSON.stringify([agentIds, spawns.map((s) => [s.from, s.to]), inspectRoutes, groups.map(g => g.parentId)]),
     agentIds,
     spawns,
     groups,

@@ -31,6 +31,13 @@ it("keeps parallel branches together at readable scale and folds only the reques
   expect(graph.frames).toHaveLength(4);
   expect(graph.positions.size).toBe(roster.length);
   expect(Math.min(1328 / graph.width, 660 / graph.height)).toBeGreaterThan(0.9);
+  // Rewind to two workers per branch. The two direct reports without
+  // their own children must still be independent cards.
+  const earlier = edges.filter(e => e.from === "root" || !e.to.match(/-[2-9]$/));
+  const visible = roster.filter(n => n.id === "root" || earlier.some(e => e.to === n.id));
+  const replay = buildAgentTopology(visible, earlier, false, true, true);
+  expect(replay.groups.map(g => g.parentId)).toEqual(["0", "1", "2", "3"]);
+  expect(replay.key).not.toBe(buildAgentTopology(visible, earlier, false, true).key);
   const group = graph.frames[0].group;
   const folded = await layoutAgents(tree, "TB", 1, BRANCH_CARD, new Set([group.id]));
   expect(folded.positions.size).toBe(roster.length - group.memberIds.length);
