@@ -12,6 +12,7 @@
 .ov-event-cursor span::after { content: ""; position: absolute; top: 50%; left: 50%; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); background: currentColor; box-shadow: inherit; }
 .ov-event-cursor .ov-event-preview { width: 1px; opacity: .7; }
 .ov-event-cursor .ov-event-preview::after { width: 6px; height: 6px; }
+.ov-event-cursor + .ov-tip { overflow-wrap: anywhere; color: var(--chart-live-fg, var(--text-primary)); }
 line.ov-gridline { stroke: color-mix(in srgb, var(--chart-live-faint, var(--text-dim)) 22%, transparent); stroke-width: 1; }
 .ov-axis { fill: var(--chart-live-muted, var(--text-muted)); font-size: 14px; line-height: 20px; font-family: inherit; font-variant-numeric: tabular-nums; }
 .ov-crosshair { stroke: var(--chart-live-faint, var(--text-dim)); stroke-dasharray: 3 3; }

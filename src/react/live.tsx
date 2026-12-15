@@ -418,7 +418,10 @@ export function Events({ at, from, to, label, color = LIVE_SERIES[0], ticks = 7,
   const x = (t: number) => pad + ((t - from) / (to - from)) * Math.max(0, width - 2 * pad)
   const shown = at.flatMap((t, index) => Number.isFinite(t) && t >= from && t <= to ? [{ at: t, index, x: x(t) }] : [])
     .sort((a, b) => a.at - b.at)
-  const interactive = shown.length > 0 && cursor
+  // Keep a stale controlled index from opening a different event when the
+  // window moves. The caller owns selection and can follow the new tail.
+  const position = cursor ? shown.findIndex(p => p.index === cursor.index) : -1
+  const interactive = position >= 0 && cursor
   const steps = Math.max(1, Math.round(ticks))
   return (
     <div ref={ref} className="ov-plot">
@@ -439,7 +442,7 @@ export function Events({ at, from, to, label, color = LIVE_SERIES[0], ticks = 7,
           })}
         </svg>
       )}
-      {width > 0 && interactive && <EventSelection label={label} cursor={interactive} points={shown} strip={strip} width={width} time={time} />}
+      {width > 0 && interactive && <EventSelection label={label} cursor={interactive} position={position} points={shown} strip={strip} width={width} time={time} />}
     </div>
   )
 }

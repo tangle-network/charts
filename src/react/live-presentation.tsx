@@ -21,6 +21,8 @@ export function useWidth<T extends HTMLElement>() {
 
 export interface Tip {
   x: number; y: number; scrollTop?: number
+  /** Keep the whole plot visible when it is shorter than a tooltip. */
+  outside?: boolean
   title: string
   lines: { label: string; value: string; color?: string }[]
 }
@@ -32,7 +34,11 @@ export function Tooltip({ tip }: { tip: Tip | null }) {
     if (!tip || !node || !parent || !view) return
     const place = () => {
       const box = parent.getBoundingClientRect()
-      node.style.transform = `translate(${Math.max(8, Math.min(box.left + Math.max(0, Math.min(tip.x, parent.clientWidth - node.offsetWidth)), view.innerWidth - node.offsetWidth - 8))}px, ${Math.max(8, Math.min(box.top + Math.max(0, Math.min(tip.y, parent.clientHeight - node.offsetHeight)), view.innerHeight - node.offsetHeight - 8))}px)`
+      const x = box.left + Math.max(0, Math.min(tip.x, parent.clientWidth - node.offsetWidth))
+      const above = box.top - node.offsetHeight - 6
+      const y = tip.outside ? (above >= 8 ? above : box.bottom + 6)
+        : box.top + Math.max(0, Math.min(tip.y, parent.clientHeight - node.offsetHeight))
+      node.style.transform = `translate(${Math.max(8, Math.min(x, view.innerWidth - node.offsetWidth - 8))}px, ${Math.max(8, Math.min(y, view.innerHeight - node.offsetHeight - 8))}px)`
     }
     place()
     const observer = new ResizeObserver(place)

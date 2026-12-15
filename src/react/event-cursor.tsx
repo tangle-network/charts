@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Tooltip } from './live-presentation.js'
 
 /** A controlled selection into Events.at. Indices always refer to the
@@ -14,12 +14,26 @@ export interface EventCursor {
 
 type Point = { at: number; index: number; x: number }
 
-export function EventSelection({ cursor, label, points, strip, width, time }: {
-  cursor: EventCursor; label: string; points: Point[]; strip: number; width: number; time: (at: number) => string
+export function EventSelection({ cursor, label, points, position, strip, width, time }: {
+  cursor: EventCursor; label: string; points: Point[]; position: number; strip: number; width: number; time: (at: number) => string
 }) {
   const [hover, setHover] = useState<number>()
-  const selected = points.findIndex(p => p.index === cursor.index)
-  const position = selected < 0 ? points.length - 1 : selected
+  const pressed = useRef<number | null>(null)
+  const previewing = hover != null
+  useEffect(() => {
+    if (!previewing) return
+    // Hover need not have focus. Close the preview before a surrounding
+    // inspector gets Escape.
+    const dismiss = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        setHover(undefined)
+      }
+    }
+    window.addEventListener('keydown', dismiss, true)
+    return () => window.removeEventListener('keydown', dismiss, true)
+  }, [previewing])
   const point = points[position]!
   // Several records can share one pixel or one timestamp. Keep the
   // selected record on a tie. Keyboard steps still visit each record.
@@ -65,6 +79,7 @@ export function EventSelection({ cursor, label, points, strip, width, time }: {
       onPointerDown={e => {
         if (e.button !== 0 || !e.isPrimary) return
         e.currentTarget.setPointerCapture(e.pointerId)
+        pressed.current = e.clientX
         setHover(location(e))
       }}
       onPointerMove={e => {
@@ -72,7 +87,14 @@ export function EventSelection({ cursor, label, points, strip, width, time }: {
       }}
       onPointerUp={e => {
         if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-        step(nearest(location(e)))
+        const target = nearest(location(e))
+        // Tapping a selected stack cycles its records. A drag stays on
+        // the record it previewed, even when timestamps are identical.
+        const tap = pressed.current != null && Math.abs(e.clientX - pressed.current) <= 4
+        if (tap && target === position) {
+          step(points[position + 1]?.at === point.at ? position + 1 : points.findIndex(p => p.at === point.at))
+        } else step(target)
+        pressed.current = null
         setHover(undefined)
       }}
       onPointerLeave={() => setHover(undefined)}
@@ -81,6 +103,6 @@ export function EventSelection({ cursor, label, points, strip, width, time }: {
       <span style={{ left: point.x, height: strip }} />
       {over && over !== point && <span className="ov-event-preview" style={{ left: over.x, height: strip }} />}
     </div>
-    <Tooltip tip={over && preview != null ? { x: over.x + 10, y: strip + 4, title: describe(preview), lines: [] } : null} />
+    <Tooltip tip={over && preview != null ? { x: over.x + 10, y: strip + 4, title: describe(preview), lines: [], outside: true } : null} />
   </>
 }

@@ -35,6 +35,9 @@ it("selects individual records at the same instant using the original indices", 
   fireEvent.keyDown(slider, { key: "End" });
   fireEvent.keyDown(slider, { key: "Home" });
   expect(changes).toEqual([3, 0, 1]);
+  rerender(plot(2));
+  expect(queryByRole("slider")).toBeNull();
+  expect(queryByRole("img")).toBeTruthy();
   rerender(<Events at={[]} from={from} to={to} label="Deploys" cursor={{ index: 0, onChange: () => {} }} />);
   expect(queryByRole("slider")).toBeNull();
 });
