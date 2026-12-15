@@ -100,7 +100,7 @@
 .fw-root .fw-summary > div:nth-child(n+3) .fw-value { margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: normal; }
 .fw-root .fw-has-errors .fw-value { color: var(--fw-failed); }
 
-.fw-root .fw-axis { flex: none; display: grid; grid-template-columns: var(--fw-label-col) minmax(0, 1fr); height: 32px; color: var(--fw-muted); font-size: 14px; }
+.fw-root .fw-axis { flex: none; display: grid; grid-template-columns: var(--fw-label-col) minmax(0, 1fr); height: 40px; color: var(--fw-muted); font-size: 14px; }
 .fw-root .fw-axis-top { border-bottom: 1px solid var(--fw-border); }
 .fw-root .fw-axis-label { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-right: 1px solid var(--fw-border); min-width: 0; }
 .fw-root .fw-branch-controls { margin-left: auto; display: flex; gap: 4px; }
@@ -109,10 +109,11 @@
 .fw-root .fw-resize { position: absolute; top: 0; right: -4px; width: 8px; height: 100%; cursor: col-resize; z-index: 2; }
 .fw-root .fw-resize:hover, .fw-root .fw-resize:focus-visible { background: linear-gradient(90deg, transparent 3px, var(--fw-accent) 3px 5px, transparent 5px); outline: 0; }
 .fw-root .fw-axis-track { position: relative; overflow: hidden; cursor: ew-resize; touch-action: none; }
-.fw-root .fw-tick { position: absolute; top: 50%; transform: translate(4px, -50%); left: calc(var(--fw-pad) + (var(--s) - var(--fw-v0)) * var(--fw-k) * 1px); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 16px; }
-.fw-root .fw-axis-utc { height: 48px; }
-.fw-root .fw-axis-utc .fw-tick { top: 16px; }
-.fw-root .fw-tick-utc { position: absolute; top: 34px; transform: translate(4px, -50%); left: calc(var(--fw-pad) + (var(--s) - var(--fw-v0)) * var(--fw-k) * 1px); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 16px; }
+/* Reserve the bottom 18 px for the cursor, pause marks and events in
+   both embedded and full-height timelines. */
+.fw-root .fw-tick { position: absolute; top: 14px; transform: translate(4px, -50%); left: calc(var(--fw-pad) + (var(--s) - var(--fw-v0)) * var(--fw-k) * 1px); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 16px; }
+.fw-root .fw-axis-utc { height: 58px; }
+.fw-root .fw-tick-utc { position: absolute; top: 32px; transform: translate(4px, -50%); left: calc(var(--fw-pad) + (var(--s) - var(--fw-v0)) * var(--fw-k) * 1px); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 16px; }
 .fw-root .fw-cursor-handle { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--fw-text); box-shadow: 0 0 0 2px var(--fw-surface); left: calc(var(--fw-pad) + (var(--fw-t) - var(--fw-v0)) * var(--fw-k) * 1px - 4.5px); bottom: 2px; z-index: 3; }
 
 .fw-root .fw-viewport { position: relative; }
@@ -135,7 +136,7 @@
 .fw-root .fw-marker-label { position: absolute; top: 2px; left: 3px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; border-radius: var(--radius-tag); font-size: 14px; line-height: 18px; color: var(--fw-marker); background: var(--fw-surface); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--fw-marker) 40%, transparent); }
 .fw-root .fw-marker-label-left { left: auto; right: 3px; }
 .fw-root .fw-marker[data-tone="warn"], .fw-root .fw-event[data-tone="warn"] { --fw-marker: var(--fw-amber); }
-.fw-root .fw-event { --fw-marker: var(--fw-muted); position: absolute; bottom: 2px; width: 8px; height: 8px; margin-left: -4px; padding: 0; border: 0; border-radius: 50%; background: var(--fw-marker); box-shadow: 0 0 0 2px var(--fw-surface); cursor: pointer; z-index: 4; left: calc(var(--fw-pad) + (var(--s) - var(--fw-v0)) * var(--fw-k) * 1px); }
+.fw-root .fw-event { --fw-marker: var(--fw-muted); position: absolute; bottom: 4px; width: 8px; height: 8px; margin-left: -4px; padding: 0; border: 0; border-radius: 50%; background: var(--fw-marker); box-shadow: 0 0 0 2px var(--fw-surface); cursor: pointer; z-index: 4; left: calc(var(--fw-pad) + (var(--s) - var(--fw-v0)) * var(--fw-k) * 1px); }
 .fw-root .fw-event[data-tone="ok"] { --fw-marker: var(--fw-ok); }
 .fw-root .fw-event[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--fw-surface), 0 0 0 4px var(--fw-marker); }
 .fw-root .fw-event-label { position: absolute; bottom: 14px; z-index: 5; transform: translateX(-50%); left: calc(var(--fw-pad) + (var(--s) - var(--fw-v0)) * var(--fw-k) * 1px); padding: 0 8px; border-radius: var(--radius-tag); background: var(--fw-surface); box-shadow: inset 0 0 0 1px var(--fw-border); color: var(--fw-text); font-size: 14px; line-height: 20px; white-space: nowrap; pointer-events: none; }
@@ -472,12 +473,7 @@
 .fw-root[data-fill] { display: flex; flex-direction: column; box-sizing: border-box; height: 100%; min-height: 0; }
 .fw-root[data-fill] > * { flex: none; }
 .fw-root[data-fill] > :is(.fw-body, .fw-graph), .fw-root[data-fill] :is(.fw-viewport, .fw-graph > *) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-/* Keep a complete lane for the press markers below elapsed and UTC time.
-   Flex layouts must shrink the scrolling rows, never the clock. */
-.fw-root[data-fill] .fw-axis { min-height: 40px; }
-.fw-root[data-fill] .fw-axis-utc { height: 58px; }
 .fw-root[data-fill] .fw-axis-track { min-height: 100%; }
-.fw-root[data-fill] .fw-event { bottom: 4px; }
 .fw-root[data-fill] .fw-scroller { flex: 1 1 auto; min-height: 0; }
 .fw-root .fw-card-compact { padding: 8px 12px; }
 .fw-root .fw-card-state { display: inline-flex; align-items: center; flex: none; color: var(--fw-status); }

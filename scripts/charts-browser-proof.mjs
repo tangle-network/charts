@@ -190,10 +190,25 @@ try {
   await page.screenshot({ path: `${output}/healthy-desktop-dark.png`, fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: `${output}/healthy-phone-dark.png`, fullPage: true })
+  // The playhead can cross any label. Its 9 px handle, 2 px bottom
+  // offset and 2 px halo must fit below the text at every position.
+  const checkClock = async selector => {
+    const gap = await page.locator(selector).first().evaluate(tick => {
+      const track = tick.closest('.fw-axis-track')
+      const cursor = track.querySelector('.fw-cursor-handle')
+      const top = cursor ? cursor.getBoundingClientRect().top - 2 : track.getBoundingClientRect().bottom - 13
+      return top - tick.getBoundingClientRect().bottom
+    })
+    assert.ok(gap >= 2, `The playhead needs space below ${selector}, got ${gap}px`)
+  }
+  await story('clock-precision')
+  await checkClock('.fw-tick-utc')
   await page.setViewportSize({ width: 1100, height: 900 })
   // A host's brand mark (renderIcon) sits on the agent row's second line, inside the row, never spilling into the next.
   await story('host-marks')
   await page.locator('[data-host-mark]').first().waitFor({ timeout: 10_000 })
+  await checkClock('.fw-tick')
+  checks.clockClearance = 'PASS'
   const hostMarks = await page.evaluate(() => [...document.querySelectorAll('.fw-view-agents .fw-row')].flatMap(row => {
     const box = row.getBoundingClientRect(), mark = row.querySelector('[data-host-mark]')?.getBoundingClientRect()
     return mark ? [{ top: mark.top - box.top, bottom: box.bottom - mark.bottom }] : []
