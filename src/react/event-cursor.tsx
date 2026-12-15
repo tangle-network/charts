@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref } from 'react'
 import { Tooltip } from './live-presentation.js'
 
 /** A controlled selection into Events.at. Indices always refer to the
@@ -6,6 +6,8 @@ import { Tooltip } from './live-presentation.js'
 export interface EventCursor {
   index: number
   onChange: (index: number) => void
+  /** Restore keyboard focus after returning from a record. */
+  ref?: Ref<HTMLDivElement>
   /** Short context to accompany the event time on hover and for screen readers. */
   describe?: (index: number) => string
   /** Keyboard shortcut for the host's action on the selected event. */
@@ -72,7 +74,7 @@ export function EventSelection({ cursor, label, points, position, strip, width, 
   const preview = hover == null ? null : nearest(hover)
   const over = preview == null ? null : points[preview]
   return <>
-    <div role="slider" tabIndex={0} className="ov-event-cursor" aria-label={label}
+    <div ref={cursor.ref} role="slider" tabIndex={0} className="ov-event-cursor" aria-label={label}
       aria-valuemin={1} aria-valuemax={points.length} aria-valuenow={position + 1} aria-valuetext={describe(position)}
       aria-keyshortcuts={cursor.onOpen ? 'Enter' : undefined}
       onKeyDown={keyDown}
