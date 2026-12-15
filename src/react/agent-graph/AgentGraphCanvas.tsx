@@ -149,8 +149,9 @@ export function AgentGraphCanvas({
   const inspectRoutes = !!onInspectEdge && direction === "LR";
   // A fixed playhead can leave an agent mid-task. Keep its branch together
   // without turning the historical graph into a live stream.
-  const replay = !live && now != null && direction === "TB";
-  const nextTopology = buildAgentTopology(nodes, edges, inspectRoutes, replay || (live && direction === "TB"));
+  const historical = !live && now != null;
+  const replay = historical && direction === "TB";
+  const nextTopology = buildAgentTopology(nodes, edges, inspectRoutes, replay || (live && direction === "TB"), replay);
   const topologyRef = useRef(nextTopology);
   if (topologyRef.current.key !== nextTopology.key) topologyRef.current = nextTopology;
   const topology = topologyRef.current;
@@ -194,9 +195,16 @@ export function AgentGraphCanvas({
   }, [layoutKey, smallCanvas]);
   const layout = placed?.key === layoutKey ? placed.layout : null;
   const minZoom = layout && canvas ? Math.max(0.02, Math.min(1, (canvas.width - 2 * FIT_PADDING) / layout.width, (canvas.height - 2 * FIT_PADDING) / layout.height)) : 0.2;
-  // Below 12px the 14px names are hard to read. The scrollable reader
-  // retains every parent link when the full tree cannot fit at that scale.
-  const narrow = smallCanvas || !!((stacked || replay) && canvas && layout && minZoom < fitFloor);
+  // Use the whole team's fit during playback. Seeking across a spawn must
+  // not swap the reader for a tree. Resizing still uses the current pane.
+  const rootId = hubAgentId(nodes, edges);
+  const extent = useRef<{ rootId: string; width: number; height: number } | null>(null);
+  if (layout && rootId && (!replay || extent.current?.rootId !== rootId)) {
+    extent.current = { rootId, width: layout.width, height: layout.height };
+  }
+  const bounds = replay && extent.current?.rootId === rootId ? extent.current : layout;
+  const narrow = smallCanvas || !!((stacked || replay) && canvas && bounds &&
+    (bounds.width * fitFloor > canvas.width - 2 * FIT_PADDING || bounds.height * fitFloor > canvas.height - 2 * FIT_PADDING));
   const initialTeams = useRef(false);
   useEffect(() => {
     if (initialTeams.current || !nodes.length) return;
@@ -273,12 +281,12 @@ export function AgentGraphCanvas({
         ariaLabel: description,
         domAttributes: { "aria-pressed": selected, "aria-describedby": hovered?.id === id ? detailsId : undefined },
         data: agent
-          ? { agent, selected, direction, now: staticClock, onOpen: onSelect ? () => onSelect(id) : undefined }
+          ? { agent, selected, direction, historical, now: staticClock, onOpen: onSelect ? () => onSelect(id) : undefined }
           : { selected, direction, teamOwner: !!owned, description },
       } as AgentCardNode | LiveAgentCardNode);
     }
     return [...frames, ...cards];
-  }, [layout, narrow, topology, parentOf, staticAgents, staticClock, liveNames, selectedId, direction, inlineTeams, card, stacked, onSelect, hovered, detailsId]);
+  }, [layout, narrow, topology, parentOf, staticAgents, staticClock, historical, liveNames, selectedId, direction, inlineTeams, card, stacked, onSelect, hovered, detailsId]);
   const routeClock = messages.length ? clock : 0;
   const flowEdges = useMemo((): Edge[] => {
     if (!layout || narrow) return [];
@@ -351,7 +359,6 @@ export function AgentGraphCanvas({
   // A panned tree keeps its camera while it remains too large to fit.
   const cameraKey = `${direction}:${topology.key}:${foldedTeam ?? ""}:${stacked ? columns : ""}`;
   const fit = (openTeam || stacked) && canvas && minZoom >= READABLE_ZOOM ? `${canvas.width}:${canvas.height}:${inlineTeams}` : null;
-  const rootId = hubAgentId(nodes, edges);
   useEffect(() => {
     const inst = rfRef.current;
     if (!ready || !inst || !layoutIdentity || !canvas) return;
@@ -469,7 +476,7 @@ export function AgentGraphCanvas({
             onClick={() => select(agent.id)} onKeyDown={e => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); select(agent.id); } }}>
             {live
               ? <LiveAgentCardView agent={agent} parentLabel={byId.get(parentOf.get(agent.id) ?? "")?.label} selected={selectedId === agent.id} now={clock} renderEventIcon={renderEventIcon} onOpen={onSelect ? () => select(agent.id) : undefined} whole={wholeClaims} />
-              : <AgentCardView agent={agent} parentLabel={byId.get(parentOf.get(agent.id) ?? "")?.label} selected={selectedId === agent.id} now={clock} direction={direction} onOpen={onSelect ? () => select(agent.id) : undefined} whole={wholeClaims} />}
+              : <AgentCardView agent={agent} historical={historical} parentLabel={byId.get(parentOf.get(agent.id) ?? "")?.label} selected={selectedId === agent.id} now={clock} direction={direction} onOpen={onSelect ? () => select(agent.id) : undefined} whole={wholeClaims} />}
           </div>
           {compactRoutes.has(agent.id) && <div className="ag-phone-routes">
             {compactRoutes.get(agent.id)?.map(route => {
