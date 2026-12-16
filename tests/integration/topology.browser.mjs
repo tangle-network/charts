@@ -169,7 +169,12 @@ async function proveGrid(page, width, theme, output) {
   const highlighted = () => page.locator('.ag-grid [data-status]').evaluateAll(cards =>
     cards.filter(card => getComputedStyle(card).boxShadow.includes('0px 0px 0px 2px') &&
       getComputedStyle(card).getPropertyValue('--ag-card-inset').includes('inset')).map(card => card.dataset.status))
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('.ag-grid [data-status="failed"]')).boxShadow.includes('0px 0px 0px 2px'))
+  // The button state is immediate. The inset ring reaches its full width after the shadow transition.
+  const painted = status => page.waitForFunction(value => {
+    const cards = document.querySelectorAll(`.ag-grid [data-status="${value}"]`)
+    return cards.length > 0 && [...cards].every(card => getComputedStyle(card).boxShadow.includes('0px 0px 0px 2px'))
+  }, status)
+  await painted('failed')
   assert.deepEqual(await highlighted(), ['failed'], 'the failure alone gets an inset ring')
   assert.ok(await page.locator('.ag-grid > li').evaluateAll(rows => rows.length > 1 && rows.every(row => getComputedStyle(row).opacity === '1')), 'non-matches remain fully legible')
   await page.screenshot({ path: `${output}/grid-${width}-${theme}.png` })
@@ -179,6 +184,8 @@ async function proveGrid(page, width, theme, output) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
   const running = page.getByRole('button', { name: /^43 running/ })
   await running.click()
+  assert.equal(await running.getAttribute('aria-pressed'), 'true')
+  await painted('running')
   assert.deepEqual(await highlighted(), Array(43).fill('running'))
   const grid = page.locator('ul.ag-grid')
   await grid.evaluate(list => { list.scrollTop = list.scrollHeight })
