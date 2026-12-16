@@ -1,3 +1,7 @@
+## 4.0.58
+
+- Version history highlights the whole row under the pointer, including on light backgrounds. Selecting a row or moving focus with the keyboard keeps a distinct marker.
+
 ## 4.0.57
 
 - In branch histories, short labels keep their space beside long ones. Hover a shortened label to read it in full.

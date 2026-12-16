@@ -167,8 +167,10 @@ button.tgc-count-label { cursor: pointer; }
 .tgc-version-graph .vg-rows { list-style: none; margin: 0; padding-right: 8px; }
 .tgc-version-graph .vg-rows > li { display: flex; }
 .tgc-version-graph .vg-row { display: flex; flex-direction: column; justify-content: flex-start; gap: 4px; width: 100%; min-width: 0; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--chart-live-fg, var(--text-primary)); font: inherit; text-align: left; cursor: pointer; }
-.tgc-version-graph .vg-row:hover, .tgc-version-graph .vg-row:focus-visible { background: var(--chart-live-raised, var(--bg-elevated)); }
-.tgc-version-graph .vg-row:focus-visible { outline: 2px solid var(--chart-live-accent, var(--accent-text)); outline-offset: -2px; }
+@media (hover: hover) {
+  .tgc-version-graph .vg-row:where(:enabled):hover { background: var(--chart-live-hover, var(--bg-hover)); }
+}
+.tgc-version-graph .vg-row:focus-visible { background: var(--chart-live-hover, var(--bg-hover)); outline: 2px solid var(--chart-live-accent, var(--accent-text)); outline-offset: -2px; }
 .tgc-version-graph .vg-row.on { background: color-mix(in srgb, var(--chart-live-accent, var(--accent-text)) 13%, var(--chart-live-surface, var(--bg-card))); box-shadow: inset 2px 0 var(--chart-live-border, var(--border-default)); }
 .tgc-version-graph .vg-row:disabled { cursor: default; opacity: .8; }
 .tgc-version-graph .vg-line { display: flex; align-items: center; gap: 8px; min-width: 0; height: 30px; flex: none; }

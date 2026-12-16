@@ -44,6 +44,21 @@ try {
   const toggle = page.getByRole('button',{name:'Toggle branches'})
   await toggle.click()
   const fork = chart.locator('[data-node="c"]')
+  // Compare the empty right padding, away from the animated branches.
+  // A raised paint can resolve to the same white as the surrounding page.
+  const row = await fork.boundingBox()
+  const swatch = () => page.screenshot({clip: {
+    x: Math.floor(row.x + row.width) - 6, y: Math.floor(row.y + row.height / 2) - 2, width: 4, height: 4,
+  }})
+  const rest = await swatch()
+  const chosen = await page.getByLabel('Selected commit').innerText()
+  await fork.hover()
+  assert.notDeepEqual(await swatch(), rest, 'the hovered row stands out on the reader surface')
+  assert.deepEqual(await fork.boundingBox(), row, 'hover leaves the row in place')
+  assert.equal(await page.getByLabel('Selected commit').innerText(), chosen)
+  assert.equal(await chart.locator('path.hot').count(), 3)
+  await page.mouse.move(0, 0)
+  assert.deepEqual(await swatch(), rest, 'leaving the row clears its preview')
   await fork.focus()
   assert.match(await fork.getAttribute('aria-description'), /seed.*root: spawn finance.*integrate editor/)
   assert.equal(await chart.locator('path.hot').count(), 3)
