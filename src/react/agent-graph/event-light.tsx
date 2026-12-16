@@ -7,6 +7,8 @@ import { tokenMilliseconds } from "./run-ui-state";
 type Clock = "live" | number | null;
 export const EventClock = createContext<"live" | "replay" | null>(null);
 
+const time = (value?: number) => value != null && Number.isFinite(value) ? value : -Infinity;
+
 type Observation = {
   clock: Clock;
   start: AgentGraphNode["startedAt"];
@@ -31,8 +33,7 @@ export function EventLight({ agent, now, quiet }: { agent: AgentGraphNode; now: 
     const element = light.current;
     const { events, startedAt: start, lastActivityAt } = agent;
     const last = events?.at(-1);
-    const at = Math.max(Number.isFinite(last?.at) ? last!.at! : -Infinity,
-      Number.isFinite(lastActivityAt) ? lastActivityAt! : -Infinity);
+    const at = Math.max(time(last?.at), time(lastActivityAt));
     const id = last?.at === at ? last.id : undefined;
     const prior = seen.current;
     const live = clock === "live" && prior?.clock === "live";
@@ -41,6 +42,10 @@ export function EventLight({ agent, now, quiet }: { agent: AgentGraphNode; now: 
     const reset = !prior || start !== prior.start || (!live && !replay);
     if (!reset && live && at < prior.at) return; // A stale poll cannot rewind the live watermark.
     seen.current = { clock, start, at, id, events };
+    // Polling may replace a held card while its light is fading. Keep the
+    // same animation until it finishes, even if the snapshot is a new object.
+    if (prior && prior.clock === clock && prior.start === start && prior.at === at && prior.id === id &&
+        !quiet && !document.hidden) return;
     if (reset || quiet || !element || document.hidden) {
       active.current?.cancel();
       return;
