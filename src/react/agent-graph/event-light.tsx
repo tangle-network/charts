@@ -33,7 +33,8 @@ export function EventLight({ agent, quiet }: { agent: AgentGraphNode; quiet: boo
     const id = last?.at === at ? last.id : undefined;
     const prior = seen.current;
     const live = clock === "live" && prior?.clock === "live";
-    const replay = typeof clock === "number" && typeof prior?.clock === "number" && clock > prior.clock;
+    const previousClock = prior?.clock;
+    const replay = typeof clock === "number" && typeof previousClock === "number" && clock > previousClock;
     const reset = !prior || start !== prior.start || (!live && !replay);
     if (!reset && live && at < prior.at) return; // A stale poll cannot rewind the live watermark.
     seen.current = { clock, start, at, id, events };
@@ -48,7 +49,7 @@ export function EventLight({ agent, quiet }: { agent: AgentGraphNode; quiet: boo
       events?.some(e => e.id === prior.id && e.at === at);
     const advanced = live
       ? at > prior.at && (!id || id !== prior.id) || at === prior.at && appended
-      : replay && at > prior.clock && at <= clock;
+      : replay && at > previousClock && at <= clock;
     if (!advanced) return;
     const duration = tokenMilliseconds("--duration-arrive", element);
     if (!duration) return;

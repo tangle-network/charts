@@ -88,7 +88,6 @@ function CallStroke({ call, d, length, now, forward, animate }: { call: AgentGra
 
 export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const { nodes, edges, tools = [], calls = [], you, now: nowProp, title = "Agent graph", selectedId, onSelect, className } = props;
-  const root = useRef<HTMLElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const { width, height } = useCanvasBox(wrap);
   const now = useRunNow(nowProp);
@@ -96,7 +95,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const external = Boolean(props.externalAgentReader && onSelect);
   const [selection, setSelection] = useState<{ id: string; invoker?: HTMLButtonElement } | null>(selectedId && !external ? { id: selectedId } : null);
   const open = selection?.id ?? null;
-  const { handlers, hovered, detailsId, inspector } = useAgentInspector(root, nodes, open !== null);
+  const { handlers, hovered, detailsId, inspector } = useAgentInspector(wrap, nodes, open !== null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const buttonRef = (id: string) => (element: HTMLButtonElement | null) => { if (element) buttons.current.set(id, element); else buttons.current.delete(id); };
   const historical = !props.live && nowProp != null;
@@ -275,7 +274,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
 
 
   return (
-    <HoverCard anchor={place?.anchor ?? null} open={!!openEntity}><section ref={root} {...handlers} className={`ag-root ${className ?? ""}`} data-highlight={highlight} data-historical={historical || undefined} aria-label={typeof title === "string" ? title : "Agent graph"}>
+    <HoverCard anchor={place?.anchor ?? null} open={!!openEntity}><section className={`ag-root ${className ?? ""}`} data-highlight={highlight} data-historical={historical || undefined} aria-label={typeof title === "string" ? title : "Agent graph"}>
       <style>{AGENT_HUB_CSS}</style>
       <header className="ag-head">
         <span className="ag-title"><span className="ag-title-mark" aria-hidden />{title}</span>
@@ -303,7 +302,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
           </span>}
         </span>
       </header>
-      <div ref={wrap} className={`ag-canvas-wrap${list ? " ag-list-mode" : ""}`} style={list ? undefined : { height: naturalHeight }} onKeyDown={(e) => { if (e.key === "Escape") setSelection(null); }}>
+      <div ref={wrap} {...handlers} className={`ag-canvas-wrap${list ? " ag-list-mode" : ""}`} style={list ? undefined : { height: naturalHeight }} onKeyDown={(e) => { if (e.key === "Escape") setSelection(null); }}>
         {/* The host can start hidden. Route and paint the canvas on the same measurement. */}
         {!width ? null : list ? <><ul className="ag-mobile">{roster.map(entity => <li key={entity.id}>
           <HubNode entity={entity} describedBy={hovered?.id === entity.id ? detailsId : undefined} parentLabel={entities.get(parents.get(entity.id) ?? "")?.label}

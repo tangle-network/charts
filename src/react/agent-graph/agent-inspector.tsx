@@ -12,7 +12,7 @@ const TRIGGER = ".react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone
 
 /** One inspector per viewport, outside the camera transform. Only a pointer
  * or keyboard focus previews a node. A tap always goes straight to the reader. */
-export function useAgentInspector(root: RefObject<HTMLElement | null>, nodes: readonly AgentGraphNode[], disabled = false) {
+export function useAgentInspector(root: RefObject<HTMLDivElement | null>, nodes: readonly AgentGraphNode[], disabled = false) {
   const detailsId = useId();
   const returningFocus = useRef(false);
   const [target, setTarget] = useState<{ id: string; anchor: HTMLElement } | null>(null);
@@ -21,7 +21,8 @@ export function useAgentInspector(root: RefObject<HTMLElement | null>, nodes: re
   const colorMode = useColorMode(root, nodes.length > 0);
   const place = useMemo(() => {
     if (!hovered) return null;
-    const viewport = root.current?.querySelector<HTMLElement>(".ag-graph-viewport, .ag-canvas-wrap") ?? null;
+    const viewport = root.current?.matches(".ag-canvas-wrap")
+      ? root.current : root.current?.querySelector<HTMLElement>(".ag-graph-viewport") ?? null;
     return cornerAnchor(hovered.anchor, viewport, viewport?.querySelector(".ag-graph-controls"));
   }, [hovered, root]);
   function preview(element: Element) {
