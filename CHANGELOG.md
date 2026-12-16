@@ -1,3 +1,7 @@
+## 4.0.56
+
+- Opt into `VersionGraph layout="branches"` for Git-style forks and joins. Separate paths meet at the original row, then free their columns. Hover or focus a row to trace its immediate connections. The dot and row share one selection target.
+
 ## 4.0.55
 
 - In Hub, Tree and Grid, the agent reporting a new event lights up briefly. Forward playback follows the same recorded times. Pausing and rewinding leave the graph still.

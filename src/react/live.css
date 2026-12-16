@@ -183,6 +183,13 @@ button.tgc-count-label { cursor: pointer; }
 .tgc-version-graph .vg-chip.tone-info { color: var(--chart-live-fg, var(--text-primary)); background: var(--chart-live-raised, var(--bg-elevated)); font-weight: 400; }
 
 .tgc-version-graph :is(.vg-title,.vg-detail) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tgc-version-graph[data-layout="branches"] .vg-rows { padding-right: 0; }
+.tgc-version-graph[data-layout="branches"] .vg-row { justify-content: center; gap: 0; }
+.tgc-version-graph[data-layout="branches"] .vg-line { max-width: 100%; }
+.tgc-version-graph[data-layout="branches"] .vg-chip { margin-left: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tgc-version-graph[data-layout="branches"] .vg-lines { z-index: 1; }
+.tgc-version-graph[data-layout="branches"] .vg-lines .hot { stroke-width: 3; }
+.tgc-version-graph[data-layout="branches"] .vg-lines .vg-dot.on { fill: var(--chart-live-surface, var(--bg-card)); stroke: currentColor; stroke-width: 4; }
 @media (forced-colors: active) { .tgc-version-graph .vg-chip { forced-color-adjust: none; border: 1px solid CanvasText; } }
 
 .tgc-version-graph .vg-row[data-arriving] { transition: opacity var(--motion-arrive); }

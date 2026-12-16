@@ -8,6 +8,7 @@ const versionNodes = [
  {id:'1',lane:'main',kind:'write',parents:[],title:'seed'},
 ].map(node=>({...node,at:'2026-10-07T03:00:00Z'}))
 function Versions() {
+ const [branches,setBranches]=useState(false)
  const [selected,onSelect]=useState(null), [filter,setFilter]=useState('all'), [large,setLarge]=useState(false), [extra,setExtra]=useState(false)
  const nodes=large?Array.from({length:205},(_,i)=>({id:'commit-'+i,lane:'lane-'+i%29,parents:i<204?['commit-'+(i+1)]:[],kind:'write',title:'Recorded commit '+i+' with full retained ancestry and release notes for Discovery',detail:'root',chips:[{label:'4d',tone:'muted'}],at:'2026-10-07T03:00:00Z'})):versionNodes
  const model={lanes:[{id:'main',label:'main'},{id:'editor',label:'editor'},{id:'finance',label:'finance'}],nodes:extra?[{id:'new',lane:'main',parents:[nodes[0].id],kind:'write',title:'New recorded commit',at:'2026-10-07T03:01:00Z'},...nodes]:nodes}
@@ -16,7 +17,8 @@ function Versions() {
   <button onClick={()=>{setLarge(true);setExtra(false);onSelect(null)}}>Load retained history</button>
   <button onClick={()=>onSelect('commit-204')}>Select oldest</button>
   <button onClick={()=>setExtra(true)}>Receive new commit</button>
+  <button onClick={()=>setBranches(current=>!current)}>Toggle branches</button>
   <output aria-label="Selected commit">{selected??'None'}</output>
-  <VersionGraph model={model} label="Recorded versions" selected={selected} onSelect={onSelect} shown={node=>filter==='all'||filter==='editor'&&node.lane==='editor'||filter==='writes'&&node.kind!=='integrate'}/>
+  <VersionGraph model={model} label="Recorded versions" layout={branches?'branches':'lanes'} selected={selected} onSelect={onSelect} shown={node=>filter==='all'||filter==='editor'&&node.lane==='editor'||filter==='writes'&&node.kind!=='integrate'}/>
  </main>
 }

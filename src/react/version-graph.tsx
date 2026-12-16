@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWidth } from './live.js'
 import { useRowMotion } from './flow-waterfall-motion.js'
+import { branchPath, branchTracks } from './version-branches.js'
 
 /** `muted` chips sit beside the title; any other tone gets the second line. */
 /** A status tone from `statusOf`, or a non-status chip: `accent` for a series, `info` and `muted` for plain facts. */
@@ -96,6 +97,7 @@ export function VersionGraph({
   label,
   shown,
   maxHeight = 600,
+  layout = 'lanes',
 }: {
   model: VersionGraphModel
   selected: string | null
@@ -103,25 +105,34 @@ export function VersionGraph({
   label: string
   shown?: (node: VersionGraphNode) => boolean
   maxHeight?: number
+  /** Follow visible forks and joins instead of assigning a permanent column to every lane. */
+  layout?: 'lanes' | 'branches'
 }) {
   const laid = useMemo(() => layoutVersionGraph(model, shown), [model, shown])
+  const branches = useMemo(() => layout === 'branches' ? branchTracks(laid) : null, [layout, laid])
+  const [preview, setPreview] = useState<string | null>(null)
+  const highlight = branches && preview !== null ? preview : selected
   const tops = useMemo(() => {
     const out: number[] = []
     let y = 0
     for (const row of laid.rows) {
       out.push(y)
-      y += tall(row.node) ? TALL : LINE
+      y += branches ? (tall(row.node) ? 64 : 46) : tall(row.node) ? TALL : LINE
     }
     out.push(y)
     return out
-  }, [laid])
+  }, [laid, branches])
   const height = tops.at(-1) ?? 0
   const [measure, measuredWidth] = useWidth<HTMLDivElement>()
-  const { column: COLUMN, gutter: GUTTER } = measuredWidth < 700 ? NARROW : WIDE
-  const width = GUTTER + laid.lanes.length * COLUMN
+  const { column: COLUMN, gutter: GUTTER } = branches
+    ? { column: Math.min(22, Math.max(1, Math.floor(measuredWidth * .36 / branches.count))), gutter: 10 }
+    : measuredWidth < 700 ? NARROW : WIDE
+  const width = GUTTER + (branches?.count ?? laid.lanes.length) * COLUMN
   const x = (column: number) => GUTTER / 2 + column * COLUMN + COLUMN / 2
-  const y = (row: number) => tops[row]! + LINE / 2
-  const path = (fromRow: number, fromColumn: number, toRow: number, toColumn: number) => {
+  const y = (row: number) => branches ? (tops[row]! + tops[row + 1]!) / 2 : tops[row]! + LINE / 2
+  const path = (edge: typeof laid.edges[number]) => {
+    const { fromRow, fromColumn, toRow, toColumn } = edge
+    if (branches) return branchPath(x(branches.columns[fromRow]!), y(fromRow), x(branches.tracks.get(edge)!), x(branches.columns[toRow]!), y(toRow))
     const [x1, y1, x2, y2] = [x(fromColumn), y(fromRow), x(toColumn), y(toRow)]
     if (x1 === x2) return `M${x1},${y1} V${y2}`
     const bend = Math.min(BEND, y2 - y1)
@@ -156,7 +167,7 @@ export function VersionGraph({
   const colorOf = new Map(allLanes.map((item, i) => [item.id, i % COLORS]))
 
   return (
-    <div ref={measure} className="tgc-version-graph" data-version-graph={label}>
+    <div ref={measure} className="tgc-version-graph" data-version-graph={label} data-layout={layout}>
       {laid.rows.length === 0 ? (
         <p className="ov-empty">Nothing to show with these filters.</p>
       ) : (
@@ -170,27 +181,33 @@ export function VersionGraph({
             {laid.edges.filter(edge => y(edge.fromRow) <= scrollTop + maxHeight + TALL && y(edge.toRow) >= scrollTop - TALL).map((edge) => (
               <path
                 key={`${edge.from}>${edge.to}`} data-from={edge.from} data-to={edge.to}
-                className={`vg-c${colorOf.get(laid.lanes[edge.toColumn]!.id)} ${selected === edge.from || selected === edge.to ? 'hot' : ''}`}
-                d={path(edge.fromRow, edge.fromColumn, edge.toRow, edge.toColumn)}
+                className={`vg-c${branches ? branches.tracks.get(edge)! % COLORS : colorOf.get(laid.lanes[edge.toColumn]!.id)} ${highlight === edge.from || highlight === edge.to ? 'hot' : ''}`}
+                d={path(edge)}
               />
             ))}
             {visible.map((row) => (
               <circle
                 key={row.node.id}
-                className={`vg-dot vg-c${colorOf.get(row.node.lane)} kind-${row.node.kind} ${selected === row.node.id ? 'on' : ''}`}
-                cx={x(row.column)}
+                className={`vg-dot vg-c${branches ? branches.columns[row.row]! % COLORS : colorOf.get(row.node.lane)} kind-${row.node.kind} ${highlight === row.node.id ? 'on' : ''}`}
+                cx={x(branches?.columns[row.row] ?? row.column)}
                 cy={y(row.row)}
-                r={row.node.kind === 'integrate' ? 3 : 5}
+                r={branches ? 6 : row.node.kind === 'integrate' ? 3 : 5}
               />
             ))}
           </svg>
-          <ol className="vg-rows" aria-label={label} style={{ paddingLeft: width, paddingTop: tops[first] }}>
+          <ol className="vg-rows" aria-label={label} style={{ paddingLeft: branches ? 0 : width, paddingTop: tops[first] }}>
             {visible.map((row) => {
               const node = row.node
               const on = selected === node.id
               const arriving = motion.get(node.id)?.enter !== undefined && !arrived.current.has(node.id)
               const loud = (node.chips ?? []).filter((chip) => chip.tone && chip.tone !== 'muted')
               const quiet = (node.chips ?? []).filter((chip) => !chip.tone || chip.tone === 'muted')
+              const parents = branches?.outgoing[row.row]?.map(edge => laid.rows[edge.toRow]!.node.title)
+              const children = branches?.incoming[row.row]?.map(edge => laid.rows[edge.fromRow]!.node.title)
+              const connections = [
+                parents?.length && 'From ' + parents.join(', '),
+                children?.length && 'Leads to ' + children.join(', '),
+              ].filter(Boolean).join('. ')
               return (
                 <li key={node.id} aria-posinset={row.row + 1} aria-setsize={laid.rows.length} style={{ height: tops[row.row + 1]! - tops[row.row]! }}>
                   <button
@@ -198,6 +215,12 @@ export function VersionGraph({
                     type="button"
                     className={`vg-row kind-${node.kind} ${on ? 'on' : ''}`}
                     aria-pressed={on}
+                    aria-description={connections || undefined}
+                    style={branches ? { paddingLeft: width + 6 } : undefined}
+                    onPointerEnter={branches ? e => { if (e.pointerType !== 'touch') setPreview(node.id) } : undefined}
+                    onPointerLeave={branches ? () => setPreview(null) : undefined}
+                    onFocus={branches ? () => setPreview(node.id) : undefined}
+                    onBlur={branches ? () => setPreview(null) : undefined}
                     disabled={node.kind === 'ghost'}
                     data-node={node.id} data-row={row.row} data-arriving={arriving || undefined}
                     onClick={() => onSelect(node.id)}
