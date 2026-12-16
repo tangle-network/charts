@@ -2,6 +2,7 @@
 
 - In Hub, Tree and Grid, the agent reporting a new event lights up briefly. Forward playback follows the same recorded times. Pausing and rewinding leave the graph still.
 - Hover or focus an agent to read its latest recorded action and time. Touch and keyboard activation still open the host’s reader directly.
+- The agent view's narrow end-label rule reads the row's `data-activity` instead of `:has(.fw-quiet)`. Lightning CSS merged it with the cost-basis rule into one `:is()` subject, which agent-container's scoped `:has()` check refused, so its Sandbox web build failed with 4.0.52 and 4.0.53. The styles are unchanged.
 
 ## 4.0.53
 

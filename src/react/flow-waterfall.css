@@ -467,7 +467,9 @@
      state with the name instead of truncating "list price" or "billed". */
   .fw-root .fw-row[data-cost-basis] :is(.fw-row-state, .fw-quiet) { position: static; flex: none; }
   .fw-root .fw-row[data-cost-basis] .fw-end { max-width: calc(100% - 12px); }
-  .fw-root .fw-view-agents .fw-agent-row:not(:has(.fw-quiet)) .fw-end { max-width: calc(100% - 12px); }
+  /* The row's own data-activity, not :has(.fw-quiet): Lightning CSS merges this rule with the
+     one above into one :is() subject, and hosts refuse a :has() inside it (Charts 4.0.52). */
+  .fw-root .fw-view-agents .fw-agent-row:not([data-activity="quiet"]) .fw-end { max-width: calc(100% - 12px); }
   .fw-root-spans .fw-time { display: block; grid-column: 2; position: absolute; top: -12px; left: var(--fw-progress); transform: translateX(calc(-1 * var(--fw-progress))); width: max-content; max-width: 100%; background: var(--fw-surface); }
   .fw-root .fw-playback { position: relative; padding: 12px 8px 8px; }
   .fw-root .fw-overview { margin-top: 12px; grid-template-columns: 0 minmax(0, 1fr); column-gap: 0; }
