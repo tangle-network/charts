@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWidth } from './live.js'
 import { useRowMotion } from './flow-waterfall-motion.js'
-import { branchPath, branchTracks } from './version-branches.js'
+import { branchPath, branchTracks, describe } from './version-branches.js'
 
 /** `muted` chips sit beside the title; any other tone gets the second line. */
 /** A status tone from `statusOf`, or a non-status chip: `accent` for a series, `info` and `muted` for plain facts. */
@@ -124,9 +124,12 @@ export function VersionGraph({
   }, [laid, branches])
   const height = tops.at(-1) ?? 0
   const [measure, measuredWidth] = useWidth<HTMLDivElement>()
+  // Keep the paths clear of neighboring dots at phone widths. For a wide
+  // fork use up to half the pane, leaving room for labels on every row.
   const { column: COLUMN, gutter: GUTTER } = branches
-    ? { column: Math.min(22, Math.max(1, Math.floor(measuredWidth * .36 / branches.count))), gutter: 10 }
+    ? { column: Math.max(1, Math.min(22, Math.floor(measuredWidth * .5 / branches.count))), gutter: 10 }
     : measuredWidth < 700 ? NARROW : WIDE
+  const branchRadius = Math.min(6, Math.max(2, COLUMN / 2 - 1))
   const width = GUTTER + (branches?.count ?? laid.lanes.length) * COLUMN
   const x = (column: number) => GUTTER / 2 + column * COLUMN + COLUMN / 2
   const y = (row: number) => branches ? (tops[row]! + tops[row + 1]!) / 2 : tops[row]! + LINE / 2
@@ -191,7 +194,7 @@ export function VersionGraph({
                 className={`vg-dot vg-c${branches ? branches.columns[row.row]! % COLORS : colorOf.get(row.node.lane)} kind-${row.node.kind} ${highlight === row.node.id ? 'on' : ''}`}
                 cx={x(branches?.columns[row.row] ?? row.column)}
                 cy={y(row.row)}
-                r={branches ? 6 : row.node.kind === 'integrate' ? 3 : 5}
+                r={branches ? branchRadius : row.node.kind === 'integrate' ? 3 : 5}
               />
             ))}
           </svg>
@@ -204,10 +207,7 @@ export function VersionGraph({
               const quiet = (node.chips ?? []).filter((chip) => !chip.tone || chip.tone === 'muted')
               const parents = branches?.outgoing[row.row]?.map(edge => laid.rows[edge.toRow]!.node.title)
               const children = branches?.incoming[row.row]?.map(edge => laid.rows[edge.fromRow]!.node.title)
-              const connections = [
-                parents?.length && 'From ' + parents.join(', '),
-                children?.length && 'Leads to ' + children.join(', '),
-              ].filter(Boolean).join('. ')
+              const connections = [describe('From', parents), describe('Leads to', children)].filter(Boolean).join('. ')
               return (
                 <li key={node.id} aria-posinset={row.row + 1} aria-setsize={laid.rows.length} style={{ height: tops[row.row + 1]! - tops[row.row]! }}>
                   <button

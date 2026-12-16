@@ -9,6 +9,8 @@ const versionNodes = [
 ].map(node=>({...node,at:'2026-10-07T03:00:00Z'}))
 function Versions() {
  const [branches,setBranches]=useState(false)
+ const [wideFork,setWideFork]=useState(false)
+ const siblings=Array.from({length:12},(_,i)=>({...versionNodes[5],id:'sibling-'+i,title:'Follow-up '+(i+1),parents:['1']})).concat(versionNodes[5])
  const [selected,onSelect]=useState(null), [filter,setFilter]=useState('all'), [large,setLarge]=useState(false), [extra,setExtra]=useState(false)
  const nodes=large?Array.from({length:205},(_,i)=>({id:'commit-'+i,lane:'lane-'+i%29,parents:i<204?['commit-'+(i+1)]:[],kind:'write',title:'Recorded commit '+i+' with full retained ancestry and release notes for Discovery',detail:'root',chips:[{label:'4d',tone:'muted'}],at:'2026-10-07T03:00:00Z'})):versionNodes
  const model={lanes:[{id:'main',label:'main'},{id:'editor',label:'editor'},{id:'finance',label:'finance'}],nodes:extra?[{id:'new',lane:'main',parents:[nodes[0].id],kind:'write',title:'New recorded commit',at:'2026-10-07T03:01:00Z'},...nodes]:nodes}
@@ -18,7 +20,8 @@ function Versions() {
   <button onClick={()=>onSelect('commit-204')}>Select oldest</button>
   <button onClick={()=>setExtra(true)}>Receive new commit</button>
   <button onClick={()=>setBranches(current=>!current)}>Toggle branches</button>
+  <button onClick={()=>setWideFork(current=>!current)}>Toggle follow-ups</button>
   <output aria-label="Selected commit">{selected??'None'}</output>
-  <VersionGraph model={model} label="Recorded versions" layout={branches?'branches':'lanes'} selected={selected} onSelect={onSelect} shown={node=>filter==='all'||filter==='editor'&&node.lane==='editor'||filter==='writes'&&node.kind!=='integrate'}/>
+  <VersionGraph model={wideFork?{...model,nodes:siblings}:model} label="Recorded versions" layout={branches?'branches':'lanes'} selected={selected} onSelect={onSelect} shown={node=>filter==='all'||filter==='editor'&&node.lane==='editor'||filter==='writes'&&node.kind!=='integrate'}/>
  </main>
 }

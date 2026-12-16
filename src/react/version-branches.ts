@@ -3,6 +3,13 @@ import type { layoutVersionGraph } from './version-graph.js'
 type Layout = ReturnType<typeof layoutVersionGraph>
 type Edge = Layout['edges'][number]
 
+export function describe(prefix: string, titles?: string[]) {
+  if (!titles?.length) return
+  const names = titles.slice(0, 3).map(title => title.length > 80 ? title.slice(0, 79) + '…' : title)
+  if (titles.length > names.length) names.push((titles.length - names.length) + ' more')
+  return prefix + ' ' + names.join(', ')
+}
+
 /** Follow each branch down to its parent. Open a spare track for an additional
  * parent, and return tracks to the pool only when they reach the joining dot.
  * A branch never crosses an unrelated dot on the way to an older row. */
