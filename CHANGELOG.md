@@ -1,3 +1,7 @@
+## 4.0.54
+
+- The agent view's narrow end-label rule reads the row's `data-activity` instead of `:has(.fw-quiet)`. Lightning CSS merged it with the cost-basis rule into one `:is()` subject, which agent-container's scoped `:has()` check refused, so its Sandbox web build failed with 4.0.52 and 4.0.53. The styles are unchanged.
+
 ## 4.0.53
 
 - On phones the live time marker clears the last digit of durations and prices.
