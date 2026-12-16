@@ -166,10 +166,13 @@ async function proveGrid(page, width, theme, output) {
   const failures = page.getByRole('button', { name: /^1 failed/ })
   await failures.click()
   assert.equal(await failures.getAttribute('aria-pressed'), 'true')
-  const highlighted = () => page.locator('.ag-grid [data-status]').evaluateAll(cards =>
-    cards.filter(card => getComputedStyle(card).boxShadow.includes('0px 0px 0px 2px') &&
-      getComputedStyle(card).getPropertyValue('--ag-card-inset').includes('inset')).map(card => card.dataset.status))
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('.ag-grid [data-status="failed"]')).boxShadow.includes('0px 0px 0px 2px'))
+  const highlighted = () => page.locator('.ag-grid [data-status]').evaluateAll(async cards => {
+    // The button state changes immediately. Read the painted ring after its transition, without waiting for the live dots.
+    const rings = cards.flatMap(card => card.getAnimations()).filter(animation => animation.transitionProperty === 'box-shadow')
+    await Promise.all(rings.map(ring => ring.finished))
+    return cards.filter(card => getComputedStyle(card).boxShadow.includes('0px 0px 0px 2px') &&
+      getComputedStyle(card).getPropertyValue('--ag-card-inset').includes('inset')).map(card => card.dataset.status)
+  })
   assert.deepEqual(await highlighted(), ['failed'], 'the failure alone gets an inset ring')
   assert.ok(await page.locator('.ag-grid > li').evaluateAll(rows => rows.length > 1 && rows.every(row => getComputedStyle(row).opacity === '1')), 'non-matches remain fully legible')
   await page.screenshot({ path: `${output}/grid-${width}-${theme}.png` })
@@ -179,6 +182,7 @@ async function proveGrid(page, width, theme, output) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
   const running = page.getByRole('button', { name: /^43 running/ })
   await running.click()
+  assert.equal(await running.getAttribute('aria-pressed'), 'true')
   assert.deepEqual(await highlighted(), Array(43).fill('running'))
   const grid = page.locator('ul.ag-grid')
   await grid.evaluate(list => { list.scrollTop = list.scrollHeight })
