@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import postcss from "postcss";
+import postcss, { type Rule } from "postcss";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { FlowTrace } from "../flow-trace.js";
@@ -37,10 +37,14 @@ describe("FlowWaterfall stylesheet", () => {
 
   // Lightning CSS (Vite's minifier) rewrites a selector list that holds a :has() selector as one
   // :is(...) subject, which hosts' scoped-:has checks refuse (agent-container sandbox-web, Charts 4.0.48).
-  it("keeps every :has() selector in a rule of its own", () => {
+  // It also merges neighbouring rules that share their declarations into such a list (Charts 4.0.52).
+  it("keeps every :has() selector out of a selector list, written or merged", () => {
+    const body = (rule?: Rule) => rule?.nodes.filter((node) => node.type === "decl").map(String).join(";");
     const listed: string[] = [];
     postcss.parse(readFileSync("src/react/flow-waterfall.css", "utf8")).walkRules(/:has\(/i, (rule) => {
-      if (rule.selectors.length > 1) listed.push(rule.selector);
+      const rules = rule.parent?.nodes.filter((node): node is Rule => node.type === "rule") ?? [];
+      const at = rules.indexOf(rule);
+      if (rule.selectors.length > 1 || [rules[at - 1], rules[at + 1]].some((next) => body(next) === body(rule))) listed.push(rule.selector);
     });
     expect(listed).toEqual([]);
   });
