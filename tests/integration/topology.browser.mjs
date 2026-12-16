@@ -54,15 +54,33 @@ async function proveAgentActivity(page, width, theme, output) {
     assert.deepEqual(await lit(), [], 'rewinding does not play events')
     await press('Refresh')
     assert.deepEqual(await lit(), [], 'a held frame remains still')
-    await press('Next event')
-    assert.deepEqual(await lit(), ['agent-1'], 'a forward crossing replays the observation')
-    const continued = await page.getByRole('button', { name: 'Refresh', exact: true }).evaluate(async button => {
-      const light = document.getAnimations().find(a => a.id === 'agent-event')
+    // A browser round trip can outlast the entire fade on a loaded host.
+    // Hold the actual crossing until the identical snapshot has rendered.
+    const refresh = await page.getByRole('button', { name: 'Refresh', exact: true }).elementHandle()
+    const replay = await page.getByRole('button', { name: 'Next event', exact: true }).evaluate(async (button, refresh) => {
+      const lights = () => document.getAnimations().filter(a => a.id === 'agent-event')
       button.click()
+      for (let frame = 0; frame < 10 && !lights().length; frame++) await new Promise(requestAnimationFrame)
+      const active = lights()
+      const owners = active.map(a => {
+        const el = a.effect.target.closest('.ag-node, .react-flow__node, .ag-phone-select')
+        return el.dataset.agentGraphNode ?? el.dataset.id ?? el.dataset.agentId
+      })
+      const [light] = active
+      if (!light) return { owners, continued: false }
+      light.pause()
+      await light.ready
+      refresh.click()
       await new Promise(requestAnimationFrame)
-      return light?.playState === 'finished' || document.getAnimations().includes(light)
-    })
-    assert.ok(continued, 'an identical snapshot neither cancels nor restarts a replay light')
+      await new Promise(requestAnimationFrame)
+      const current = lights()
+      const continued = current.length === 1 && current[0] === light && light.playState === 'paused'
+      if (continued) light.play()
+      return { owners, continued }
+    }, refresh)
+    await refresh.dispose()
+    assert.deepEqual(replay.owners, ['agent-1'], 'a forward crossing replays the observation')
+    assert.ok(replay.continued, 'an identical snapshot neither cancels nor restarts a replay light')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await settled()
     await press('Next event')
