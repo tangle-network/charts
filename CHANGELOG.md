@@ -1,5 +1,7 @@
 ## 4.0.53
 
+- An empty timeline centers its waiting message inside the first row, above the playback controls.
+- When a run finishes, the graph preserves the selected branch at the reader’s zoom. Lists keep the same row visible as tool activity gives way to results.
 - A paused graph shows the last recorded action on open agents and keeps activity indicators still. An estimated pipeline end no longer reveals final usage at an unverified time.
 - Keep the tree’s pan and zoom and each list’s scroll position when switching layouts or returning from the timeline. Changing the team or canvas size still frames the new view.
 - Select the running count in Tree, Grid or Hub to find the sessions open at the displayed time. Highlights clear when the last match disappears.

@@ -493,7 +493,15 @@ try {
     await page.waitForFunction(previous => document.querySelectorAll('[data-span-id]').length > previous, count)
     checks.streaming = 'PASS'
     await story('empty-flow-trace')
-    await page.getByRole('status').filter({ hasText: 'No spans yet' }).waitFor()
+    const emptyTrace = page.getByRole('status').filter({ hasText: 'No spans yet' })
+    await emptyTrace.waitFor()
+    assert.ok(await emptyTrace.evaluate(label => {
+      const scroll = label.closest('[role="treegrid"]')
+      const text = document.createRange()
+      text.selectNodeContents(label)
+      const ink = text.getBoundingClientRect(), box = scroll.getBoundingClientRect()
+      return ink.height > 0 && ink.top >= box.top && ink.bottom <= box.bottom && scroll.scrollHeight <= scroll.clientHeight
+    }), 'the initial waiting message fits without scrolling')
     assert.equal(await page.getByRole('button', { name: 'Play', exact: true }).isDisabled(), true)
     await story('invalid-times')
     assert.equal(await page.locator('[data-span-id="invalid"] [data-waterfall-track]').innerText(), '—')
