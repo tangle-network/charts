@@ -56,6 +56,18 @@ try {
   assert.equal(await page.getByLabel('Selected commit').innerText(),'d')
   assert.equal(await chart.locator('path.hot').count(), 2)
   assert.ok(await chart.evaluate(el=>el.scrollWidth<=el.clientWidth))
+  const tags=await chart.locator('[data-node="e"] .vg-tags').evaluate(el=>{
+   const row=el.getBoundingClientRect()
+   return [...el.children].map(chip=>{
+    const rect=chip.getBoundingClientRect()
+    return {inside:rect.left>=row.left-1&&rect.right<=row.right+1&&rect.width>18,
+     clipped:chip.scrollWidth>chip.clientWidth+1,hover:chip.title,text:chip.textContent}
+   })
+  })
+  assert.equal(tags.length,3)
+  assert.ok(tags.every(t=>t.inside),'each branch label has space on screen')
+  assert.equal(tags[0].clipped,false,'short label fits next to long ones')
+  assert.ok(tags.every(t=>!t.clipped||t.hover===t.text),'a shortened label can be read in full')
   await page.screenshot({path:`${output}/branches-${width}-${theme}.png`})
   if (width===390) {
    const more=page.getByRole('button',{name:'Toggle follow-ups'})

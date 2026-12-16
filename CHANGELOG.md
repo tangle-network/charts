@@ -1,3 +1,7 @@
+## 4.0.57
+
+- In branch histories, short labels keep their space beside long ones. Hover a shortened label to read it in full.
+
 ## 4.0.56
 
 - Opt into `VersionGraph layout="branches"` for Git-style forks and joins. Separate paths meet at the original row, then free their columns. Hover or focus a row to trace its immediate connections. The dot and row share one selection target.

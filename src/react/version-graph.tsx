@@ -235,7 +235,7 @@ export function VersionGraph({
                     {loud.length > 0 && (
                       <span className="vg-line vg-tags">
                         {loud.map((chip, i) => (
-                          <span key={i} className={`vg-chip tone-${chip.tone}`} title={chip.title}>{chip.label}</span>
+                          <span key={i} className={`vg-chip tone-${chip.tone}`} title={chip.title ?? (branches ? chip.label : undefined)}>{chip.label}</span>
                         ))}
                       </span>
                     )}

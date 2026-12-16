@@ -186,6 +186,12 @@ button.tgc-count-label { cursor: pointer; }
 .tgc-version-graph[data-layout="branches"] .vg-rows { padding-right: 0; }
 .tgc-version-graph[data-layout="branches"] .vg-row { justify-content: center; gap: 0; }
 .tgc-version-graph[data-layout="branches"] .vg-line { max-width: 100%; }
+.tgc-version-graph[data-layout="branches"] .vg-tags {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, max-content);
+  justify-content: start;
+}
 .tgc-version-graph[data-layout="branches"] .vg-chip { margin-left: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .tgc-version-graph[data-layout="branches"] .vg-lines { z-index: 1; }
 .tgc-version-graph[data-layout="branches"] .vg-lines .hot { stroke-width: 3; }
