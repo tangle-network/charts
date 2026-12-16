@@ -1,3 +1,4 @@
+import { EventLight } from "./event-light";
 import { AgentMark, AgentSeat } from "./marks";
 import { useEffect, useState } from "react";
 import {
@@ -192,6 +193,7 @@ export function AgentCardView({
     title={description ?? agentDescription(agent, parentLabel, tokens)}
     className={`ag-agent-card relative flex h-full w-full flex-col gap-0.5 rounded-[var(--radius-card)] border bg-card px-3 py-2 text-left ${MOTION_CONTROL}`}
     style={{ boxShadow: RESTING_SHADOW, ...cardBorder(agent.status), ...(selected ? SELECTION_OUTLINE : {}) }}>
+    <EventLight now={now} agent={agent} quiet={!!quiet} />
     {handles && <Handles direction={direction} />}
     <div className="flex min-w-0 items-start gap-2">
       <AgentMark agent={agent} layout="tree" size={24} />

@@ -4,6 +4,7 @@ import { HoverCard } from "@tangle-network/ui/primitives/hover-card";
 import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentGraphEdge, AgentGraphNode } from "./agent-graph-layout";
 import { latestAction, recordedWork, useAgentHighlight } from "./agent-graph-parts";
+import { useAgentInspector } from "./agent-inspector";
 import { useGraphScroll } from "../graph-position";
 import { AGENT_HUB_CSS } from "./agent-hub-css";
 import {
@@ -94,6 +95,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const external = Boolean(props.externalAgentReader && onSelect);
   const [selection, setSelection] = useState<{ id: string; invoker?: HTMLButtonElement } | null>(selectedId && !external ? { id: selectedId } : null);
   const open = selection?.id ?? null;
+  const { handlers, hovered, detailsId, inspector } = useAgentInspector(wrap, nodes, open !== null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const buttonRef = (id: string) => (element: HTMLButtonElement | null) => { if (element) buttons.current.set(id, element); else buttons.current.delete(id); };
   const historical = !props.live && nowProp != null;
@@ -300,10 +302,10 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
           </span>}
         </span>
       </header>
-      <div ref={wrap} className={`ag-canvas-wrap${list ? " ag-list-mode" : ""}`} style={list ? undefined : { height: naturalHeight }} onKeyDown={(e) => { if (e.key === "Escape") setSelection(null); }}>
+      <div ref={wrap} {...handlers} className={`ag-canvas-wrap${list ? " ag-list-mode" : ""}`} style={list ? undefined : { height: naturalHeight }} onKeyDown={(e) => { if (e.key === "Escape") setSelection(null); }}>
         {/* The host can start hidden. Route and paint the canvas on the same measurement. */}
         {!width ? null : list ? <><ul className="ag-mobile">{roster.map(entity => <li key={entity.id}>
-          <HubNode entity={entity} parentLabel={entities.get(parents.get(entity.id) ?? "")?.label}
+          <HubNode now={now} entity={entity} describedBy={hovered?.id === entity.id ? detailsId : undefined} parentLabel={entities.get(parents.get(entity.id) ?? "")?.label}
             x={0} y={0} tile={32} dimmed={Boolean(lit && !lit.has(entity.id))} external={external}
             selected={(external ? selectedId : open) === entity.id}
             buttonRef={buttonRef(entity.id)}
@@ -333,13 +335,14 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
             const entity = entities.get(p.id)!;
             const { x, y } = at(p.id);
             const tile = p.kind === "hub" ? metrics.hubTile : p.kind === "you" ? metrics.tile - 8 : metrics.tile;
-            return <HubNode key={p.id} entity={entity} x={x} y={y} tile={tile} dimmed={Boolean(lit ? entity.agent && !lit.has(p.id) : related && !related.has(p.id))}
+            return <HubNode key={p.id} now={now} entity={entity} describedBy={hovered?.id === p.id ? detailsId : undefined} x={x} y={y} tile={tile} dimmed={Boolean(lit ? entity.agent && !lit.has(p.id) : related && !related.has(p.id))}
               shortCaption={compact && nameWidth < 164}
               external={external && !!entity.agent} selected={(external && entity.agent ? selectedId : open) === p.id} buttonRef={buttonRef(p.id)}
               onOpen={element => openNode(p.id, element)} onHover={(on) => setHover((prev) => (on ? p.id : prev === p.id ? null : prev))} onKeyDown={keydown(p.id)} />;
           })}
           </div></div>)}
         {popover}
+        {inspector}
       </div>
       {!list && visibleCalls.length > 0 && <ul className="ag-legend" aria-label="Edge colours">
         {(["call", "answer", "needs-you", "failed"] as const).map((k) => <li key={k}><span className="ag-legend-line" style={{ background: CALL_COLOR[k] }} />{CALL_LABEL[k]}</li>)}

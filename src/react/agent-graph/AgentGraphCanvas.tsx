@@ -1,9 +1,9 @@
 import { Background, Controls, type Edge, MarkerType, type Node, ReactFlow, type ReactFlowInstance } from "@xyflow/react";
-import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useGraphPositions, useGraphScroll } from "../graph-position";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { AgentGraphNode, AgentGraphProps } from "./AgentGraph";
-import { HoverCard, HoverCardContent } from "@tangle-network/ui/primitives/hover-card";
+import { useAgentInspector } from "./agent-inspector";
 import { hubAgentId } from "./agent-hub-layout";
 import { fmtTokenTotal } from "./format";
 import { LatestEvents } from "./latest-events";
@@ -11,11 +11,8 @@ import {
   AGENT_CARD, BRANCH_CARD, FRAME_CAPTION, LIVE_AGENT_CARD, buildAgentTopology, layoutAgents,
   type AgentGraphStatus, type AgentLayout, type AgentTopology, type CardSize,
 } from "./agent-graph-layout";
-import { AGENT_NODE_CLASS, AgentCard, AgentCardView, type AgentCardNode, AgentFrameBox, type AgentFrameNode, type AgentMessageEdge, AgentMessageEdgeView, agentStatus, agentDescription, type AttentionStatus, failureReason, knownCost, MESSAGE_EDGE_COLOR, StatusCaption, StatusGlyph, useAgentHighlight } from "./agent-graph-parts";
-import { shortModel, toolLabel } from "./naming";
-import { AgentSeat } from "./marks";
+import { AGENT_NODE_CLASS, AgentCard, AgentCardView, type AgentCardNode, AgentFrameBox, type AgentFrameNode, type AgentMessageEdge, AgentMessageEdgeView, agentDescription, type AttentionStatus, MESSAGE_EDGE_COLOR, StatusCaption, useAgentHighlight } from "./agent-graph-parts";
 import { LiveAgentCard, LiveAgentCardView, LiveCardProvider, type LiveAgentCardNode } from "./agent-live-card";
-import { cornerAnchor, useColorMode } from "./canvas-theme";
 import { edgeColor } from "./graph-style";
 import { agentQuietActivity, tokenMilliseconds, useMotionAllowed } from "./run-ui-state";
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
@@ -138,21 +135,11 @@ export function AgentGraphCanvas({
 }: AgentGraphProps) {
   const clock = useRunNow(now);
   const animateMotion = useMotionAllowed();
-  const detailsId = useId();
-  const hoverTarget = useRef<HTMLElement | null>(null);
-  const returningFocus = useRef(false);
-  const [hovered, setHovered] = useState<{ id: string; anchor: HTMLElement } | null>(null);
-  const hideDetails = useCallback((open?: boolean) => { if (!open) setHovered(null); }, []);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const { groups: attention, highlight, toggle } = useAgentHighlight(nodes, clock);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [canvas, measureCanvas] = useCanvasSize();
-  const place = useMemo(() => {
-    if (!hovered) return null;
-    const viewport = wrapperRef.current?.querySelector<HTMLElement>(".ag-graph-viewport") ?? null;
-    return cornerAnchor(hovered.anchor, viewport, viewport?.querySelector(".ag-graph-controls"));
-  }, [hovered, canvas]);
-  const colorMode = useColorMode(wrapperRef, nodes.length > 0);
+  const { hovered, detailsId, colorMode, handlers, inspector } = useAgentInspector(wrapperRef, nodes);
   const smallCanvas = canvas !== null && canvas.width < 600;
   const inspectRoutes = !!onInspectEdge && direction === "LR";
   // A fixed playhead can leave an agent mid-task. Keep its branch together
@@ -459,11 +446,6 @@ export function AgentGraphCanvas({
     rfRef.current = inst;
     setReady(true);
   }, []);
-  const handleNodeEnter = useCallback((event: ReactMouseEvent, node: Node) => {
-    const anchor = (event.target as HTMLElement).closest<HTMLElement>(".react-flow__node");
-    hoverTarget.current = anchor;
-    if (anchor) setHovered({ id: node.id, anchor });
-  }, []);
   const handleNodeClick = useCallback((_event: ReactMouseEvent, node: Node) => select(node.id), [select]);
   const handleKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!(event.target instanceof HTMLElement)) return;
@@ -546,13 +528,15 @@ export function AgentGraphCanvas({
     );
   }
   return (
-    <HoverCard anchor={place?.anchor ?? null} onOpenChange={hideDetails}><div
+    <div {...handlers}
       ref={wrapperRef}
       className={`agent-graph ag-live${live ? "" : " ag-topology"} relative flex flex-col ${className ?? ""}`}
       tabIndex={-1}
-      onKeyDownCapture={event => { if (event.target instanceof HTMLElement && event.target.closest("[data-agent-metrics]")) return; if (event.key === "Tab" && !event.shiftKey && hovered) { event.preventDefault(); document.getElementById(detailsId)?.focus(); return; } if (event.key === "Escape") hideDetails(); handleKeyDown(event); }}
-      onFocusCapture={event => { if (!(event.target instanceof HTMLElement) || returningFocus.current) return; if (event.target.closest("[data-agent-metrics]")) return; if (!event.target.matches(":focus-visible")) { hideDetails(); return; } const node = event.target.closest<HTMLElement>(".react-flow__node, [data-agent-id]"); const id = node?.dataset.id ?? node?.dataset.agentId; hoverTarget.current = node ?? null; setHovered(id && byId.has(id) ? { id, anchor: node! } : null); }}
-      onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget) && (event.relatedTarget as HTMLElement | null)?.id !== detailsId) hideDetails(); }}
+      onKeyDownCapture={event => {
+        if (event.target instanceof Element && event.target.closest("[data-agent-metrics]")) return;
+        handlers.onKeyDownCapture?.(event);
+        if (!event.defaultPrevented) handleKeyDown(event);
+      }}
       data-layout={narrow ? "list" : layout && shown ? "ready" : "pending"}
       data-highlight={highlight ?? undefined}
       data-historical={historical || undefined}
@@ -562,7 +546,7 @@ export function AgentGraphCanvas({
       {showLatestEvents && live && <LatestEvents agents={nodes} now={now} live={live} selectedId={selectedId} onSelect={onSelect ? select : undefined} />}
       {narrow ? <ul ref={measureCanvas} className="ag-graph-viewport ag-phone-list min-h-0 flex-1 overflow-auto" aria-label="Agents by attention">
         {phoneNodes.slice(first, first + PHONE_PAGE).map(agent => <li key={agent.id} style={{ ["--depth" as string]: depthOf(agent.id) }}>
-          <div role="button" tabIndex={0} aria-pressed={selectedId === agent.id} aria-label={agentDescription(agent, byId.get(parentOf.get(agent.id) ?? "")?.label)} data-agent-id={agent.id} className="ag-phone-select"
+          <div role="button" tabIndex={0} aria-pressed={selectedId === agent.id} aria-label={agentDescription(agent, byId.get(parentOf.get(agent.id) ?? "")?.label)} data-agent-id={agent.id} aria-describedby={hovered?.id === agent.id ? detailsId : undefined} className="ag-phone-select"
             onClick={() => select(agent.id)} onKeyDown={e => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); select(agent.id); } }}>
             {live
               ? <LiveAgentCardView agent={agent} parentLabel={byId.get(parentOf.get(agent.id) ?? "")?.label} selected={selectedId === agent.id} now={clock} renderEventIcon={renderEventIcon} onOpen={onSelect ? () => select(agent.id) : undefined} whole={wholeClaims} />
@@ -597,7 +581,6 @@ export function AgentGraphCanvas({
         onInit={handleInit}
         onMoveStart={event => { if (event) beforeHighlight.current = null; }}
         onNodeClick={handleNodeClick}
-        onNodeMouseEnter={handleNodeEnter}
         proOptions={PRO_OPTIONS}
         onlyRenderVisibleElements
         nodesDraggable={false}
@@ -625,35 +608,7 @@ export function AgentGraphCanvas({
           fitViewOptions={{ padding: `${FIT_PADDING}px`, minZoom, maxZoom: 1 }}
         />
       </ReactFlow></LiveCardProvider></div>}
-      {hovered && place && byId.has(hovered.id) && <AgentMetrics container={wrapperRef.current} place={place} mode={colorMode} id={detailsId} agent={byId.get(hovered.id)!} onClose={() => { hideDetails(); returningFocus.current = true; hoverTarget.current?.focus({ preventScroll: true }); returningFocus.current = false; }} />}
-    </div></HoverCard>
+      {inspector}
+    </div>
   );
-}
-
-/** The hover card: three lines like the waterfall's (who and how it ended; model, cost, tokens; why it failed or what it did last), in
- *  the viewport corner across from the hovered card so it never covers that card or its neighbours. */
-function AgentMetrics({ container, place, mode, id, agent, onClose }: { container: HTMLElement | null; place: ReturnType<typeof cornerAnchor>; mode: string; id: string; agent: AgentGraphProps["nodes"][number]; onClose: () => void }) {
-  const usage = [knownCost(agent), fmtTokenTotal(agent.tokens)].filter(Boolean).join(" · ");
-  const line = [agent.model ? shortModel(agent.model) : undefined, usage].filter(Boolean).join(" · ");
-  const reason = agent.status === "failed" ? failureReason(agent) : undefined;
-  const last = reason ? undefined : agent.turn ?? agent.events?.at(-1)?.label;
-  return <HoverCardContent container={container} side={place.side} align={place.align} sideOffset={0} avoidCollisions={false}
-    id={id} data-agent-metrics role="tooltip" tabIndex={0} onWheel={event => event.stopPropagation()}
-    onFocusOutside={event => {
-      // Arrow navigation has already focused the next agent. Dismissing the
-      // previous card here would also close the new agent's details.
-      const next = event.detail.originalEvent.target;
-      if (next instanceof HTMLElement && next.matches(":focus-visible") &&
-          next.closest(".agent-graph") === container &&
-          next.closest(".react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-select")) event.preventDefault();
-    }}
-    onEscapeKeyDown={event => { event.preventDefault(); onClose(); }}
-    className={`${mode} rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground shadow-xl`}
-    style={{ colorScheme: mode, width: "min(320px, calc(100vw - 24px))" }}>
-    <div className="flex items-center gap-2"><span className="flex shrink-0" style={{ color: agentStatus(agent.status).color }}><StatusGlyph status={agent.status} size={14} /></span><strong className="min-w-0 flex-1 truncate">{agent.label}</strong><span className="sr-only">{agentStatus(agent.status).label}</span></div>
-    {(line || agent.harness) && <p className="ag-agent-details m-0 truncate text-[13px] text-muted-foreground" title={line}>
-      <AgentSeat agent={agent} after={usage}>{line || agent.harness}</AgentSeat>
-    </p>}
-    {(reason || last) && <p className="m-0 truncate text-[13px]" style={reason ? { color: agentStatus("failed").color } : { color: "hsl(var(--muted-foreground))" }} title={reason ?? last}>{toolLabel((reason ?? last)!)}</p>}
-  </HoverCardContent>;
 }

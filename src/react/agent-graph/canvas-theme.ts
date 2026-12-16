@@ -58,13 +58,20 @@ export const SELECTION_OUTLINE: CSSProperties = {
 export function cornerAnchor(node: HTMLElement, viewport: HTMLElement | null, bottomRightControls?: Element | null) {
   if (!viewport) return { side: "bottom" as const, align: "start" as const, anchor: { contextElement: node, getBoundingClientRect: () => node.getBoundingClientRect() } };
   const box = viewport.getBoundingClientRect(), at = node.getBoundingClientRect(), inset = 12;
-  const left = at.left + at.width / 2 > box.left + box.width / 2, top = at.top + at.height / 2 > box.top + box.height / 2;
-  // The details card accepts focus and pointer input. Keep the zoom buttons
-  // reachable when the card opens in the same corner as the controls.
-  const right = !left && !top && bottomRightControls ? bottomRightControls.getBoundingClientRect().left : box.right;
-  const x = left ? box.left + inset : right - inset, y = top ? box.top + inset : box.bottom - inset;
+  // A list can extend below the fold. Use the visible portion and let the
+  // popover remeasure its corner when the reader scrolls or resizes.
+  const left = at.left + at.width / 2 > box.left + box.width / 2;
+  const top = at.top + at.height / 2 > (Math.max(0, box.top) + Math.min(window.innerHeight, box.bottom)) / 2;
+  const getBoundingClientRect = () => {
+    const bounds = viewport.getBoundingClientRect();
+    // Leave the zoom buttons reachable in the lower right corner.
+    const right = !left && !top && bottomRightControls ? bottomRightControls.getBoundingClientRect().left : bounds.right;
+    const x = left ? bounds.left + inset : right - inset;
+    const y = top ? Math.max(0, bounds.top) + inset : Math.min(window.innerHeight, bounds.bottom) - inset;
+    return DOMRect.fromRect({ x, y, width: 0, height: 0 });
+  };
   return {
     side: top ? "bottom" as const : "top" as const, align: left ? "start" as const : "end" as const,
-    anchor: { contextElement: node, getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) },
+    anchor: { contextElement: node, getBoundingClientRect },
   };
 }

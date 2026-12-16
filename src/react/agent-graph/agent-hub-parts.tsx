@@ -1,3 +1,4 @@
+import { EventLight } from "./event-light";
 import { AgentMark, AgentSeat, ToolMark } from "./marks";
 /** Hub nodes and call details share the run status vocabulary. */
 
@@ -52,6 +53,7 @@ function StatusBadge({ status, quiet }: { status?: AgentGraphStatus; quiet?: str
 }
 
 export interface HubNodeProps {
+  now: number;
   entity: HubEntity;
   x: number;
   y: number;
@@ -59,6 +61,7 @@ export interface HubNodeProps {
   dimmed: boolean;
   selected: boolean;
   external?: boolean;
+  describedBy?: string;
   parentLabel?: string;
   shortCaption?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
@@ -67,7 +70,7 @@ export interface HubNodeProps {
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-export function HubNode({ entity, parentLabel, shortCaption, x, y, tile, dimmed, selected, external, buttonRef, onOpen, onHover, onKeyDown }: HubNodeProps) {
+export function HubNode({ entity, now, describedBy, parentLabel, shortCaption, x, y, tile, dimmed, selected, external, buttonRef, onOpen, onHover, onKeyDown }: HubNodeProps) {
   const attentionRef = useRef<HTMLButtonElement>(null);
   useAttention(attentionRef, entity.status ?? "unknown");
   const attention = entity.status === "needs-you" || entity.status === "failed";
@@ -96,6 +99,7 @@ export function HubNode({ entity, parentLabel, shortCaption, x, y, tile, dimmed,
       data-status={entity.status}
       data-activity={entity.quiet ? "quiet" : undefined}
       aria-label={label}
+      aria-describedby={describedBy}
       aria-expanded={external ? undefined : selected}
       aria-pressed={external ? selected : undefined}
       className={`ag-node ag-node-${entity.kind}${dimmed ? " ag-dimmed" : ""}${selected ? " ag-selected" : ""}`}
@@ -108,6 +112,7 @@ export function HubNode({ entity, parentLabel, shortCaption, x, y, tile, dimmed,
       onKeyDown={onKeyDown}
     >
       <span className="ag-tile">
+        {entity.agent && <EventLight now={now} agent={entity.agent} quiet={!!entity.quiet} />}
         <NodeIcon entity={entity} size={tile} />
         <StatusBadge status={entity.status} quiet={entity.quiet} />
       </span>

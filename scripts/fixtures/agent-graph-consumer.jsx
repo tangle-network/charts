@@ -2,6 +2,42 @@ import { runStatus } from '@tangle-network/ui/run/status-meta'
 // Recorded agents exercise the format boundary; the explicit 130-agent case
 // exercises windowing, selection and updates beyond the initial viewport.
 function Topology() {
+ if (params.has('activity')) return <RecordedActivity />
+ return <TopologyExample />
+}
+
+// Drive the packed graph with successive observations from the same trace.
+// The large case adds a static background roster to check isolated updates.
+function RecordedActivity() {
+ const [step, move] = useState(6)
+ const [live, follow] = useState(true)
+ const [refresh, read] = useState(0)
+ const [selectedId, onSelect] = useState(null)
+ const observations = recorded.spans.filter(span => span.kind !== 'pipeline').slice(0, step + 1)
+ const nodes = recorded.spans.filter(span => span.kind === 'pipeline').map(span => ({
+   id: span.id, label: span.name, startedAt: span.startMs, status: 'running',
+   events: observations.filter(event => event.parentId === span.id)
+     .map(event => ({ id: event.id, at: event.startMs, label: event.name })).slice(-4),
+ }))
+ if (params.has('large')) for (let i = 2; i < 130; i++) nodes.push({ id: 'agent-' + i, label: 'Agent ' + i, status: 'done' })
+ const edges = nodes.slice(1).map(node => ({ from: nodes[0].id, to: node.id, kind: 'spawn' }))
+ return <main>
+   <h1>Recorded agent activity</h1>
+   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+     <button onClick={() => move(i => i - 1)} disabled={!step}>Previous event</button>
+     <button onClick={() => move(i => i + 1)} disabled={step >= recorded.spans.length - 3}>Next event</button>
+     <button onClick={() => read(n => n + 1)}>Refresh</button>
+     <button onClick={() => follow(!live)}>{live ? 'Replay' : 'Follow'}</button>
+     <output aria-label="Snapshot">Event {step + 1} · Snapshot {refresh + 1}</output>
+     <output aria-label="Reader selection">{selectedId ?? 'No selection'}</output>
+   </div>
+   <AgentGraph nodes={nodes} edges={edges} layout={params.get('layout') ?? 'hub'} live={live}
+     now={observations.at(-1).startMs} className="topology-pane" showLatestEvents={false}
+     externalAgentReader selectedId={selectedId} onSelect={onSelect} />
+ </main>
+}
+
+function TopologyExample() {
  const [selectedId, onSelect] = useState(null), [layout, setLayout] = useState(params.get('layout') ?? 'tree')
  const [tick, setTick] = useState(0)
  const [settled, setSettled] = useState(false)
