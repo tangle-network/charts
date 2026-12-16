@@ -12,6 +12,20 @@ export interface VersionGraphChip {
   readonly label: string
   readonly tone?: VersionGraphTone
   readonly title?: string
+  /** In a branch tag, keep this many trailing code points visible when the label overflows. */
+  readonly preserveEnd?: number
+}
+
+function branchTag(chip: VersionGraphChip, index: number, branches: boolean) {
+  const keep = chip.preserveEnd ?? 0
+  const text = branches && keep > 0 && Number.isInteger(keep) ? Array.from(chip.label) : []
+  const split = keep < text.length && text.length > 0
+  return (
+    <span key={index} className={`vg-chip tone-${chip.tone}${split ? ' vg-split' : ''}`}
+      title={chip.title ?? (branches ? chip.label : undefined)}>
+      {split ? <><span>{text.slice(0, -keep).join('')}</span><span>{text.slice(-keep).join('')}</span></> : chip.label}
+    </span>
+  )
 }
 
 export interface VersionGraphNode {
@@ -234,9 +248,7 @@ export function VersionGraph({
                     </span>
                     {loud.length > 0 && (
                       <span className="vg-line vg-tags">
-                        {loud.map((chip, i) => (
-                          <span key={i} className={`vg-chip tone-${chip.tone}`} title={chip.title ?? (branches ? chip.label : undefined)}>{chip.label}</span>
-                        ))}
+                        {loud.map((chip, i) => branchTag(chip, i, !!branches))}
                       </span>
                     )}
                   </button>

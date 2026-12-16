@@ -1,3 +1,7 @@
+## 4.0.59
+
+- Branch graphs can keep the end of an identifier visible when space is tight. Set `preserveEnd` on a label to keep a file extension, revision number or account suffix in view.
+
 ## 4.0.58
 
 - Version history highlights the whole row under the pointer, including on light backgrounds. Selecting a row or moving focus with the keyboard keeps a distinct marker.

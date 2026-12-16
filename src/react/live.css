@@ -195,6 +195,9 @@ button.tgc-count-label { cursor: pointer; }
   justify-content: start;
 }
 .tgc-version-graph[data-layout="branches"] .vg-chip { margin-left: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tgc-version-graph .vg-chip.vg-split { display: inline-flex; min-width: 0; padding-inline: 4px; }
+.tgc-version-graph .vg-split > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tgc-version-graph .vg-split > :last-child { flex: none; }
 .tgc-version-graph[data-layout="branches"] .vg-lines { z-index: 1; }
 .tgc-version-graph[data-layout="branches"] .vg-lines .hot { stroke-width: 3; }
 .tgc-version-graph[data-layout="branches"] .vg-lines .vg-dot.on { fill: var(--chart-live-surface, var(--bg-card)); stroke: currentColor; stroke-width: 4; }

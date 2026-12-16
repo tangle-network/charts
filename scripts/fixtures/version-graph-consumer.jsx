@@ -10,7 +10,8 @@ const versionNodes = [
 function Versions() {
  const [branches,setBranches]=useState(false)
  const [wideFork,setWideFork]=useState(false)
- const siblings=Array.from({length:12},(_,i)=>({...versionNodes[5],id:'sibling-'+i,title:'Follow-up '+(i+1),parents:['1']})).concat(versionNodes[5])
+ const siblings=Array.from({length:12},(_,i)=>({...versionNodes[5],id:'sibling-'+i,title:'Follow-up '+(i+1),parents:['1'],
+  chips:[{label:'@observatoryofthewest.'+(i+1).toString(16).padStart(7,'0'),tone:'neutral',preserveEnd:8}]})).concat(versionNodes[5])
  const [selected,onSelect]=useState(null), [filter,setFilter]=useState('all'), [large,setLarge]=useState(false), [extra,setExtra]=useState(false)
  const nodes=large?Array.from({length:205},(_,i)=>({id:'commit-'+i,lane:'lane-'+i%29,parents:i<204?['commit-'+(i+1)]:[],kind:'write',title:'Recorded commit '+i+' with full retained ancestry and release notes for Discovery',detail:'root',chips:[{label:'4d',tone:'muted'}],at:'2026-10-07T03:00:00Z'})):versionNodes
  const model={lanes:[{id:'main',label:'main'},{id:'editor',label:'editor'},{id:'finance',label:'finance'}],nodes:extra?[{id:'new',lane:'main',parents:[nodes[0].id],kind:'write',title:'New recorded commit',at:'2026-10-07T03:01:00Z'},...nodes]:nodes}

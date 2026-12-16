@@ -91,6 +91,14 @@ try {
    await page.setViewportSize({width:320,height:982})
    await chart.locator('[data-node="sibling-11"]').waitFor()
    await page.waitForFunction(()=>document.querySelector('.vg-lines').getBoundingClientRect().width<180)
+   const people=await chart.locator('.vg-split').evaluateAll(chips=>chips.map(chip=>{
+    const suffix=chip.lastElementChild.getBoundingClientRect()
+    return {end:chip.lastElementChild.textContent, full:chip.textContent, hover:chip.title,
+     visible:suffix.width>0&&suffix.right<=chip.getBoundingClientRect().right+1,
+     clipped:chip.firstElementChild.scrollWidth>chip.firstElementChild.clientWidth}
+   }))
+   assert.equal(new Set(people.map(person=>person.end)).size,12)
+   assert.ok(people.every(person=>person.visible&&person.clipped&&person.full===person.hover))
    const dots=await chart.locator('circle').evaluateAll(nodes=>nodes.map(el=>[el.cx.baseVal.value,el.r.baseVal.value]))
    for(let i=1;i<12;i++) assert.ok(dots[i][0]-dots[i-1][0]>=dots[i][1]*2+2,'siblings have separate paths')
    await chart.locator('[data-node="1"]').focus()
