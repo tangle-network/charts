@@ -1,3 +1,5 @@
+import { EventClock } from "./event-light";
+import { useMotionAllowed } from "./run-ui-state";
 import { GraphMarksProvider, type GraphMarks } from "./marks";
 import { GraphPositionProvider, useGraphPositions } from "../graph-position";
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
@@ -158,5 +160,10 @@ export function AgentGraph(props: AgentGraphProps) {
   const { renderAgentMark, renderAgentSeat, renderToolMark } = props;
   const marks = useMemo(() => ({ renderAgentMark, renderAgentSeat, renderToolMark }), [renderAgentMark, renderAgentSeat, renderToolMark]);
   const positions = useGraphPositions();
-  return <GraphPositionProvider value={positions}><GraphMarksProvider value={marks}><AgentGraphBody {...props} /></GraphMarksProvider></GraphPositionProvider>;
+  const clock = useMotionAllowed() ? props.live ? "live" : props.now ?? null : null;
+  return <GraphPositionProvider value={positions}>
+    <GraphMarksProvider value={marks}>
+      <EventClock.Provider value={clock}><AgentGraphBody {...props} /></EventClock.Provider>
+    </GraphMarksProvider>
+  </GraphPositionProvider>;
 }

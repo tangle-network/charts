@@ -1,3 +1,8 @@
+## 4.0.54
+
+- In Hub, Tree and Grid, the agent reporting a new event lights up briefly. Forward playback follows the same recorded times. Pausing and rewinding leave the graph still.
+- Hover or focus an agent to read its latest recorded action and time. Touch and keyboard activation still open the host’s reader directly.
+
 ## 4.0.53
 
 - On phones the live time marker clears the last digit of durations and prices.

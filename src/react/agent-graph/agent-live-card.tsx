@@ -1,3 +1,4 @@
+import { EventLight } from "./event-light";
 import { AgentMark, AgentSeat } from "./marks";
 import type { Node, NodeProps } from "@xyflow/react";
 import { BookOpen, Brain, FlaskConical, Hammer, Hourglass, type LucideIcon, MessageSquare, PenLine, Repeat, RotateCcw, ScanSearch, TestTubes, Wrench } from "lucide-react";
@@ -73,6 +74,7 @@ export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB"
         data-sparse={!event || undefined} data-activity={quiet ? "quiet" : agent.activity ?? undefined} data-selected={selected || undefined}
         title={description ?? agentDescription(agent, parentLabel)}
         style={{ boxShadow: RESTING_SHADOW, ...cardBorder(agent.status), ...(selected ? SELECTION_OUTLINE : {}), ["--ag-status" as string]: s.color }}>
+        <EventLight agent={agent} quiet={!!quiet} />
         <div className="ag-live-head">
           <span className="ag-live-mark"><AgentMark agent={agent} layout="tree" size={18} /></span>
           <span className="ag-live-glyph" title={quiet?.label ?? s.label}><LiveStatus status={agent.status} size={14} /></span>

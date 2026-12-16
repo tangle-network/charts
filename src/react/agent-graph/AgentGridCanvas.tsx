@@ -5,6 +5,7 @@
  * line identify them.
  */
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
+import { useAgentInspector } from "./agent-inspector";
 import { useGraphScroll } from "../graph-position";
 import { type KeyboardEvent, useMemo, useRef } from "react";
 import type { AgentGraphProps } from "./AgentGraph";
@@ -47,6 +48,7 @@ export function AgentGridCanvas({ nodes, edges, selectedId, onSelect, className,
   const clock = useRunNow(now);
   const { groups, highlight, toggle } = useAgentHighlight(nodes, clock);
   const root = useRef<HTMLDivElement>(null);
+  const { handlers, hovered, detailsId, inspector } = useAgentInspector(root, nodes);
   const { ordered, parents } = useMemo(() => agentGrid(nodes, edges), [nodes, edges]);
   useGraphScroll(root, "grid", ordered.length ? JSON.stringify(ordered.map(agent => agent.id)) : null, selectedId, 0, live);
   /** Arrows move across the grid as it is drawn: left and right by one card, up and down by one row. */
@@ -64,7 +66,7 @@ export function AgentGridCanvas({ nodes, edges, selectedId, onSelect, className,
     return <div className={`agent-graph flex items-center justify-center rounded-lg border border-border border-dashed p-4 text-center text-muted-foreground text-xs ${className ?? ""}`}>{emptyState ?? "No agents yet"}</div>;
   }
   return (
-    <div ref={root} className={`agent-graph ag-live${live ? "" : " ag-topology"} relative flex flex-col ${className ?? ""}`} data-layout="grid" data-highlight={highlight} data-historical={(!live && now != null) || undefined}>
+    <div ref={root} {...handlers} className={`agent-graph ag-live${live ? "" : " ag-topology"} relative flex flex-col ${className ?? ""}`} data-layout="grid" data-highlight={highlight} data-historical={(!live && now != null) || undefined}>
       <StatusCaption nodes={nodes} groups={groups} highlight={highlight} onHighlight={status => {
         const lit = toggle(status);
         const first = lit && ordered.find(agent => lit.has(agent.id));
@@ -77,7 +79,7 @@ export function AgentGridCanvas({ nodes, edges, selectedId, onSelect, className,
           const description = agentDescription(agent, parentLabel);
           const card = { agent, description, parentLabel, selected, now: clock, onOpen: open, whole: wholeClaims };
           return <li key={agent.id}>
-            <div role="button" tabIndex={0} aria-pressed={selected} aria-label={description} data-agent-id={agent.id} className="ag-phone-select"
+            <div role="button" tabIndex={0} aria-pressed={selected} aria-label={description} data-agent-id={agent.id} aria-describedby={hovered?.id === agent.id ? detailsId : undefined} className="ag-phone-select"
               onClick={open} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); open?.(); } else move(event, index); }}>
               {live
                 ? <LiveAgentCardView {...card} renderEventIcon={renderEventIcon} />
@@ -86,6 +88,7 @@ export function AgentGridCanvas({ nodes, edges, selectedId, onSelect, className,
           </li>;
         })}
       </ul>
+      {inspector}
     </div>
   );
 }
