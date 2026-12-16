@@ -1,6 +1,6 @@
 ## 4.0.60
 
-- Keep the complete outline of branch labels visible with larger interface fonts. An identifier next to a long second label keeps room for its distinguishing text on phones.
+- Keep the complete outline of branch labels visible with larger interface fonts. Beside a wide fork, a second label moves below the identifier so readers can still distinguish them on phones.
 
 ## 4.0.59
 

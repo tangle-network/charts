@@ -198,11 +198,28 @@ button.tgc-count-label { cursor: pointer; }
 }
 .tgc-version-graph[data-layout="branches"] .vg-chip { margin-left: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 /* Protect the identifier when a second, longer label competes for its space. */
+.tgc-version-graph .vg-row:has(.vg-split:first-child:nth-last-child(2)) {
+  container: tgc-id-row / inline-size;
+}
 .tgc-version-graph .vg-tags:has(> .vg-split:first-child:nth-last-child(2)) {
   grid-template-columns: minmax(min(6rem, 75%), max-content);
   column-gap: 4px;
 }
 .tgc-version-graph .vg-split + .vg-chip { padding-inline: 4px; }
+/* Measure space left beside the branch lines, independent of the viewport. */
+@container tgc-id-row (max-width: 11rem) {
+  .tgc-version-graph[data-layout="branches"] .vg-line { height: 22px; }
+  .tgc-version-graph[data-layout="branches"] .vg-tags {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-evenly;
+    gap: 0;
+    height: 40px;
+  }
+  .tgc-version-graph .vg-chip { box-sizing: border-box; line-height: 1.25; }
+  .tgc-version-graph .vg-split + .vg-chip.tone-neutral { padding-inline: 0; box-shadow: none; }
+}
 .tgc-version-graph .vg-chip.vg-split { display: inline-flex; min-width: 0; padding-inline: 4px; }
 .tgc-version-graph .vg-split > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tgc-version-graph .vg-split > :last-child { flex: none; }
