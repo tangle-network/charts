@@ -160,7 +160,7 @@ export function AgentGraph(props: AgentGraphProps) {
   const { renderAgentMark, renderAgentSeat, renderToolMark } = props;
   const marks = useMemo(() => ({ renderAgentMark, renderAgentSeat, renderToolMark }), [renderAgentMark, renderAgentSeat, renderToolMark]);
   const positions = useGraphPositions();
-  const clock = useMotionAllowed() ? props.live ? "live" : props.now ?? null : null;
+  const clock = !useMotionAllowed() ? null : props.live ? "live" : props.now != null ? "replay" : null;
   return <GraphPositionProvider value={positions}>
     <GraphMarksProvider value={marks}>
       <EventClock.Provider value={clock}><AgentGraphBody {...props} /></EventClock.Provider>

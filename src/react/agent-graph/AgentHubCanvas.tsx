@@ -305,7 +305,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
       <div ref={wrap} {...handlers} className={`ag-canvas-wrap${list ? " ag-list-mode" : ""}`} style={list ? undefined : { height: naturalHeight }} onKeyDown={(e) => { if (e.key === "Escape") setSelection(null); }}>
         {/* The host can start hidden. Route and paint the canvas on the same measurement. */}
         {!width ? null : list ? <><ul className="ag-mobile">{roster.map(entity => <li key={entity.id}>
-          <HubNode entity={entity} describedBy={hovered?.id === entity.id ? detailsId : undefined} parentLabel={entities.get(parents.get(entity.id) ?? "")?.label}
+          <HubNode now={now} entity={entity} describedBy={hovered?.id === entity.id ? detailsId : undefined} parentLabel={entities.get(parents.get(entity.id) ?? "")?.label}
             x={0} y={0} tile={32} dimmed={Boolean(lit && !lit.has(entity.id))} external={external}
             selected={(external ? selectedId : open) === entity.id}
             buttonRef={buttonRef(entity.id)}
@@ -335,7 +335,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
             const entity = entities.get(p.id)!;
             const { x, y } = at(p.id);
             const tile = p.kind === "hub" ? metrics.hubTile : p.kind === "you" ? metrics.tile - 8 : metrics.tile;
-            return <HubNode key={p.id} entity={entity} describedBy={hovered?.id === p.id ? detailsId : undefined} x={x} y={y} tile={tile} dimmed={Boolean(lit ? entity.agent && !lit.has(p.id) : related && !related.has(p.id))}
+            return <HubNode key={p.id} now={now} entity={entity} describedBy={hovered?.id === p.id ? detailsId : undefined} x={x} y={y} tile={tile} dimmed={Boolean(lit ? entity.agent && !lit.has(p.id) : related && !related.has(p.id))}
               shortCaption={compact && nameWidth < 164}
               external={external && !!entity.agent} selected={(external && entity.agent ? selectedId : open) === p.id} buttonRef={buttonRef(p.id)}
               onOpen={element => openNode(p.id, element)} onHover={(on) => setHover((prev) => (on ? p.id : prev === p.id ? null : prev))} onKeyDown={keydown(p.id)} />;

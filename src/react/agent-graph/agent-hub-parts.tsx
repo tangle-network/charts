@@ -53,6 +53,7 @@ function StatusBadge({ status, quiet }: { status?: AgentGraphStatus; quiet?: str
 }
 
 export interface HubNodeProps {
+  now: number;
   entity: HubEntity;
   x: number;
   y: number;
@@ -69,7 +70,7 @@ export interface HubNodeProps {
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-export function HubNode({ entity, describedBy, parentLabel, shortCaption, x, y, tile, dimmed, selected, external, buttonRef, onOpen, onHover, onKeyDown }: HubNodeProps) {
+export function HubNode({ entity, now, describedBy, parentLabel, shortCaption, x, y, tile, dimmed, selected, external, buttonRef, onOpen, onHover, onKeyDown }: HubNodeProps) {
   const attentionRef = useRef<HTMLButtonElement>(null);
   useAttention(attentionRef, entity.status ?? "unknown");
   const attention = entity.status === "needs-you" || entity.status === "failed";
@@ -111,7 +112,7 @@ export function HubNode({ entity, describedBy, parentLabel, shortCaption, x, y, 
       onKeyDown={onKeyDown}
     >
       <span className="ag-tile">
-        {entity.agent && <EventLight agent={entity.agent} quiet={!!entity.quiet} />}
+        {entity.agent && <EventLight now={now} agent={entity.agent} quiet={!!entity.quiet} />}
         <NodeIcon entity={entity} size={tile} />
         <StatusBadge status={entity.status} quiet={entity.quiet} />
       </span>

@@ -4,6 +4,55 @@ import { spawn } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 
+async function proveAgentActivity(page, width, theme, output) {
+  const press = name => page.getByRole('button', { name, exact: true }).click()
+  const lit = () => page.evaluate(() => document.getAnimations().filter(a => a.id === 'agent-event').map(animation => {
+    const el = animation.effect.target.closest('.ag-node, .react-flow__node, .ag-phone-select')
+    return el.dataset.agentGraphNode ?? el.dataset.id ?? el.dataset.agentId
+  }))
+  const settled = () => page.waitForFunction(() => !document.getAnimations().some(a => a.id === 'agent-event'))
+  for (const layout of ['hub', 'tree', 'grid']) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.goto(`${base}/?id=topology&activity=1&layout=${layout}&globals=agent-${theme}`)
+    const worker = page.locator(layout === 'hub' ? '[data-agent-graph-node="agent-1"]'
+      : layout === 'grid' || width < 600 ? '[data-agent-id="agent-1"]' : '.react-flow__node[data-id="agent-1"]')
+    await worker.waitFor()
+    if (layout === 'tree' && width > 600) await page.locator('[data-layout="ready"]').waitFor()
+    assert.deepEqual(await lit(), [], 'mounting an existing trace is silent')
+    await press('Refresh')
+    assert.deepEqual(await lit(), [], 'a new snapshot of the same events is silent')
+    const camera = () => page.locator('.react-flow__viewport').evaluateAll(items => items[0]?.style.transform)
+    const before = await camera()
+    await press('Next event')
+    assert.deepEqual(await lit(), ['agent-1'], 'only the worker that recorded knowledge lights up')
+    await page.screenshot({ path: `${output}/activity-${layout}-${width}-${theme}.png` })
+    assert.equal(await camera(), before, 'activity preserves the viewport')
+    await settled()
+    await worker.hover()
+    const preview = page.locator('[data-agent-metrics]')
+    await preview.waitFor()
+    assert.match(await preview.innerText(), /Echo worker/)
+    assert.match(await preview.locator('[data-agent-event]').innerText(), /00:01:10 UTC · knowledge record/i)
+    assert.equal(await worker.getAttribute('aria-describedby'), await preview.getAttribute('id'))
+    await worker.click()
+    await preview.waitFor({ state: 'hidden' })
+    assert.equal(await page.getByLabel('Reader selection').textContent(), 'agent-1')
+    assert.equal(await page.locator('.ag-popover').count(), 0)
+    await press('Replay')
+    await press('Previous event')
+    await worker.waitFor()
+    assert.deepEqual(await lit(), [], 'rewinding does not play events')
+    await press('Refresh')
+    assert.deepEqual(await lit(), [], 'a held frame remains still')
+    await press('Next event')
+    assert.deepEqual(await lit(), ['agent-1'], 'a forward crossing replays the observation')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await settled()
+    await press('Next event')
+    assert.deepEqual(await lit(), [], 'reduced motion leaves the recorded action readable without the light')
+  }
+}
+
 async function proveNestedTeam(page, theme, output) {
   await page.goto(`${base}/?id=topology&team=1&layout=hub&globals=agent-${theme}`)
   const viewport = page.locator('.ag-canvas-wrap')
@@ -342,6 +391,7 @@ try {
     }
     await proveCompactTopology(page, width, theme, output)
     await proveGrid(page, width, theme, output)
+    await proveAgentActivity(page, width, theme, output)
     await page.goto(`${base}/?id=topology&large=1&successful=1&globals=agent-${theme}`)
     await ready()
     if (width > 600) {

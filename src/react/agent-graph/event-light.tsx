@@ -5,7 +5,7 @@ import { tokenMilliseconds } from "./run-ui-state";
 // A ticking wall clock is never evidence. A replay advances only when
 // its playhead actually crosses the timestamp of a recorded observation.
 type Clock = "live" | number | null;
-export const EventClock = createContext<Clock>(null);
+export const EventClock = createContext<"live" | "replay" | null>(null);
 
 type Observation = {
   clock: Clock;
@@ -18,8 +18,11 @@ type Observation = {
 /** Each mounted actor remembers its own high-water mark. Reopening a layout,
  * scrolling a virtual card into view and refreshing the same tail start no
  * animations. A burst in one paint lights that actor once. */
-export function EventLight({ agent, quiet }: { agent: AgentGraphNode; quiet: boolean }) {
-  const clock = useContext(EventClock);
+export function EventLight({ agent, now, quiet }: { agent: AgentGraphNode; now: number; quiet: boolean }) {
+  // React Flow applies a node update after the surrounding render. Read
+  // the playhead from that same node so an old card cannot eat a crossing.
+  const mode = useContext(EventClock);
+  const clock = mode === "replay" ? now : mode;
   const light = useRef<HTMLSpanElement>(null);
   const seen = useRef<Observation | null>(null);
   const active = useRef<Animation | null>(null);
@@ -45,10 +48,10 @@ export function EventLight({ agent, quiet }: { agent: AgentGraphNode; quiet: boo
 
     // Equal timestamps can contain several calls. Require an actual append
     // after the previous ID, not a reorder or an alternative roll-up.
-    const appended = id && prior.id && !prior.events?.some(e => e.id === id) &&
+    const appended = at === prior.at && id && prior.id && !prior.events?.some(e => e.id === id) &&
       events?.some(e => e.id === prior.id && e.at === at);
     const advanced = live
-      ? at > prior.at && (!id || id !== prior.id) || at === prior.at && appended
+      ? (at > prior.at && (!id || id !== prior.id)) || appended
       : replay && at > previousClock && at <= clock;
     if (!advanced) return;
     const duration = tokenMilliseconds("--duration-arrive", element);
