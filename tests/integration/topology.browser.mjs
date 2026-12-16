@@ -177,6 +177,19 @@ async function proveGrid(page, width, theme, output) {
   assert.equal(await failures.getAttribute('aria-pressed'), 'false')
   assert.deepEqual(await highlighted(), [], 'clearing the highlight removes the ring')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+  const running = page.getByRole('button', { name: /^43 running/ })
+  await running.click()
+  assert.deepEqual(await highlighted(), Array(43).fill('running'))
+  const grid = page.locator('ul.ag-grid')
+  await grid.evaluate(list => { list.scrollTop = list.scrollHeight })
+  const end = page.locator('.ag-grid [data-agent-id="agent-129"]')
+  await end.waitFor()
+  await page.getByRole('button', { name: 'Settle run', exact: true }).click()
+  await end.locator('.ag-agent-card[data-status="stopped"]').waitFor()
+  assert.ok(await grid.evaluate(list => list.scrollTop > 0 && Math.abs(list.scrollHeight - list.clientHeight - list.scrollTop) < 2),
+    'the last row remains visible after live cards settle')
+  assert.equal(await running.count(), 0)
+  assert.deepEqual(await highlighted(), [])
   // A whole claim with a token longer than its card (a path) wraps inside the claim box, cut nowhere.
   await page.goto(`${base}/?id=topology&large=1&layout=grid&whole=1&globals=agent-${theme}`)
   const claim = page.locator('.ag-grid [data-agent-id="agent-6"] .ag-live-thinking[data-whole]')
@@ -305,6 +318,7 @@ try {
       const beforeZoom = await page.locator('.react-flow__viewport').evaluate(el => new DOMMatrixReadOnly(getComputedStyle(el).transform).a)
       await page.getByRole('button', { name: 'Settle run', exact: true }).click()
       await page.locator('.react-flow__node-agent[data-id="agent-129"]').waitFor()
+      assert.equal(await last.locator('.ag-agent-card[data-selected]').getAttribute('data-status'), 'stopped')
       const zooms = await page.evaluate(async () => {
         const values = []
         for (let frame = 0; frame < 12; frame++) {

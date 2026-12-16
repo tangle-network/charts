@@ -233,9 +233,19 @@ export function AgentGraphCanvas({
   // rows if any frame drops below 12px, then keep them through seeks. A new
   // run or pane size gets its own fit (useCanvasSize keeps equal sizes stable).
   const rootId = hubAgentId(nodes, edges);
+  const positions = useGraphPositions();
+  const framed = useRef<{ key: string; fit: string | null } | null>(null);
+  const cameraKey = `${direction}:${topology.key}:${foldedTeam ?? ""}:${stacked ? columns : ""}`;
+  const layoutIdentity = layout ? `${layoutKey}:${layout.columns}` : null;
+  const paneKey = layoutIdentity && canvas
+    ? JSON.stringify([cameraKey, layoutIdentity, inlineTeams, Math.round(canvas.width), Math.round(canvas.height)])
+    : null;
+  // A team that is already readable at the user's zoom need not fit all at
+  // once. Settling that same tree should pan to its selection, not unmount it.
+  const keepTree = onlyTeam && (framed.current?.key === cameraKey || positions.current?.tree?.key === paneKey);
   const reader = useRef<{ rootId: string; pane: typeof canvas } | null>(null);
   if (!replay || reader.current?.rootId !== rootId || reader.current?.pane !== canvas) reader.current = null;
-  if ((stacked || replay) && rootId && layout && canvas && !smallCanvas && minZoom < fitFloor) {
+  if ((stacked || replay) && !keepTree && rootId && layout && canvas && !smallCanvas && minZoom < fitFloor) {
     reader.current = { rootId, pane: canvas };
   }
   const narrow = smallCanvas || reader.current !== null;
@@ -386,18 +396,12 @@ export function AgentGraphCanvas({
   const [shown, setShown] = useState(false);
   const selection = useRef(selectedId);
   selection.current = selectedId;
-  const framed = useRef<{ key: string; fit: string | null } | null>(null);
   useEffect(() => { if (narrow) { rfRef.current = null; setReady(false); setShown(false); framed.current = null; } }, [narrow]);
-  const layoutIdentity = layout ? `${layoutKey}:${layout.columns}` : null;
   // Recenter a fitted team on resize, even within the same column count.
   // A panned tree keeps its camera while it remains too large to fit.
-  const cameraKey = `${direction}:${topology.key}:${foldedTeam ?? ""}:${stacked ? columns : ""}`;
   const fit = (openTeam || stacked || replay) && canvas && minZoom >= READABLE_ZOOM ? `${canvas.width}:${canvas.height}:${inlineTeams}` : null;
-  const positions = useGraphPositions();
   const beforeHighlight = useRef<{ key: string; camera: ReturnType<ReactFlowInstance["getViewport"]> } | null>(null);
-  const viewKey = ready && !narrow && layoutIdentity && canvas
-    ? JSON.stringify([cameraKey, layoutIdentity, inlineTeams, Math.round(canvas.width), Math.round(canvas.height)])
-    : null;
+  const viewKey = ready && !narrow ? paneKey : null;
   // Save before React Flow disposes its store. A different topology, frame
   // size or selection should use the ordinary entry framing instead.
   useLayoutEffect(() => {
@@ -505,7 +509,7 @@ export function AgentGraphCanvas({
     if (at >= 0) setPhonePage(Math.floor(at / PHONE_PAGE));
   }, [selectedId]);
   const first = Math.min(phonePage * PHONE_PAGE, Math.max(0, Math.ceil(nodes.length / PHONE_PAGE) - 1) * PHONE_PAGE);
-  useGraphScroll(wrapperRef, "phone", narrow ? rosterKey : null, selectedId, first / PHONE_PAGE);
+  useGraphScroll(wrapperRef, "phone", narrow ? rosterKey : null, selectedId, first / PHONE_PAGE, live);
   function turnPage(delta: -1 | 1) {
     // Rewinding can shorten the roster while its old page is selected.
     setPhonePage(first / PHONE_PAGE + delta);

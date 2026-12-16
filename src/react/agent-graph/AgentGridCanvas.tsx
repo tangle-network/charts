@@ -48,7 +48,7 @@ export function AgentGridCanvas({ nodes, edges, selectedId, onSelect, className,
   const { groups, highlight, toggle } = useAgentHighlight(nodes, clock);
   const root = useRef<HTMLDivElement>(null);
   const { ordered, parents } = useMemo(() => agentGrid(nodes, edges), [nodes, edges]);
-  useGraphScroll(root, "grid", ordered.length ? JSON.stringify(ordered.map(agent => agent.id)) : null, selectedId);
+  useGraphScroll(root, "grid", ordered.length ? JSON.stringify(ordered.map(agent => agent.id)) : null, selectedId, 0, live);
   /** Arrows move across the grid as it is drawn: left and right by one card, up and down by one row. */
   const move = (event: KeyboardEvent<HTMLElement>, index: number) => {
     const list = root.current?.querySelector<HTMLElement>(".ag-grid");
