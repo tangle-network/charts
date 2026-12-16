@@ -1,4 +1,4 @@
-import { AgentMark } from "./marks";
+import { AgentMark, AgentSeat } from "./marks";
 import type { Node, NodeProps } from "@xyflow/react";
 import { BookOpen, Brain, FlaskConical, Hammer, Hourglass, type LucideIcon, MessageSquare, PenLine, Repeat, RotateCcw, ScanSearch, TestTubes, Wrench } from "lucide-react";
 import type { ReactNode } from "react";
@@ -58,12 +58,13 @@ export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB"
   const cost = knownCost(agent);
   const elapsed = compact && !settled && agent.startedAt != null ? fmtDuration(now - agent.startedAt) : undefined;
   const work = recordedWork(agent) ?? (elapsed && (quiet?.label ?? `${elapsed} elapsed`));
-  // A team owner's compact caption has no metadata row. Keep its observed
-  // price beside the activity in the same position as a settled price.
+  // A compact or team-owner caption has no metadata row. Keep its price
+  // beside the activity. On full cards, show cost before truncatable text.
   const footer = !handles && agent.costBasis && cost;
-  const inlineCost = !footer && (chip || (teamOwner && agent.costBasis));
-  const identity = footer ? [meta] : agent.costBasis ? [cost, meta] : [meta, cost];
-  const metrics = [...identity, agent.startedAt != null ? `${fmtEventTime(agent.startedAt, now, false)} elapsed` : undefined, Number.isFinite(agent.commits) ? `${agent.commits} ${agent.commits === 1 ? "commit" : "commits"}` : undefined].filter(Boolean).join(" · ");
+  const inlineCost = !footer && (chip || teamOwner);
+  const before = !footer && !inlineCost ? cost : undefined;
+  const after = [agent.startedAt != null ? `${fmtEventTime(agent.startedAt, now, false)} elapsed` : undefined, Number.isFinite(agent.commits) ? `${agent.commits} ${agent.commits === 1 ? "commit" : "commits"}` : undefined].filter(Boolean).join(" · ");
+  const metrics = [before, meta, after].filter(Boolean).join(" · ");
   const said = failed ? failureReason(agent) : settled ? agent.result ?? undefined : agent.turn ?? undefined;
   return (
     <div className="ag-live-slot">
@@ -78,7 +79,10 @@ export function LiveAgentCardView({ agent, selected, teamOwner, direction = "TB"
           <span className="ag-live-name" title={parentLabel ? `${parentLabel} / ${agent.label}` : agent.label}>{parentLabel && <span className="ag-parent-label">{parentLabel} / </span>}{agent.label}</span>
           {!chip && quiet && <span className="ag-live-quiet">{quiet.label}</span>}
         </div>
-        {!chip && !teamOwner && metrics && <span className="ag-live-meta" title={metrics}>{metrics}</span>}
+        {chip && !handles && !teamOwner && meta && <AgentSeat agent={agent}>{null}</AgentSeat>}
+        {!chip && !teamOwner && metrics && <span className="ag-live-meta" title={metrics}>
+          <AgentSeat agent={agent} before={before} after={[agent.effort, after].filter(Boolean).join(" · ")}>{metrics}</AgentSeat>
+        </span>}
         {work && <span className="ag-live-work">{work}</span>}
         {(said || (inlineCost && cost) || !chip) && <div className="ag-live-thinking-row">
           {said && <p className={`ag-live-thinking${failed ? " ag-live-failure" : ""}`} data-whole={whole || undefined} title={said}>{toolLabel(said)}</p>}

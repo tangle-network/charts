@@ -25,7 +25,13 @@ export const AGENT_HUB_CSS = `
 .ag-edge-live { stroke-width: 1.25; }
 .ag-flow { stroke-width: 2; }
 .ag-root g, .ag-node { transition: opacity var(--motion-control); }
-.ag-dimmed .ag-tile { opacity: .45; } .ag-edges .ag-dimmed { opacity: .22; }
+.ag-root[data-historical] .ag-running-dot { animation: none !important; }
+.ag-root:not([data-highlight]) .ag-dimmed:not(:hover,:focus-visible) .ag-tile { opacity: .45; }
+.ag-root[data-highlight] .ag-node[data-status]:not(.ag-dimmed) .ag-tile {
+  box-shadow: 0 0 0 2px var(--ag-accent), 0 0 0 5px color-mix(in oklab, var(--ag-accent) 18%, transparent);
+}
+.ag-root[data-highlight] .ag-node[data-status]:not(.ag-dimmed) .ag-name { color: var(--ag-accent); }
+.ag-edges .ag-dimmed { opacity: .22; }
 .ag-edges .ag-traced .ag-edge { stroke: var(--ag-accent); stroke-width: 2.25; }
 .ag-trace-halo { fill: none; stroke: var(--bg-root); stroke-width: 6; }
 .ag-route { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

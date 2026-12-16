@@ -72,6 +72,8 @@ The static root has no runtime dependencies and uses no DOM, so it runs in a Wor
 
 `AgentGraph` lives at `@tangle-network/charts/react/agent-graph`, with its stylesheet at `@tangle-network/charts/react/agent-graph.css`. It draws agent trees and tool-call hubs, keeps controlled selection across live updates, and pages the attention list on phones. Install the optional `react-dom`, `@xyflow/react` and `elkjs` peers when using the topology entry. The host loads Brand tokens and its theme, as for `FlowWaterfall`. Hosts supply identity through `renderAgentMark`, `renderToolMark` and `renderEventIcon`; Charts owns geometry, cards, metrics, activity and interaction. Sandbox UI supplies its model/provider marks around this same renderer. Shared formatting, state, motion and lazy-boundary helpers are available from `@tangle-network/charts/react/agent-graph/presentation` for that composition. The ordinary React entry and static root keep their existing dependency boundaries.
 
+Use the optional `renderAgentSeat(agent)` to show a compact harness and model with their marks. It shares the identity line in the tree and grid, and appears in agent details. Keep the visible names and omit interactive elements. Omit the renderer or return `null` for plain text. The running count highlights open sessions at the graph's current time. A session can be both running and quiet.
+
 ## Use
 
 ```ts

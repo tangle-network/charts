@@ -1,5 +1,6 @@
 import { Background, Controls, type Edge, MarkerType, type Node, ReactFlow, type ReactFlowInstance } from "@xyflow/react";
-import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useGraphPositions, useGraphScroll } from "../graph-position";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { AgentGraphNode, AgentGraphProps } from "./AgentGraph";
 import { HoverCard, HoverCardContent } from "@tangle-network/ui/primitives/hover-card";
@@ -10,8 +11,9 @@ import {
   AGENT_CARD, BRANCH_CARD, FRAME_CAPTION, LIVE_AGENT_CARD, buildAgentTopology, layoutAgents,
   type AgentGraphStatus, type AgentLayout, type AgentTopology, type CardSize,
 } from "./agent-graph-layout";
-import { AGENT_NODE_CLASS, AgentCard, AgentCardView, type AgentCardNode, AgentFrameBox, type AgentFrameNode, type AgentMessageEdge, AgentMessageEdgeView, agentStatus, agentDescription, type AttentionStatus, failureReason, knownCost, MESSAGE_EDGE_COLOR, StatusCaption, StatusGlyph } from "./agent-graph-parts";
+import { AGENT_NODE_CLASS, AgentCard, AgentCardView, type AgentCardNode, AgentFrameBox, type AgentFrameNode, type AgentMessageEdge, AgentMessageEdgeView, agentStatus, agentDescription, type AttentionStatus, failureReason, knownCost, MESSAGE_EDGE_COLOR, StatusCaption, StatusGlyph, useAgentHighlight } from "./agent-graph-parts";
 import { shortModel, toolLabel } from "./naming";
+import { AgentSeat } from "./marks";
 import { LiveAgentCard, LiveAgentCardView, LiveCardProvider, type LiveAgentCardNode } from "./agent-live-card";
 import { cornerAnchor, useColorMode } from "./canvas-theme";
 import { edgeColor } from "./graph-style";
@@ -142,8 +144,7 @@ export function AgentGraphCanvas({
   const [hovered, setHovered] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const hideDetails = useCallback((open?: boolean) => { if (!open) setHovered(null); }, []);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const [phonePage, setPhonePage] = useState(0);
-  const [highlight, setHighlight] = useState<AttentionStatus | null>(null);
+  const { groups: attention, highlight, toggle } = useAgentHighlight(nodes, clock);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [canvas, measureCanvas] = useCanvasSize();
   const place = useMemo(() => {
@@ -392,16 +393,42 @@ export function AgentGraphCanvas({
   // A panned tree keeps its camera while it remains too large to fit.
   const cameraKey = `${direction}:${topology.key}:${foldedTeam ?? ""}:${stacked ? columns : ""}`;
   const fit = (openTeam || stacked || replay) && canvas && minZoom >= READABLE_ZOOM ? `${canvas.width}:${canvas.height}:${inlineTeams}` : null;
+  const positions = useGraphPositions();
+  const beforeHighlight = useRef<{ key: string; camera: ReturnType<ReactFlowInstance["getViewport"]> } | null>(null);
+  const viewKey = ready && !narrow && layoutIdentity && canvas
+    ? JSON.stringify([cameraKey, layoutIdentity, inlineTeams, Math.round(canvas.width), Math.round(canvas.height)])
+    : null;
+  // Save before React Flow disposes its store. A different topology, frame
+  // size or selection should use the ordinary entry framing instead.
+  useLayoutEffect(() => {
+    const inst = rfRef.current;
+    if (!viewKey || !inst) return;
+    return () => {
+      if (positions.current && framed.current?.key === cameraKey)
+        positions.current.tree = { key: viewKey, viewport: beforeHighlight.current?.key === viewKey ? beforeHighlight.current.camera : inst.getViewport(), selected: selection.current };
+    };
+  }, [viewKey, cameraKey, positions]);
+  // React Activity retains refs while disconnecting the canvas and resetting
+  // its store. Reframe from the saved position when the pane is shown again.
+  useLayoutEffect(() => () => { framed.current = null; }, []);
+  useEffect(() => {
+    const saved = beforeHighlight.current;
+    if (saved && !highlight && saved.key === viewKey) void rfRef.current?.setViewport(saved.camera);
+    if (!highlight || saved?.key !== viewKey) beforeHighlight.current = null;
+  }, [highlight, viewKey]);
   useEffect(() => {
     const inst = rfRef.current;
-    if (!ready || !inst || !layoutIdentity || !canvas) return;
+    if (!viewKey || !inst || !canvas) return;
     const relayout = framed.current?.key !== cameraKey;
     const preserveView = !relayout && framed.current?.fit === fit;
     if (preserveView && !selection.current && !foldedTeam) return;
     const animate = framed.current !== null && relayout && animateMotion;
     const frame = requestAnimationFrame(() => {
+      const saved = !framed.current && positions.current?.tree;
       framed.current = { key: cameraKey, fit };
-      if (preserveView) revealNode(inst, wrapperRef.current, foldedTeam ?? selection.current!);
+      if (saved && saved.key === viewKey && (!selection.current || selection.current === saved.selected)) {
+        void inst.setViewport(saved.viewport);
+      } else if (preserveView) revealNode(inst, wrapperRef.current, foldedTeam ?? selection.current!);
       else {
         const zoom = Math.max(READABLE_ZOOM, minZoom);
         const w = layout!.width * zoom, h = layout!.height * zoom;
@@ -422,7 +449,7 @@ export function AgentGraphCanvas({
       setShown(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, layoutIdentity, cameraKey, fit, foldedTeam, canvas, minZoom, animateMotion, selectedId, rootId, inlineTeams, card.width, card.height]);
+  }, [viewKey, positions, cameraKey, fit, foldedTeam, canvas, minZoom, animateMotion, selectedId, rootId, inlineTeams, card.width, card.height]);
   const select = useCallback((id: string) => { if (topology.agentIds.includes(id)) { onSelect?.(id); wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }); } }, [topology, onSelect]);
   const handleInit = useCallback((inst: ReactFlowInstance) => {
     rfRef.current = inst;
@@ -465,21 +492,46 @@ export function AgentGraphCanvas({
     activityRank(a) - activityRank(b) || Number(b.id === rootId) - Number(a.id === rootId));
   readingOrder.current = [...readingOrder.current.filter(id => byId.has(id)), ...added.map(agent => agent.id)];
   const phoneNodes = readingOrder.current.map(id => byId.get(id)!);
-  useEffect(() => { const at = phoneNodes.findIndex(node => node.id === selectedId); if (at >= 0) setPhonePage(Math.floor(at / PHONE_PAGE)); }, [selectedId]);
-  useEffect(() => { if (!narrow || !selectedId) return; const frame = requestAnimationFrame(() => wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" })); return () => cancelAnimationFrame(frame); }, [selectedId, phonePage, narrow]);
+  const rosterKey = JSON.stringify(readingOrder.current);
+  const [phonePage, setPhonePage] = useState(() => {
+    const saved = positions.current?.phone;
+    return saved?.key === rosterKey ? saved.page : 0;
+  });
+  const previousSelection = useRef(positions.current?.phone?.key === rosterKey ? positions.current.phone.selected : undefined);
+  useLayoutEffect(() => {
+    if (selectedId === previousSelection.current) return;
+    previousSelection.current = selectedId;
+    const at = readingOrder.current.findIndex(id => id === selectedId);
+    if (at >= 0) setPhonePage(Math.floor(at / PHONE_PAGE));
+  }, [selectedId]);
   const first = Math.min(phonePage * PHONE_PAGE, Math.max(0, Math.ceil(nodes.length / PHONE_PAGE) - 1) * PHONE_PAGE);
+  useGraphScroll(wrapperRef, "phone", narrow ? rosterKey : null, selectedId, first / PHONE_PAGE);
+  function turnPage(delta: -1 | 1) {
+    // Rewinding can shorten the roster while its old page is selected.
+    setPhonePage(first / PHONE_PAGE + delta);
+    wrapperRef.current?.querySelector(".ag-phone-list")?.scrollTo({ top: 0 });
+  }
   const light = (status: AttentionStatus) => {
-    if (highlight === status) { setHighlight(null); return; }
-    setHighlight(status);
-    const ids = nodes.filter(agent => status === "quiet" ? agentQuietActivity(agent, clock) : agent.status === status).map(agent => agent.id);
+    const lit = toggle(status);
+    if (!lit) return;
+    const ids = Array.from(lit);
+    const target = phoneNodes.findIndex(node => lit.has(node.id));
+    if (narrow && target >= 0) setPhonePage(Math.floor(target / PHONE_PAGE));
     const groups = new Set(ids.flatMap(id => topology.groupOf.get(id) ?? []));
     if (groups.size) setCollapsed(current => [...groups].some(group => current.has(group)) ? new Set([...current].filter(group => !groups.has(group))) : current);
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (narrow) { wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(ids[0] ?? "")}"]`)?.scrollIntoView({ block: "nearest" }); return; }
-      void rfRef.current?.fitView({ nodes: ids.map(id => ({ id })), padding: `${FIT_PADDING * 4}px`, minZoom: READABLE_ZOOM, maxZoom: 1, duration: animateMotion ? tokenMilliseconds("--duration-base", wrapperRef.current) : 0 });
+      if (narrow) { wrapperRef.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(phoneNodes[target]?.id ?? "")}"]`)?.scrollIntoView({ block: "nearest" }); return; }
+      const inst = rfRef.current;
+      if (!inst || !viewKey || !canvas) return;
+      const camera = inst.getViewport();
+      const bounds = inst.getNodesBounds(ids);
+      const left = bounds.x * camera.zoom + camera.x, top = bounds.y * camera.zoom + camera.y;
+      if (left >= 0 && top >= 0 && left + bounds.width * camera.zoom <= canvas.width && top + bounds.height * camera.zoom <= canvas.height) return;
+      beforeHighlight.current ??= { key: viewKey, camera };
+      void inst.fitView({ nodes: ids.map(id => ({ id })), padding: `${FIT_PADDING * 4}px`, minZoom: READABLE_ZOOM, maxZoom: 1, duration: animateMotion ? tokenMilliseconds("--duration-base", wrapperRef.current) : 0 });
     }));
   };
-  const caption = <StatusCaption nodes={nodes} now={clock} highlight={highlight} onHighlight={light} />;
+  const caption = <StatusCaption nodes={nodes} groups={attention} highlight={highlight} onHighlight={light} />;
   if (nodes.length === 0) {
     return (
       <div
@@ -499,6 +551,7 @@ export function AgentGraphCanvas({
       onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget) && (event.relatedTarget as HTMLElement | null)?.id !== detailsId) hideDetails(); }}
       data-layout={narrow ? "list" : layout && shown ? "ready" : "pending"}
       data-highlight={highlight ?? undefined}
+      data-historical={historical || undefined}
       data-columns={layout?.columns}
     >
       {caption}
@@ -526,7 +579,9 @@ export function AgentGraphCanvas({
           </div>}
         </li>)}
         {nodes.length > PHONE_PAGE && <li className="flex items-center justify-between gap-2 border-t border-border pt-3 text-sm" aria-label="Agent pages">
-          <button type="button" className="rounded px-2 py-1 hover:bg-muted disabled:opacity-40 focus-visible:outline" disabled={!first} onClick={() => { setPhonePage(page => page - 1); wrapperRef.current?.querySelector(".ag-phone-list")?.scrollTo({ top: 0 }); }}>Previous</button><span>{first + 1}–{Math.min(nodes.length, first + PHONE_PAGE)} of {nodes.length}</span><button type="button" className="rounded px-2 py-1 hover:bg-muted disabled:opacity-40 focus-visible:outline" disabled={first + PHONE_PAGE >= nodes.length} onClick={() => { setPhonePage(page => page + 1); wrapperRef.current?.querySelector(".ag-phone-list")?.scrollTo({ top: 0 }); }}>Next</button>
+          <button type="button" className="rounded px-2 py-1 hover:bg-muted disabled:opacity-40 focus-visible:outline" disabled={!first} onClick={() => turnPage(-1)}>Previous</button>
+          <span>{first + 1}–{Math.min(nodes.length, first + PHONE_PAGE)} of {nodes.length}</span>
+          <button type="button" className="rounded px-2 py-1 hover:bg-muted disabled:opacity-40 focus-visible:outline" disabled={first + PHONE_PAGE >= nodes.length} onClick={() => turnPage(1)}>Next</button>
         </li>}
       </ul> : <div ref={measureCanvas} className="ag-graph-viewport min-h-0 flex-1" style={{ opacity: shown ? 1 : 0 }}>
         <LiveCardProvider value={liveData}><ReactFlow
@@ -536,6 +591,7 @@ export function AgentGraphCanvas({
         edgeTypes={EDGE_TYPES}
         colorMode={colorMode}
         onInit={handleInit}
+        onMoveStart={event => { if (event) beforeHighlight.current = null; }}
         onNodeClick={handleNodeClick}
         onNodeMouseEnter={handleNodeEnter}
         proOptions={PRO_OPTIONS}
@@ -573,7 +629,8 @@ export function AgentGraphCanvas({
 /** The hover card: three lines like the waterfall's (who and how it ended; model, cost, tokens; why it failed or what it did last), in
  *  the viewport corner across from the hovered card so it never covers that card or its neighbours. */
 function AgentMetrics({ container, place, mode, id, agent, onClose }: { container: HTMLElement | null; place: ReturnType<typeof cornerAnchor>; mode: string; id: string; agent: AgentGraphProps["nodes"][number]; onClose: () => void }) {
-  const line = [agent.model ? shortModel(agent.model) : undefined, knownCost(agent), fmtTokenTotal(agent.tokens)].filter(Boolean).join(" · ");
+  const usage = [knownCost(agent), fmtTokenTotal(agent.tokens)].filter(Boolean).join(" · ");
+  const line = [agent.model ? shortModel(agent.model) : undefined, usage].filter(Boolean).join(" · ");
   const reason = agent.status === "failed" ? failureReason(agent) : undefined;
   const last = reason ? undefined : agent.turn ?? agent.events?.at(-1)?.label;
   return <HoverCardContent container={container} side={place.side} align={place.align} sideOffset={0} avoidCollisions={false}
@@ -590,7 +647,9 @@ function AgentMetrics({ container, place, mode, id, agent, onClose }: { containe
     className={`${mode} rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground shadow-xl`}
     style={{ colorScheme: mode, width: "min(320px, calc(100vw - 24px))" }}>
     <div className="flex items-center gap-2"><span className="flex shrink-0" style={{ color: agentStatus(agent.status).color }}><StatusGlyph status={agent.status} size={14} /></span><strong className="min-w-0 flex-1 truncate">{agent.label}</strong><span className="sr-only">{agentStatus(agent.status).label}</span></div>
-    {line && <p className="m-0 truncate text-[13px] text-muted-foreground">{line}</p>}
+    {(line || agent.harness) && <p className="ag-agent-details m-0 truncate text-[13px] text-muted-foreground" title={line}>
+      <AgentSeat agent={agent} after={usage}>{line || agent.harness}</AgentSeat>
+    </p>}
     {(reason || last) && <p className="m-0 truncate text-[13px]" style={reason ? { color: agentStatus("failed").color } : { color: "hsl(var(--muted-foreground))" }} title={reason ?? last}>{toolLabel((reason ?? last)!)}</p>}
   </HoverCardContent>;
 }

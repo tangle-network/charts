@@ -387,7 +387,9 @@ export function traceAt(trace: FlowTrace, clockMs: number): FlowTrace {
     const id = span.id ?? `span-${index}`
     const marks = span.marks?.filter(mark => mark.at <= clockMs)
     const activityAt = span.activityAt?.filter(at => at <= clockMs)
-    if (span.endMs <= clockMs && !spanRunning(span)) {
+    // A pipeline's approximate end can be the last observation, with no
+    // dated settlement. Its totals belong to the full run only.
+    if (span.endMs <= clockMs && !spanRunning(span) && !(span.kind === 'pipeline' && span.approx)) {
       spans.push({ ...span, id, marks, activityAt })
     } else {
       // Only identity and input are known at the beginning. In particular,

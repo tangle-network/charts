@@ -1,5 +1,6 @@
 import type { CSSProperties, RefObject } from 'react'
 import { SegmentedControl } from '@tangle-network/ui/primitives'
+import { formatUtcTime } from '../format.js'
 import { ChevronGlyph, EndGlyph, FitGlyph, PauseGlyph, PlayGlyph, RestartGlyph, ZoomInGlyph, ZoomOutGlyph } from './flow-waterfall-icons.js'
 import { type FlowSegment, formatSpanDuration, toneKey } from './flow-waterfall-model.js'
 import type { FlowView } from './flow-waterfall-row.js'
@@ -18,6 +19,7 @@ export interface PlaybackBarProps {
   playing: boolean
   limit: number
   clockMs: number
+  cursorAt?: number
   speed: number
   zoom: ViewWindow | null
   /** Whole-trace activity drawn under the scrub track. */
@@ -36,12 +38,13 @@ export interface PlaybackBarProps {
 }
 
 /** Play, restart, speed, a scrub track over the trace's own activity, zoom and the legend. */
-export function PlaybackBar({ view, playing, limit, clockMs, speed, zoom, marks, slider, teamChanges, followLabel,
+export function PlaybackBar({ view, playing, limit, clockMs, cursorAt, speed, zoom, marks, slider, teamChanges, followLabel,
   onTogglePlay, onRestart, onSpeed, onScrub, onFollow, onZoom, onFit }: PlaybackBarProps) {
   // Keep minute-scale navigation for a job that ran for hours. The clock
   // and rail retain their width as playback moves away from the end.
   const fast = limit >= 3 * 3_600_000 ? [60, 300] : limit >= 1_800_000 ? [60] : []
   const compact = view !== 'spans'
+  const stamp = cursorAt == null ? undefined : new Date(cursorAt)
   const speeds = [...(compact ? [1, 2, 4] : SPEEDS), ...fast]
   if (!speeds.includes(speed)) speeds.push(speed)
   const play = <button type="button" className="fw-round-button" aria-label={playing ? 'Pause' : 'Play'} disabled={limit === 0} onClick={onTogglePlay}>
@@ -75,7 +78,10 @@ export function PlaybackBar({ view, playing, limit, clockMs, speed, zoom, marks,
         <input ref={slider} aria-label="Playback position" aria-valuetext={elapsed(clockMs) + " of " + elapsed(limit)} type="range" min={0} max={Math.max(1, limit)} step="any" defaultValue={clockMs}
           disabled={limit === 0} className="fw-slider"
           onChange={event => onScrub(Number(event.target.value))} />
-        <output className="fw-time" aria-label="Playback time" aria-live="off">{compact ? elapsed(clockMs) : formatSpanDuration(clockMs)}</output>
+        <output className="fw-time" aria-label="Playback time" aria-live="off">
+          {compact ? elapsed(clockMs) : formatSpanDuration(clockMs)}
+          {compact && stamp && Number.isFinite(stamp.getTime()) && <time className="fw-cursor-utc" dateTime={stamp.toISOString()}>{formatUtcTime(stamp)}</time>}
+        </output>
       </div>
       {compact ? <button type="button" className="fw-icon-button fw-return" onClick={onFollow} disabled={!followLabel}
         aria-label={followLabel ?? 'At end of trace'} title={followLabel ?? 'At end of trace'}><EndGlyph/></button>

@@ -3,7 +3,8 @@ import { HoverCard } from "@tangle-network/ui/primitives/hover-card";
 
 import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentGraphEdge, AgentGraphNode } from "./agent-graph-layout";
-import { recordedWork } from "./agent-graph-parts";
+import { latestAction, recordedWork, useAgentHighlight } from "./agent-graph-parts";
+import { useGraphScroll } from "../graph-position";
 import { AGENT_HUB_CSS } from "./agent-hub-css";
 import {
   type AgentGraphCall, type AgentGraphTool, hubFrame, layoutHub, orthogonalPath, YOU_ID,
@@ -24,6 +25,7 @@ export interface AgentHubCanvasProps {
   you?: { label?: string; summary?: string } | boolean;
   /** Epoch ms the graph is drawn at; calls after it are not shown yet. Defaults to now, ticking. */
   now?: number;
+  live?: boolean;
   title?: ReactNode;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
@@ -94,7 +96,8 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const open = selection?.id ?? null;
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const buttonRef = (id: string) => (element: HTMLButtonElement | null) => { if (element) buttons.current.set(id, element); else buttons.current.delete(id); };
-  const animate = useMotionAllowed();
+  const historical = !props.live && nowProp != null;
+  const animate = useMotionAllowed() && !historical;
   const visibleCalls = useMemo(() => calls.every(c => c.startedAt <= now)
     ? calls : calls.filter(c => c.startedAt <= now), [calls, now]);
   const nextLayout = useMemo(() => layoutHub({ nodes, edges, tools, calls: visibleCalls, you: Boolean(you) }),
@@ -125,7 +128,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
         map.set(p.id, { id: p.id, kind: "tool", label: tool.label, tool });
       } else {
         const agent = nodes.find((n) => n.id === p.id)!;
-        const sub = recordedWork(agent)
+        const sub = latestAction(agent) ?? recordedWork(agent)
           ?? (agent.status === "done" ? agent.result ?? callSummaries.answer.get(agent.id)?.label : undefined)
           ?? agent.turn
           ?? (agent.status === "needs-you" ? callSummaries["needs-you"].get(agent.id)?.label : undefined)
@@ -150,6 +153,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
       : e.status === "waiting" ? 3 : e.status === "running" ? 4 : 5;
     return [...entities.values()].filter(e => e.agent).sort((a, b) => rank(a) - rank(b));
   }, [entities, list]);
+  useGraphScroll(wrap, "hub", list && width ? JSON.stringify(roster.map(agent => agent.id)) : null);
   const { positions, routes } = useMemo(() => {
     const positions = new Map(layout.placements.map(p => [p.id, { x: (p.col - layout.minCol + .5) * metrics.cellX, y: (p.row - layout.minRow + .5) * metrics.cellY - metrics.label / 2, tile: p.kind === "hub" ? metrics.hubTile : p.kind === "you" ? metrics.tile - 8 : metrics.tile }]));
     // Phone lists keep keyboard positions without routing hidden SVGs.
@@ -214,9 +218,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const cost = comparable ? nodes.reduce((sum, n) => sum + n.costUsd!, 0) : undefined;
   const priced = nodes.filter(n => n.costBasis && n.costUsd != null && Number.isFinite(n.costUsd) &&
     (n.costUsd > 0 || n.costUsd === 0 && n.costBasis === "billed")).length;
-  const [highlight, setHighlight] = useState<"needs-you" | "failed" | "quiet" | null>(null);
-  const attention = (["needs-you", "failed", "quiet"] as const).map(status => ({ status, ids: new Set(nodes.filter(n => status === "quiet" ? agentQuietActivity(n, now) : n.status === status).map(n => n.id)) })).filter(group => group.ids.size);
-  const lit = highlight ? attention.find(group => group.status === highlight)?.ids : undefined;
+  const { groups: attention, highlight, toggle, lit } = useAgentHighlight(nodes, now);
 
   const openNode = (id: string, invoker?: HTMLButtonElement) => {
     if (external && entities.get(id)?.agent) {
@@ -270,12 +272,15 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
 
 
   return (
-    <HoverCard anchor={place?.anchor ?? null} open={!!openEntity}><section className={`ag-root ${className ?? ""}`} aria-label={typeof title === "string" ? title : "Agent graph"}>
+    <HoverCard anchor={place?.anchor ?? null} open={!!openEntity}><section className={`ag-root ${className ?? ""}`} data-highlight={highlight} data-historical={historical || undefined} aria-label={typeof title === "string" ? title : "Agent graph"}>
       <style>{AGENT_HUB_CSS}</style>
       <header className="ag-head">
         <span className="ag-title"><span className="ag-title-mark" aria-hidden />{title}</span>
-        {/* One control per state that needs a reader ("8 failed"); pressing it lights those agents and dims the rest. */}
-        {attention.map(group => <button type="button" key={group.status} aria-pressed={highlight === group.status} className={`ag-chip ag-chip-${group.status === "quiet" ? "waiting" : group.status}`} onClick={() => setHighlight(on => on === group.status ? null : group.status)}>
+        {attention.map(group => <button type="button" key={group.status} aria-pressed={highlight === group.status} className={`ag-chip ag-chip-${group.status === "quiet" ? "waiting" : group.status}`} onClick={() => {
+          const matches = toggle(group.status);
+          const first = list && matches && roster.find(entity => matches.has(entity.id));
+          if (first) buttons.current.get(first.id)?.scrollIntoView({ block: "nearest" });
+        }}>
           <RunStatusIcon status={group.status === "quiet" ? "waiting" : group.status} aria-hidden />{group.ids.size} {group.status === "needs-you" ? "need you" : group.status}</button>)}
         {width >= 880 && <span className="ag-route" aria-hidden>
           {focused && <>

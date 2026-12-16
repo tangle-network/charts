@@ -5,10 +5,11 @@
  * line identify them.
  */
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useGraphScroll } from "../graph-position";
+import { type KeyboardEvent, useMemo, useRef } from "react";
 import type { AgentGraphProps } from "./AgentGraph";
 import type { AgentGraphEdge, AgentGraphNode } from "./agent-graph-layout";
-import { AgentCardView, agentDescription, type AttentionStatus, StatusCaption } from "./agent-graph-parts";
+import { AgentCardView, agentDescription, StatusCaption, useAgentHighlight } from "./agent-graph-parts";
 import { LiveAgentCardView } from "./agent-live-card";
 
 /** Reading order: each agent nobody spawned, then its spawned children by start time, depth first. */
@@ -44,12 +45,10 @@ function agentGrid(nodes: readonly AgentGraphNode[], edges: readonly AgentGraphE
 
 export function AgentGridCanvas({ nodes, edges, selectedId, onSelect, className, emptyState, live = false, renderEventIcon, now, wholeClaims = false }: AgentGraphProps) {
   const clock = useRunNow(now);
-  const [highlight, setHighlight] = useState<AttentionStatus | null>(null);
+  const { groups, highlight, toggle } = useAgentHighlight(nodes, clock);
   const root = useRef<HTMLDivElement>(null);
   const { ordered, parents } = useMemo(() => agentGrid(nodes, edges), [nodes, edges]);
-  useEffect(() => {
-    if (selectedId) root.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [selectedId]);
+  useGraphScroll(root, "grid", ordered.length ? JSON.stringify(ordered.map(agent => agent.id)) : null, selectedId);
   /** Arrows move across the grid as it is drawn: left and right by one card, up and down by one row. */
   const move = (event: KeyboardEvent<HTMLElement>, index: number) => {
     const list = root.current?.querySelector<HTMLElement>(".ag-grid");
@@ -65,8 +64,12 @@ export function AgentGridCanvas({ nodes, edges, selectedId, onSelect, className,
     return <div className={`agent-graph flex items-center justify-center rounded-lg border border-border border-dashed p-4 text-center text-muted-foreground text-xs ${className ?? ""}`}>{emptyState ?? "No agents yet"}</div>;
   }
   return (
-    <div ref={root} className={`agent-graph ag-live${live ? "" : " ag-topology"} relative flex flex-col ${className ?? ""}`} data-layout="grid" data-highlight={highlight ?? undefined}>
-      <StatusCaption nodes={nodes} now={clock} highlight={highlight} onHighlight={(status) => setHighlight((on) => (on === status ? null : status))} />
+    <div ref={root} className={`agent-graph ag-live${live ? "" : " ag-topology"} relative flex flex-col ${className ?? ""}`} data-layout="grid" data-highlight={highlight} data-historical={(!live && now != null) || undefined}>
+      <StatusCaption nodes={nodes} groups={groups} highlight={highlight} onHighlight={status => {
+        const lit = toggle(status);
+        const first = lit && ordered.find(agent => lit.has(agent.id));
+        if (first) root.current?.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(first.id)}"]`)?.scrollIntoView({ block: "nearest" });
+      }} />
       <ul className="ag-grid ag-graph-viewport" aria-label="Agents">
         {ordered.map((agent, index) => {
           const selected = selectedId === agent.id, parentLabel = parents.get(agent.id);

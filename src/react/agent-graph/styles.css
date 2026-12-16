@@ -12,11 +12,21 @@
 .ag-live-card { position: relative; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box; width: 100%; height: 100%; padding: 8px; border: 1px solid var(--ag-border);
   border-radius: var(--radius-card); animation: tangle-intro-enter var(--motion-arrive) both; background: var(--ag-surface); color: var(--ag-fg); overflow: hidden;
   transition: height var(--motion-surface), border-radius var(--motion-surface), border-color var(--motion-control), box-shadow var(--motion-control); }
+/* Anchor to the row. Following a card's entrance transform shifts the
+   restored scroll offset by the entire animation distance in WebKit. */
+:is(.ag-grid,.ag-phone-list) .ag-live-card { overflow-anchor: none; }
 .ag-live-head { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
 .ag-live-mark { display: inline-flex; flex: none; }
 .ag-live-glyph { display: inline-flex; flex: none; height: 18px; align-items: center; color: var(--ag-status); }
 .ag-live-name, .ag-card-name { flex: 1; min-width: 0; font-size: var(--font-size-sm); line-height: 18px; font-weight: 600; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ag-live-meta { font-size: var(--font-size-xs); line-height: 16px; color: var(--ag-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ag-seat-line, .ag-seat-label { display: flex; align-items: center; min-width: 0; }
+.ag-seat-line { gap: 4px; white-space: nowrap; }
+.ag-seat-label { overflow: hidden; }
+.ag-seat-extra { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ag-live-meta .ag-seat-extra::before { content: "· "; }
+.ag-agent-details .ag-seat-line { display: block; }
+.ag-agent-details .ag-seat-extra { display: block; }
 .ag-running-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--surface-info-text); }
 [data-activity="quiet"] .ag-running-dot { background: var(--surface-warning-text); animation: none !important; }
 .ag-live-activity { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--font-size-xs); line-height: 16px; color: var(--ag-fg); }
@@ -156,8 +166,12 @@
 .ag-topology .ag-agent-card { background: var(--ag-surface); }
 .ag-topology .ag-agent-card[data-selected] { background: hsl(var(--hsl-raised-2)); }
 .ag-topology .react-flow__node-agentFrame .react-flow__handle-left { top: 40px; }
-.agent-graph[data-highlight] :is(.react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-list > li, .ag-grid > li) { transition: opacity var(--motion-control); }
-.agent-graph[data-highlight="failed"] :is(.react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-list > li, .ag-grid > li):not(:has([data-status="failed"])),
-.agent-graph[data-highlight="needs-you"] :is(.react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-list > li, .ag-grid > li):not(:has([data-status="needs-you"])),
-.agent-graph[data-highlight="quiet"] :is(.react-flow__node-agent, .react-flow__node-liveAgent, .ag-phone-list > li, .ag-grid > li):not(:has([data-activity="quiet"])) { opacity: .3; }
+.agent-graph[data-historical] .ag-running-dot { animation: none !important; }
+.agent-graph[data-highlight="failed"] :is(.ag-agent-card, .ag-live-card)[data-status="failed"],
+.agent-graph[data-highlight="running"] :is(.ag-agent-card, .ag-live-card)[data-status="running"],
+.agent-graph[data-highlight="needs-you"] :is(.ag-agent-card, .ag-live-card)[data-status="needs-you"],
+.agent-graph[data-highlight="quiet"] :is(.ag-agent-card, .ag-live-card)[data-activity="quiet"] {
+  --ag-card-inset: inset 0 0 0 2px var(--brand-primary);
+  background: color-mix(in oklab, var(--brand-primary) 9%, var(--ag-surface));
+}
 .ag-status-button[aria-pressed="true"] { background: color-mix(in oklab, currentColor 14%, transparent); border-color: currentColor; }

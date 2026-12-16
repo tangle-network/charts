@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { GraphPositionProvider, useGraphPositions } from './graph-position'
 import { statusMeta } from '@tangle-network/ui/run/status-meta'
 import { SegmentedControl } from '@tangle-network/ui/primitives'
 import { type FlowMarker, type FlowSpan, type FlowTrace, reportedCount, sumReportedCounts } from '../flow-trace.js'
@@ -187,6 +188,7 @@ export function FlowWaterfall({
   const slider = useRef<HTMLInputElement>(null)
   const searchId = useId(), cardId = useId()
   const [requestedView, setView] = useState<FlowView>(defaultView)
+  const graphPositions = useGraphPositions()
   const view = requestedView === 'graph' && graph == null ? 'agents' : requestedView
   const [query, setQuery] = useHostable(queryProp, onQueryChange, '')
   const [collapsed, setCollapsed] = useHostable<ReadonlySet<string>>(collapsedProp, onCollapsedChange, () => new Set(defaultCollapsed ? trace.spans.flatMap(span => span.parentId ? [span.parentId] : []) : []))
@@ -230,7 +232,9 @@ export function FlowWaterfall({
   const limit = Math.max(dataEnd, isLive ? clockMs : 0)
   const resolution = 2 ** Math.round(Math.log2(Math.max(1, (win.endMs - win.startMs) / Math.max(200, trackPx) * 1.5)))
   const instant = position !== null || playing ? clockMs : null
-  const observed = useMemo(() => instant === null || (!isLive && instant >= dataEnd) ? trace : traceAt(trace, instant), [trace, instant, isLive, dataEnd])
+  // A disconnected snapshot can end while the run is still open. Only
+  // following the full trace admits results with no verified timestamp.
+  const observed = useMemo(() => instant === null ? trace : traceAt(trace, instant), [trace, instant])
   // During replay the aggregate is a floor, even when an individual
   // finished agent has an exact amount. Only inherit the producer's bound.
   const rows = useMemo(() => flowWaterfallRows({ ...observed, costBound: trace.costBound, totalMs: dataEnd }, resolution),
@@ -406,6 +410,7 @@ export function FlowWaterfall({
   const overviewMarks = useMemo(() => rows.filter(row => !row.parentId).flatMap(row => row.hasChildren ? row.segments : row.kind === 'pipeline' ? [] : [{ startMs: row.span.startMs, endMs: row.span.endMs, kind: row.ok ? 'tool' as const : 'failed' as const, tone: row.tone, id: row.id, count: 1, retry: false }]), [rows])
   const playback = (
     <PlaybackBar view={view} playing={playing} limit={limit} clockMs={clockMs} speed={speed} zoom={zoom} marks={overviewMarks}
+      cursorAt={headerActions && instant !== null && startedAt != null ? startedAt + instant : undefined}
       teamChanges={changes.length ? {
         previous: clockMs > changes[0]! ? () => stepTeam(-1) : undefined,
         next: clockMs < changes[changes.length - 1]! ? () => stepTeam(1) : undefined,
@@ -457,7 +462,7 @@ export function FlowWaterfall({
         </div>)}
       </dl>}
       {(view === 'agents' || (view === 'graph' && graphPlayback)) && playback}
-      {view === 'graph' ? <div className="fw-graph">{graph}</div> : <>
+      {view === 'graph' ? <div className="fw-graph"><GraphPositionProvider value={graphPositions}>{graph}</GraphPositionProvider></div> : <>
       <FlowBody rows={visible} byId={byId} totalRows={rows.length} view={view} maxHeight={rowsHeight} fill={fill} onViewport={setBodyPx} collapsed={collapsed} searching={Boolean(query.trim())} query={query} matchSpan={matchSpan}
         pauses={observed.pauses} errorEnds={errorEnds} cursorLine={isLive || position !== null || playing} expandedIds={view === 'agents' ? new Set([...openFamilies, ...openSteps]) : undefined} startedAt={startedAt} holdHeight={isLive} slowestId={slowest?.id} criticalIds={criticalPath && view === 'spans' ? critical : undefined} activeId={activeId} selectedId={selection} focusId={cardAgent?.id ?? (view === 'agents' ? activeId : undefined)} clockMs={clockMs} window={win}
         trackPx={trackPx} showCursor={showCursor} markers={markers} zoomed={zoom !== null} renderIcon={renderIcon}

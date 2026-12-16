@@ -163,11 +163,19 @@ async function proveGrid(page, width, theme, output) {
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-agent-id')), 'agent-1', 'ArrowRight moves one card')
   await page.keyboard.press('ArrowDown')
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-agent-id')), `agent-${1 + columns}`, 'ArrowDown moves one row')
-  await page.getByRole('button', { name: /^1 failed/ }).click()
-  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.ag-grid > li:has([data-status="running"])')).opacity) < .5)
-  assert.equal(await page.locator('.ag-grid > li:has([data-status="failed"])').evaluate(node => getComputedStyle(node).opacity), '1', 'the lit state keeps its agents opaque')
+  const failures = page.getByRole('button', { name: /^1 failed/ })
+  await failures.click()
+  assert.equal(await failures.getAttribute('aria-pressed'), 'true')
+  const highlighted = () => page.locator('.ag-grid [data-status]').evaluateAll(cards =>
+    cards.filter(card => getComputedStyle(card).boxShadow.includes('0px 0px 0px 2px') &&
+      getComputedStyle(card).getPropertyValue('--ag-card-inset').includes('inset')).map(card => card.dataset.status))
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.ag-grid [data-status="failed"]')).boxShadow.includes('0px 0px 0px 2px'))
+  assert.deepEqual(await highlighted(), ['failed'], 'the failure alone gets an inset ring')
+  assert.ok(await page.locator('.ag-grid > li').evaluateAll(rows => rows.length > 1 && rows.every(row => getComputedStyle(row).opacity === '1')), 'non-matches remain fully legible')
   await page.screenshot({ path: `${output}/grid-${width}-${theme}.png` })
-  await page.getByRole('button', { name: /^1 failed/ }).click()
+  await failures.click()
+  assert.equal(await failures.getAttribute('aria-pressed'), 'false')
+  assert.deepEqual(await highlighted(), [], 'clearing the highlight removes the ring')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
   // A whole claim with a token longer than its card (a path) wraps inside the claim box, cut nowhere.
   await page.goto(`${base}/?id=topology&large=1&layout=grid&whole=1&globals=agent-${theme}`)

@@ -1,4 +1,4 @@
-import { AgentMark, ToolMark } from "./marks";
+import { AgentMark, AgentSeat, ToolMark } from "./marks";
 /** Hub nodes and call details share the run status vocabulary. */
 
 import { Bot, User, Wrench, X } from "lucide-react";
@@ -84,7 +84,7 @@ export function HubNode({ entity, parentLabel, shortCaption, x, y, tile, dimmed,
   const price = entity.agent?.costBasis ? knownCost(entity.agent) : undefined;
   const caption = sub ? toolLabel(sub) : undefined;
   const label = [
-    entity.label, parentLabel && `assigned by ${parentLabel}`, sub, price,
+    entity.label, parentLabel && `assigned by ${parentLabel}`, entity.agent?.harness, entity.agent?.model, sub, price,
     entity.status === "needs-you" ? "needs you" : entity.status,
   ].filter(Boolean).join(", ");
   return (
@@ -151,7 +151,9 @@ export function HubPopover({ entity, entities, calls, now, container, place, sum
         <span className="ag-tile ag-tile-mini" style={{ "--ag-tile": "28px" } as CSSProperties}><NodeIcon entity={entity} size={28} /></span>
         <span className="ag-pop-title">
           <span className="ag-pop-name">{entity.label}</span>
-          {(entity.agent?.model || entity.sub || entity.tool?.detail) && <span className="ag-pop-sub">{entity.agent?.model ?? entity.tool?.detail ?? entity.sub}</span>}
+          {entity.agent?.model ? <span className="ag-pop-sub" title={entity.agent.model}>
+            <AgentSeat agent={entity.agent}>{entity.agent.model}</AgentSeat>
+          </span> : (entity.sub || entity.tool?.detail) && <span className="ag-pop-sub">{entity.tool?.detail ?? entity.sub}</span>}
         </span>
         {status && <span className={`ag-pill ag-pill-${entity.status}`}>{entity.status === "running" && !entity.quiet ? <span className="ag-running-dot" data-motion="essential" style={ambientStyle} onAnimationStart={syncAmbient} /> : <RunStatusIcon status={entity.quiet ? "waiting" : entity.status!} aria-hidden />}{entity.quiet ?? status}</span>}
         <button type="button" className="ag-close" aria-label="Close" onClick={onClose}><X size={14} /></button>

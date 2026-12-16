@@ -1,4 +1,5 @@
-import { AgentMark } from "./marks";
+import { AgentMark, AgentSeat } from "./marks";
+import { useEffect, useState } from "react";
 import {
   BaseEdge,
   type Edge,
@@ -25,7 +26,7 @@ import type {
 } from "./agent-graph-layout";
 import { shortModel } from "./naming";
 import { SELECTION_OUTLINE } from "./canvas-theme";
-import { formatTraceCost } from "../../format.js";
+import { formatTraceCost, formatUtcTime } from "../../format.js";
 import { fmtDuration, fmtTokenTotal } from "./format";
 import {
   RESTING_BORDER,
@@ -51,6 +52,15 @@ export function cardBorder(status: AgentGraphStatus) {
 }
 
 /** The words a reader without the picture receives for one agent. */
+/** The newest public event describes an observation, never an inferred state. */
+export function latestAction(agent: AgentGraphNode): string | undefined {
+  if (agent.status !== "running") return;
+  const event = agent.events?.at(-1);
+  if (!event?.label.trim()) return;
+  const time = event.at != null && Number.isFinite(event.at) ? formatUtcTime(new Date(event.at)) : "Last";
+  return `${time} · ${event.label.trim()}`;
+}
+
 export function agentDescription(agent: AgentGraphNode, parentLabel?: string, tokens = fmtTokenTotal(agent.tokens)): string {
   const cost = knownCost(agent);
   return [
@@ -60,6 +70,7 @@ export function agentDescription(agent: AgentGraphNode, parentLabel?: string, to
     agent.harness,
     agent.model,
     agentStatus(agent.status).label,
+    latestAction(agent),
     agent.turn,
     agent.result !== agent.turn && agent.result,
     recordedWork(agent),
@@ -70,22 +81,35 @@ export function agentDescription(agent: AgentGraphNode, parentLabel?: string, to
     .join(", ");
 }
 
-export type AttentionStatus = "needs-you" | "failed" | "quiet";
+export type AttentionStatus = "needs-you" | "failed" | "running" | "quiet";
 
-/** The states that need a reader, with the agents in each; a state with no agent is left out. */
-export function attentionGroups(nodes: readonly AgentGraphNode[], now: number) {
-  return (["needs-you", "failed", "quiet"] as const satisfies readonly AttentionStatus[])
-    .map((status) => ({ status, ids: nodes.filter((agent) => (status === "quiet" ? agentQuietActivity(agent, now) : agent.status === status)).map((agent) => agent.id) }))
-    .filter((group) => group.ids.length);
+/** Running is a session state at this clock. It can overlap quiet. */
+export function useAgentHighlight(nodes: readonly AgentGraphNode[], now: number) {
+  const [selected, setSelected] = useState<AttentionStatus | null>(null);
+  const groups = (["needs-you", "failed", "running", "quiet"] as const)
+    .map(status => ({ status, ids: new Set(nodes.filter(agent => status === "quiet" ? agentQuietActivity(agent, now) : agent.status === status).map(agent => agent.id)) }))
+    .filter(group => group.ids.size);
+  const active = groups.find(group => group.status === selected);
+  const highlight = active?.status;
+  // A live update or a scrub can remove the last member and the button
+  // that would clear it. Never leave the whole graph dimmed.
+  useEffect(() => { if (!highlight) setSelected(null); }, [highlight]);
+  const toggle = (status: AttentionStatus) => {
+    const next = status === highlight ? null : status;
+    setSelected(next);
+    return groups.find(group => group.status === next)?.ids;
+  };
+  return { groups, highlight, lit: active?.ids, toggle };
 }
 
-/** The run's one caption: the agent count and one control per state that needs a reader; pressing one lights those agents. */
-export function StatusCaption({ nodes, now, highlight, onHighlight }: { nodes: readonly AgentGraphNode[]; now: number; highlight: AttentionStatus | null; onHighlight: (status: AttentionStatus) => void }) {
+export function StatusCaption({ nodes, groups, highlight, onHighlight }: Pick<ReturnType<typeof useAgentHighlight>, "groups" | "highlight"> & {
+  nodes: readonly AgentGraphNode[]; onHighlight: (status: AttentionStatus) => void;
+}) {
   return <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1 text-xs text-muted-foreground" aria-label="Run status">
     <span className="shrink-0 whitespace-nowrap">{nodes.length} {nodes.length === 1 ? 'agent' : 'agents'}</span>
-    {attentionGroups(nodes, now).map((group) => <button type="button" key={group.status} aria-pressed={highlight === group.status} className="ag-status-button rounded-full border border-border px-2 py-1"
+    {groups.map((group) => <button type="button" key={group.status} aria-pressed={highlight === group.status} className="ag-status-button rounded-full border border-border px-2 py-1"
       style={{ color: group.status === "quiet" ? "var(--surface-warning-text)" : agentStatus(group.status).color }} onClick={() => onHighlight(group.status)}>
-      <StatusGlyph status={group.status === "quiet" ? "waiting" : group.status} size={14} />{group.ids.length} {group.status === "needs-you" ? "need you" : group.status}</button>)}
+      <RunStatusIcon status={group.status === "quiet" ? "waiting" : group.status} size={14} aria-hidden />{group.ids.size} {group.status === "needs-you" ? "need you" : group.status}</button>)}
   </div>;
 }
 
@@ -160,6 +184,8 @@ export function AgentCardView({
   const tokens = fmtTokenTotal(agent.tokens), cost = knownCost(agent);
   // Keep the name independent of the width of a labelled price.
   const footer = !handles && agent.costBasis && cost;
+  // The small fixed tree reserves its last line for usage or a quiet notice.
+  const action = !quiet && !(handles && (tokens || (agent.costBasis && cost))) && latestAction(agent);
   const respond = !historical && agent.status === "needs-you";
   const price = !footer && cost && <span data-agent-price={agent.costBasis ? "" : undefined} className="text-[13px] text-muted-foreground tabular-nums whitespace-nowrap" title={cost}>{cost}</span>;
   return <div data-status={agent.status} data-activity={quiet ? "quiet" : undefined} data-selected={selected || undefined}
@@ -173,7 +199,10 @@ export function AgentCardView({
       <span className="ag-card-name min-w-0 flex-1 text-sm font-semibold leading-[18px]" title={parentLabel ? `${parentLabel} / ${agent.label}` : agent.label}>{parentLabel && <span className="ag-parent-label">{parentLabel} / </span>}{agent.label}</span>
       {!agent.costBasis && price}
     </div>
-    {identity && <p data-agent-identity="" className="m-0 truncate text-[13px] leading-[18px] text-muted-foreground" title={identity}>{identity}</p>}
+    {identity && <p data-agent-identity="" className="m-0 truncate text-[13px] leading-[18px] text-muted-foreground" title={identity}>
+      <AgentSeat agent={agent}>{identity}</AgentSeat>
+    </p>}
+    {action && <p data-agent-latest="" className="m-0 truncate text-[13px] leading-[18px] text-muted-foreground" title={action}>{action}</p>}
     {said && <p className={`m-0 text-[13px] leading-4 ${whole ? "line-clamp-none" : "line-clamp-2"}`} style={{ ...(whole ? { overflowWrap: "anywhere" as const } : {}) }} title={said}>{said}</p>}
     {(quiet || (tokens && !footer) || (price && agent.costBasis) || respond) && <div className="mt-auto flex flex-wrap items-center justify-between gap-1 text-[13px]">
       {agent.costBasis && price}
