@@ -23,12 +23,14 @@ function RecordedActivity() {
  const edges = nodes.slice(1).map(node => ({ from: nodes[0].id, to: node.id, kind: 'spawn' }))
  return <main>
    <h1>Recorded agent activity</h1>
-   <button onClick={() => move(i => i - 1)} disabled={!step}>Previous event</button>
-   <button onClick={() => move(i => i + 1)} disabled={step >= recorded.spans.length - 3}>Next event</button>
-   <button onClick={() => read(n => n + 1)}>Refresh</button>
-   <button onClick={() => follow(!live)}>{live ? 'Replay' : 'Follow'}</button>
-   <output aria-label="Snapshot">{step} / {refresh}</output>
-   <output aria-label="Reader selection">{selectedId ?? 'No selection'}</output>
+   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+     <button onClick={() => move(i => i - 1)} disabled={!step}>Previous event</button>
+     <button onClick={() => move(i => i + 1)} disabled={step >= recorded.spans.length - 3}>Next event</button>
+     <button onClick={() => read(n => n + 1)}>Refresh</button>
+     <button onClick={() => follow(!live)}>{live ? 'Replay' : 'Follow'}</button>
+     <output aria-label="Snapshot">Event {step + 1} · Snapshot {refresh + 1}</output>
+     <output aria-label="Reader selection">{selectedId ?? 'No selection'}</output>
+   </div>
    <AgentGraph nodes={nodes} edges={edges} layout={params.get('layout') ?? 'hub'} live={live}
      now={observations.at(-1).startMs} className="topology-pane" showLatestEvents={false}
      externalAgentReader selectedId={selectedId} onSelect={onSelect} />

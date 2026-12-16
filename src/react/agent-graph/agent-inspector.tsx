@@ -77,7 +77,7 @@ function AgentMetrics({ container, place, mode, id, agent, onClose }: { containe
   const event = agent.events?.at(-1);
   const when = event?.at != null && Number.isFinite(event.at) ? formatUtcTime(new Date(event.at)) : undefined;
   const last = reason ?? (event?.label ? undefined : agent.turn);
-  return <HoverCardContent container={container} side={place.side} align={place.align} sideOffset={0} avoidCollisions={false}
+  return <HoverCardContent container={container} side={place.side} align={place.align} sideOffset={0} collisionPadding={8}
     id={id} data-agent-metrics role="tooltip" tabIndex={0} onWheel={event => event.stopPropagation()}
     onFocusOutside={event => {
       // Arrow navigation has already focused the next agent. Dismissing the
