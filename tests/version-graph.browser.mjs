@@ -44,6 +44,22 @@ try {
   const toggle = page.getByRole('button',{name:'Toggle branches'})
   await toggle.click()
   const fork = chart.locator('[data-node="c"]')
+  // Compare the empty right padding, away from the animated branches.
+  // A raised paint can resolve to the same white as the surrounding page.
+  const row = await fork.boundingBox()
+  const swatch = () => page.screenshot({clip: {
+    x: Math.floor(row.x + row.width) - 6, y: Math.floor(row.y + row.height / 2) - 2, width: 4, height: 4,
+  }})
+  const rest = await swatch()
+  const chosen = await page.getByLabel('Selected commit').innerText()
+  await fork.hover()
+  await page.waitForFunction(() => document.querySelectorAll('.vg-lines path.hot').length === 3)
+  assert.notDeepEqual(await swatch(), rest, 'the hovered row stands out on the reader surface')
+  assert.deepEqual(await fork.boundingBox(), row, 'hover leaves the row in place')
+  assert.equal(await page.getByLabel('Selected commit').innerText(), chosen)
+  assert.equal(await chart.locator('path.hot').count(), 3)
+  await page.mouse.move(0, 0)
+  assert.deepEqual(await swatch(), rest, 'leaving the row clears its preview')
   await fork.focus()
   assert.match(await fork.getAttribute('aria-description'), /seed.*root: spawn finance.*integrate editor/)
   assert.equal(await chart.locator('path.hot').count(), 3)
@@ -100,10 +116,27 @@ try {
   await page.keyboard.press('Enter')
   assert.equal(await page.getByLabel('Selected commit').innerText(),'commit-204')
   await page.keyboard.press('Home'); await chart.locator('[data-node="commit-0"]').waitFor(); await page.keyboard.press('Enter')
+  // Reading through Playwright after the click can miss an entire short
+  // transition on a busy runner. Sample the real motion as the row arrives.
+  const entry = await chart.evaluateHandle(graph => {
+    const samples = []
+    const watch = new MutationObserver(() => {
+      const element = graph.querySelector('[data-node="new"]')
+      if (!element) return
+      const active = element.getAnimations().map(animation => ({ state: animation.playState, duration: animation.effect.getTiming().duration, frames: animation.effect.getKeyframes().map(frame => frame.opacity) }))
+      if (active.length) {
+        samples.push(...active)
+        watch.disconnect()
+      }
+    })
+    watch.observe(graph, { childList: true, subtree: true, attributes: true })
+    return samples
+  })
   await page.getByRole('button',{name:'Receive new commit',exact:true}).click()
   const arrival = chart.locator('[data-node="new"]')
   await arrival.waitFor()
-  const animations = await arrival.evaluate(element => element.getAnimations().map(animation => ({ state: animation.playState, duration: animation.effect.getTiming().duration, frames: animation.effect.getKeyframes().map(frame => frame.opacity) })))
+  const animations = await entry.jsonValue()
+  await entry.dispose()
   assert.ok(animations.some(animation => animation.state === 'running' && animation.duration > 0 && animation.frames[0] === '0' && animation.frames.at(-1) === '1'), 'new recorded commits use the existing Brand arrival motion')
   assert.equal(await page.getByLabel('Selected commit').innerText(),'commit-0','a live commit preserves reader selection')
   await page.getByRole('button',{name:'Select oldest',exact:true}).click()
