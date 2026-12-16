@@ -506,6 +506,11 @@ export function AgentGraphCanvas({
   }, [selectedId]);
   const first = Math.min(phonePage * PHONE_PAGE, Math.max(0, Math.ceil(nodes.length / PHONE_PAGE) - 1) * PHONE_PAGE);
   useGraphScroll(wrapperRef, "phone", narrow ? rosterKey : null, selectedId, first / PHONE_PAGE);
+  function turnPage(delta: -1 | 1) {
+    // Rewinding can shorten the roster while its old page is selected.
+    setPhonePage(first / PHONE_PAGE + delta);
+    wrapperRef.current?.querySelector(".ag-phone-list")?.scrollTo({ top: 0 });
+  }
   const light = (status: AttentionStatus) => {
     const lit = toggle(status);
     if (!lit) return;
@@ -574,7 +579,9 @@ export function AgentGraphCanvas({
           </div>}
         </li>)}
         {nodes.length > PHONE_PAGE && <li className="flex items-center justify-between gap-2 border-t border-border pt-3 text-sm" aria-label="Agent pages">
-          <button type="button" className="rounded px-2 py-1 hover:bg-muted disabled:opacity-40 focus-visible:outline" disabled={!first} onClick={() => { setPhonePage(page => page - 1); wrapperRef.current?.querySelector(".ag-phone-list")?.scrollTo({ top: 0 }); }}>Previous</button><span>{first + 1}–{Math.min(nodes.length, first + PHONE_PAGE)} of {nodes.length}</span><button type="button" className="rounded px-2 py-1 hover:bg-muted disabled:opacity-40 focus-visible:outline" disabled={first + PHONE_PAGE >= nodes.length} onClick={() => { setPhonePage(page => page + 1); wrapperRef.current?.querySelector(".ag-phone-list")?.scrollTo({ top: 0 }); }}>Next</button>
+          <button type="button" className="rounded px-2 py-1 hover:bg-muted disabled:opacity-40 focus-visible:outline" disabled={!first} onClick={() => turnPage(-1)}>Previous</button>
+          <span>{first + 1}–{Math.min(nodes.length, first + PHONE_PAGE)} of {nodes.length}</span>
+          <button type="button" className="rounded px-2 py-1 hover:bg-muted disabled:opacity-40 focus-visible:outline" disabled={first + PHONE_PAGE >= nodes.length} onClick={() => turnPage(1)}>Next</button>
         </li>}
       </ul> : <div ref={measureCanvas} className="ag-graph-viewport min-h-0 flex-1" style={{ opacity: shown ? 1 : 0 }}>
         <LiveCardProvider value={liveData}><ReactFlow

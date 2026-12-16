@@ -423,7 +423,12 @@
   .fw-root .fw-playback.fw-playback-compact[data-team-changes] .fw-segmented { display: none; }
   .fw-root .fw-playback-compact .fw-speed { display: inline-flex; grid-column: 3 / -1; justify-self: start; }
 }
+.fw-root .fw-cursor-utc { display: none; }
 @container flow-waterfall (max-width: 599px) {
+  /* The compact heading hides the description. Keep the recorded clock
+     beside the slider so card timestamps can still be compared with it. */
+  .fw-root .fw-playback-compact .fw-time:has(.fw-cursor-utc) { line-height: 16px; }
+  .fw-root .fw-playback-compact .fw-cursor-utc { display: block; color: var(--fw-text); font-size: 13px; }
   .fw-root .fw-mark[data-mark="restart"] { height: 3px; bottom: 0; }
   .fw-root > * { --fw-label-col: 0px; --fw-bar-shift: 18px; --fw-bar-h: 8px; --fw-row-h: 52px; }
   .fw-root .fw-summary > div:nth-child(-n+2) { flex: 1 0 auto; display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; }

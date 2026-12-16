@@ -226,6 +226,23 @@ it("restores the price and duration after jumping over a completed step in eithe
   expect(label()).toBe(finished);
 });
 
+it("keeps undated totals out of the last tick of a disconnected recording", () => {
+  const run: FlowTrace = {
+    totalMs: 3000, costBasis: "list",
+    spans: [{ id: "lead", name: "Lead", kind: "pipeline", startMs: 0, endMs: 3000,
+      approx: true, status: "failed", costUsd: 0.61, costBound: "lower" }],
+  };
+  const draw = (position: number | null) => <FlowWaterfall trace={run} position={position} live={false} summary={false} />;
+  const ui = render(draw(3000));
+  const label = () => ui.container.querySelector('[data-span-id="lead"] .fw-duration')?.textContent;
+  expect(label()).toBeTruthy();
+  expect(label()).not.toContain("$");
+  ui.rerender(draw(null));
+  expect(label()).toContain("≥$0.61 list price");
+  ui.rerender(draw(3000));
+  expect(label()).not.toContain("$");
+});
+
 it("keeps graph actions with their view selector and outside the plot", () => {
   const actions = <button>Team usage</button>;
   const ui = render(<FlowWaterfall trace={trace} graph={<div>Topology</div>}

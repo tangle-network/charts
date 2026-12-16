@@ -232,7 +232,9 @@ export function FlowWaterfall({
   const limit = Math.max(dataEnd, isLive ? clockMs : 0)
   const resolution = 2 ** Math.round(Math.log2(Math.max(1, (win.endMs - win.startMs) / Math.max(200, trackPx) * 1.5)))
   const instant = position !== null || playing ? clockMs : null
-  const observed = useMemo(() => instant === null || (!isLive && instant >= dataEnd) ? trace : traceAt(trace, instant), [trace, instant, isLive, dataEnd])
+  // A disconnected snapshot can end while the run is still open. Only
+  // following the full trace admits results with no verified timestamp.
+  const observed = useMemo(() => instant === null ? trace : traceAt(trace, instant), [trace, instant])
   // During replay the aggregate is a floor, even when an individual
   // finished agent has an exact amount. Only inherit the producer's bound.
   const rows = useMemo(() => flowWaterfallRows({ ...observed, costBound: trace.costBound, totalMs: dataEnd }, resolution),
@@ -408,6 +410,7 @@ export function FlowWaterfall({
   const overviewMarks = useMemo(() => rows.filter(row => !row.parentId).flatMap(row => row.hasChildren ? row.segments : row.kind === 'pipeline' ? [] : [{ startMs: row.span.startMs, endMs: row.span.endMs, kind: row.ok ? 'tool' as const : 'failed' as const, tone: row.tone, id: row.id, count: 1, retry: false }]), [rows])
   const playback = (
     <PlaybackBar view={view} playing={playing} limit={limit} clockMs={clockMs} speed={speed} zoom={zoom} marks={overviewMarks}
+      cursorAt={headerActions && instant !== null && startedAt != null ? startedAt + instant : undefined}
       teamChanges={changes.length ? {
         previous: clockMs > changes[0]! ? () => stepTeam(-1) : undefined,
         next: clockMs < changes[changes.length - 1]! ? () => stepTeam(1) : undefined,
