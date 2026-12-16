@@ -462,7 +462,7 @@
   .fw-root .fw-view-agents :is(.fw-subtitle, .fw-seg-label) { display: none; }
   .fw-root .fw-view-agents .fw-label { padding-left: calc(8px + var(--depth) * 12px); }
   .fw-root .fw-lane { grid-column: 2; }
-  .fw-root .fw-end { top: 20px; height: 18px; left: auto; right: 4px; max-width: calc(100% - 144px); }
+  .fw-root .fw-end { top: 20px; height: 18px; left: auto; right: var(--fw-pad); max-width: calc(100% - 144px); }
   /* A labelled price needs the full second line at 320px. Keep the
      state with the name instead of truncating "list price" or "billed". */
   .fw-root .fw-row[data-cost-basis] :is(.fw-row-state, .fw-quiet) { position: static; flex: none; }

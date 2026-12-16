@@ -439,6 +439,15 @@ try {
     await page.keyboard.press('ArrowRight')
     await story('recorded-discovery')
     await page.screenshot({ path: `${output}/recorded-phone-dark.png`, fullPage: true })
+    await story('controlled-position-live')
+    const guide = page.locator('.fw-viewport .fw-now')
+    await guide.waitFor()
+    assert.ok(await guide.evaluate(line => {
+      const end = line.getBoundingClientRect().left
+      const labels = line.closest('.fw-viewport').querySelectorAll('.fw-duration')
+      return labels.length > 0 && [...labels].every(label =>
+        label.getBoundingClientRect().right + 2 <= end && label.scrollWidth <= label.clientWidth)
+    }), 'phone durations and costs fit to the left of the live guide')
     await page.setViewportSize({ width: 1100, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await story('growing-live-trace')
