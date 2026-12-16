@@ -1,3 +1,7 @@
+## 4.0.60
+
+- Keep the complete outline of branch labels visible with larger interface fonts. An identifier next to a long second label keeps room for its distinguishing text on phones.
+
 ## 4.0.59
 
 - Branch graphs can keep the end of an identifier visible when space is tight. Set `preserveEnd` on a label to keep a file extension, revision number or account suffix in view.
