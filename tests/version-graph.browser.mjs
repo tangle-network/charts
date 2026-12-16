@@ -99,6 +99,20 @@ try {
    }))
    assert.equal(new Set(people.map(person=>person.end)).size,12)
    assert.ok(people.every(person=>person.visible&&person.clipped&&person.full===person.hover))
+   const labelBounds = await chart.locator('.vg-tags').evaluateAll(rows=>rows.flatMap(row=>{
+    const band=row.getBoundingClientRect()
+    return Array.from(row.children,child=>{
+     const label=child.getBoundingClientRect()
+     return label.top>=band.top&&label.bottom<=band.bottom&&label.right<=band.right+1
+    })
+   }))
+   assert.ok(labelBounds.length===13&&labelBounds.every(Boolean),'the entire label including its outline fits in the row')
+   const pair=await chart.locator('[data-node="sibling-0"] .vg-chip').evaluateAll(chips=>chips.map(chip=>{
+    const box=chip.getBoundingClientRect()
+    return {top:box.top,bottom:box.bottom,width:box.width}
+   }))
+   assert.equal(pair.length,2)
+   assert.ok(pair[1].top>=pair[0].bottom&&pair[1].width>80,'the second label gets its own line beside a wide fork')
    const dots=await chart.locator('circle').evaluateAll(nodes=>nodes.map(el=>[el.cx.baseVal.value,el.r.baseVal.value]))
    for(let i=1;i<12;i++) assert.ok(dots[i][0]-dots[i-1][0]>=dots[i][1]*2+2,'siblings have separate paths')
    await chart.locator('[data-node="1"]').focus()
