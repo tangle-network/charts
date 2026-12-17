@@ -1,3 +1,7 @@
+## 4.0.62
+
+- Keep the agent count, quiet filter and live indicator readable beside timeline actions. On narrow screens the status wraps within the space available.
+
 ## 4.0.61
 
 - Open a waterfall step by selecting its name, including on narrow screens. Enter and Space use the same selection. The disclosure arrow still expands or collapses the group.
