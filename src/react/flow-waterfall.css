@@ -458,7 +458,9 @@
   /* On a phone the endpoint sits immediately beside the same status. */
   .fw-root .fw-view-spans .fw-row:has(.fw-row-state) .fw-outcome-end { display: none; }
   .fw-root .fw-row :is(.fw-row-state, .fw-quiet) { position: absolute; top: 20px; left: calc(28px + var(--depth) * 12px); height: 18px; }
-  .fw-root .fw-view-agents .fw-names { flex-direction: row; font-size: 14px; line-height: 20px; pointer-events: auto; }
+  /* Leave empty space over the timeline available for scrubbing. */
+  .fw-root .fw-names { pointer-events: auto; }
+  .fw-root .fw-view-agents .fw-names { flex-direction: row; font-size: 14px; line-height: 20px; }
   .fw-root .fw-view-agents :is(.fw-subtitle, .fw-seg-label) { display: none; }
   .fw-root .fw-view-agents .fw-label { padding-left: calc(8px + var(--depth) * 12px); }
   .fw-root .fw-lane { grid-column: 2; }
