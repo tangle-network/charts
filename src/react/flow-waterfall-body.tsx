@@ -235,8 +235,10 @@ export function FlowBody(props: BodyProps) {
       case 'Enter':
       case ' ': {
         event.preventDefault()
-        const bar = scroller.current?.querySelector<HTMLElement>(`[data-span-id="${CSS.escape(row.id)}"] .fw-bar`)
-        if (bar) props.onPin(row.id, bar)
+        const target = scroller.current?.querySelector<HTMLElement>(`[data-span-id="${CSS.escape(row.id)}"]`)
+        if (!target) return
+        if (view === 'agents' && row.id.startsWith('family:')) props.onToggle(row)
+        else props.onPin(row.id, target.querySelector<HTMLElement>('.fw-bar') ?? target)
       }
     }
   }

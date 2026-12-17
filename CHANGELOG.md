@@ -1,3 +1,7 @@
+## 4.0.61
+
+- Open a waterfall step by selecting its name, including on narrow screens. Enter and Space use the same selection. The disclosure arrow still expands or collapses the group.
+
 ## 4.0.60
 
 - Keep the complete outline of branch labels visible with larger interface fonts. Beside a wide fork, a second label moves below the identifier so readers can still distinguish them on phones.
