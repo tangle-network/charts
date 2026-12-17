@@ -34,7 +34,10 @@ const LIMIT = "Figure size";
  */
 function widthGap(width: number | undefined): string | null {
   if (width === undefined) return null;
-  if (typeof width !== "number" || !Number.isFinite(width)) return `${LIMIT}: width must be a finite number of px, at least ${MIN_WIDTH}; got ${typeof width === "number" ? width : typeof width}.`;
+  if (typeof width !== "number" || !Number.isFinite(width)) {
+    const given = typeof width === "number" ? String(width) : typeof width;
+    return `${LIMIT}: width must be a finite number of px, at least ${MIN_WIDTH}; got ${given}.`;
+  }
   if (width < MIN_WIDTH) return `${LIMIT}: width ${width} px is below the ${MIN_WIDTH} px minimum. Draw the figure in a cell at least ${MIN_WIDTH} px wide.`;
   return null;
 }
