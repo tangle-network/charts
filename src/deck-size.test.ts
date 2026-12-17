@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { textBoxesInsideMargin } from "./margin-check.js";
+import { fitSvg, sized } from "./size.js";
+import { svgRoot } from "./svg.js";
 import {
   breakdown, comparisonIntervals, costFrontier, figureFootnote, heatmap, isRefusal, latencyRange, metricBars, palette, phaseWaterfall,
   rankedRates, renderFigure, smallMultiples, taskMatrix, timeSeries, timeline,
@@ -87,6 +89,41 @@ describe("static figures at a target size", () => {
     for (const size of [{ width: 100 }, { height: -1 }, { text: { min: 0 } }, { text: { min: 200 } }, { width: Number.NaN }]) {
       const figure = figures.rankedRates!(size as StaticSize);
       expect(isRefusal(figure) && figure.refused).toMatch(/^Figure size:/);
+    }
+  });
+
+  it("refuses a width below the minimum with the given width and the minimum, never drawing it at 720 px", () => {
+    const below = "Figure size: width 273 px is below the 300 px minimum. Draw the figure in a cell at least 300 px wide.";
+    for (const [name, draw] of Object.entries(figures)) {
+      for (const size of [{ width: 273 }, { width: 273, text: { min: 12 } }, { width: 273, height: 400 }]) {
+        const figure = draw(size);
+        expect(isRefusal(figure) && figure.refused, `${name} at ${JSON.stringify(size)}`).toBe(below);
+      }
+    }
+    const fraction = figures.latencyRange!({ width: 299.5 });
+    expect(isRefusal(fraction) && fraction.refused).toBe("Figure size: width 299.5 px is below the 300 px minimum. Draw the figure in a cell at least 300 px wide.");
+    for (const [width, named] of [[Number.NaN, "NaN"], [Number.POSITIVE_INFINITY, "Infinity"], ["400", "string"]] as const) {
+      const figure = figures.latencyRange!({ width } as unknown as StaticSize);
+      expect(isRefusal(figure) && figure.refused).toBe(`Figure size: width must be a finite number of px, at least 300; got ${named}.`);
+    }
+  });
+
+  it("refuses a narrow width that reaches fitSvg without sizeGap, so no figure path falls back to 720 px", () => {
+    let drawn = 0;
+    const figure = sized("probe", {}, () => ({ svg: { wide: fitSvg({ width: 273 }, (w) => { drawn = w; return svgRoot(w, 10, ""); }) } }));
+    expect(figure).toEqual({ id: "probe", refused: "Figure size: width 273 px is below the 300 px minimum. Draw the figure in a cell at least 300 px wide." });
+    expect(drawn).toBe(0);
+  });
+
+  it("keeps the render for the minimum width, a fractional width and no width", () => {
+    for (const [width, root] of [[300, 300], [573.9, 573], [undefined, 720]] as const) {
+      const figure = figures.latencyRange!(width === undefined ? {} : { width });
+      if (isRefusal(figure)) throw new Error(figure.refused);
+      expect(figure.svg.wide).toMatch(new RegExp(`^<svg[^>]* width="${root}"`));
+    }
+    for (const [name, draw] of Object.entries(figures)) {
+      const figure = draw({ width: 300 });
+      if (isRefusal(figure)) throw new Error(`${name} at 300 px: ${figure.refused}`);
     }
   });
 

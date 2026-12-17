@@ -2,7 +2,7 @@
  * table in a disclosure. The SVG and table strings come from this library's figure functions, which escape input. */
 import { useMemo } from 'react'
 import { contextItems, sourceItems } from '../block.js'
-import { NARROW, WIDE } from '../svg.js'
+import { MIN_WIDTH, NARROW, WIDE } from '../svg.js'
 import { type Figure, isRefusal, type Refusal } from '../types.js'
 import { useWidth } from './live-presentation.js'
 
@@ -27,7 +27,7 @@ export interface FigureViewProps {
 export function FigureView({ figure: given, presentation = 'chart', fitContainer = false, onPointSelect }: FigureViewProps) {
   const [ref, width] = useWidth<HTMLElement>()
   // Before measurement, functions and SSR/print use the 720px wide render.
-  const measured = fitContainer && typeof given === 'function' && width >= 300
+  const measured = fitContainer && typeof given === 'function' && width >= MIN_WIDTH
   const drawn = measured ? Math.floor(width) : width >= WIDE ? Math.floor(width / 32) * 32 : WIDE
   const figure = useMemo(() => (typeof given === 'function' ? given(drawn) : given), [given, drawn])
   if (isRefusal(figure)) return <p className="ov-refusal" role="note" data-refused={figure.id}>{figure.refused}</p>

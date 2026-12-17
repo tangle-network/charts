@@ -10,12 +10,12 @@
  * room than the box is refused, never clipped or shrunk below the floor.
  */
 
-import { WIDE, wideWidth } from "./svg.js";
+import { MIN_WIDTH, WIDE } from "./svg.js";
 import type { Refusal } from "./types.js";
 
 /** The box a static figure draws into. Without `text` or `height` a figure keeps its default render. */
 export interface StaticSize {
-  /** The wide render's outer width in px (at least 300). A figure with a `text` floor or `height` defaults to 720. */
+  /** The wide render's outer width in px, at least 300; a narrower width is refused. Without it a figure draws at 720. */
   width?: number;
   /** The most height in px the figure may use. It is refused when its content is taller at the text floor; a shorter figure keeps its natural height (see `svg.size`), and one whose plot can grow fills it. */
   height?: number;
@@ -28,9 +28,24 @@ class SizeRefusal extends Error {}
 
 const LIMIT = "Figure size";
 
+/**
+ * The reason a caller's `width` cannot be drawn, or null. A width below the minimum is refused with both numbers rather
+ * than drawn at 720 px: a 720 px figure scaled into a 273 px cell sets its 12 px labels at under 5 px.
+ */
+function widthGap(width: number | undefined): string | null {
+  if (width === undefined) return null;
+  if (typeof width !== "number" || !Number.isFinite(width)) {
+    const given = typeof width === "number" ? String(width) : typeof width;
+    return `${LIMIT}: width must be a finite number of px, at least ${MIN_WIDTH}; got ${given}.`;
+  }
+  if (width < MIN_WIDTH) return `${LIMIT}: width ${width} px is below the ${MIN_WIDTH} px minimum. Draw the figure in a cell at least ${MIN_WIDTH} px wide.`;
+  return null;
+}
+
 /** The reason a size cannot be drawn, or null. */
 export function sizeGap(o: StaticSize): string | null {
-  if (o.width !== undefined && !(Number.isFinite(o.width) && o.width >= 300)) return `${LIMIT}: width must be a number of at least 300 px.`;
+  const width = widthGap(o.width);
+  if (width) return width;
   if (o.height !== undefined && !(Number.isFinite(o.height) && o.height > 0)) return `${LIMIT}: height must be a positive number of px.`;
   if (o.text !== undefined && !(Number.isFinite(o.text.min) && o.text.min >= 1 && o.text.min <= 96)) return `${LIMIT}: text.min must be a number from 1 to 96 px.`;
   return null;
@@ -73,12 +88,15 @@ export function stretch(draw: (extra: number) => string, avail: number | undefin
 /**
  * The wide SVG for `o`. `draw` takes a width in logical px and the height left for it (logical px, undefined
  * when the box sets none) and returns the figure's `<svg>`. Unsized, that is the figure's default render at
- * `o.width` (or 720). Sized, `draw` runs at the box width less the margin to find its smallest text, then again
- * at the scaled width until the text floor settles. The result is the figure's natural height, never padded to
- * the box (read it from `svg.size`); a content overflow throws a refusal that `sized` turns into a `Refusal`.
+ * `o.width` in whole px (or 720). Sized, `draw` runs at the box width less the margin to find its smallest text, then
+ * again at the scaled width until the text floor settles. The result is the figure's natural height, never padded to
+ * the box (read it from `svg.size`); a width below the minimum or a content overflow throws a refusal that `sized`
+ * turns into a `Refusal`.
  */
 export function fitSvg(o: StaticSize, draw: (width: number, height?: number) => string): string {
-  if (!isSized(o)) return draw(wideWidth(o.width));
+  const gap = widthGap(o.width);
+  if (gap) throw new SizeRefusal(gap);
+  if (!isSized(o)) return draw(o.width === undefined ? WIDE : Math.floor(o.width));
   const width = o.width ?? WIDE;
   const floor = o.text?.min ?? 0;
   // The text floor sets the scale, and the scale sets the logical width a figure wraps against, which can

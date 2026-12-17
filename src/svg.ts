@@ -17,16 +17,11 @@ export function svgPart(part: SvgPart): string {
 
 export const WIDE = 720;
 export const NARROW = 358;
-/** The narrowest dashboard cell a figure draws into at its own size. */
-const PANEL_MIN = 300;
-
 /**
- * The wide render's width for a caller-measured `width` (a figure's container), whole pixels. A figure drawn at its
- * container's width keeps text and marks at their set size instead of being scaled from 720 px.
+ * The narrowest `width` a figure draws at. A caller's narrower width is refused (`sizeGap`), never drawn at 720 px
+ * and scaled down into the cell, which would shrink every label below its set size.
  */
-export function wideWidth(width: number | undefined): number {
-  return width !== undefined && Number.isFinite(width) && width >= PANEL_MIN ? Math.floor(width) : WIDE;
-}
+export const MIN_WIDTH = 300;
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
