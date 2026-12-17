@@ -136,9 +136,12 @@ export const FlowRow = memo(function FlowRow(props: RowProps) {
       onClick={event => {
         props.onActivate(row)
         if (family) { props.onToggle(row); return }
-        // In the agent view a click anywhere on the row opens the agent, as its bar does; readers click the name first.
-        const bar = agentView ? event.currentTarget.querySelector<HTMLElement>('.fw-bar') : null
-        if (bar) props.onPin(row.id, bar, event.target instanceof Element && event.target.closest('.fw-lane') ? event.clientX : undefined)
+        // Names and bars open the same record. A step's empty lane is
+        // still for scrubbing, and its disclosure button owns expansion.
+        const lane = event.target instanceof Element && event.target.closest('.fw-lane')
+        if (lane && !agentView) return
+        const anchor = event.currentTarget.querySelector<HTMLElement>('.fw-bar') ?? event.currentTarget
+        props.onPin(row.id, anchor, lane ? event.clientX : undefined)
       }}>
       <div role="gridcell" className="fw-label" style={{ '--depth': agentView ? (row.inset ?? 0) : row.depth } as CSSProperties}>
         {opens && <button type="button" tabIndex={-1} className={`fw-toggle${props.expanded ? ' fw-open' : ''}`}
