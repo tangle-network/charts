@@ -156,6 +156,18 @@ npm run build         # fails when src/css.generated.ts is stale
 
 Versions publish from this repository's release workflow through npm trusted publishing. Merge the verified change, then push a `vX.Y.Z` tag matching `package.json`; the workflow runs frozen install, typecheck, tests, build, and `npm publish --provenance`.
 
+### Compare gains and losses
+
+For a categorical comparison, import `HBars` from `@tangle-network/charts/react` and load `@tangle-network/charts/react/live.css`. Pass `signedDomain` to align every bar on the same zero. Negative values extend to the left. When showing a few rows, compute the bounds from the full result so the scale stays the same when someone opens the rest.
+
+```tsx
+const values = rows.map(row => row.value)
+const bounds = [Math.min(0, ...values), Math.max(0, ...values)] as const
+return <HBars rows={rows} signedDomain={bounds} limit={5} />
+```
+
+The bounds must be finite and include zero and every measurement. Otherwise the chart shows the values alone. A reference outside the bounds keeps its label. Small readings retain their values even when their bars are narrower than a pixel. Use a row's `valueLabel` to preserve the precision of the original text. With no `signedDomain`, the existing `max` and compact formatting still apply.
+
 ### Chart-first vertical rates
 
 `rankedRates(rows, { measure: 'pass rate', orientation: 'vertical', order: 'input', identities })` draws vertical bars on a full 0–100% axis.

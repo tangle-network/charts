@@ -111,42 +111,67 @@ type HBarRow = {
   reference?: { label: string; value: number }
 }
 
-function referenceFor(row: HBarRow) {
+function referenceFor(row: HBarRow, signed = false) {
   const ref = row.reference
-  return ref && Number.isFinite(ref.value) && ref.value >= 0 ? ref : undefined
+  return ref && Number.isFinite(ref.value) && (signed || ref.value >= 0) ? ref : undefined
+}
+
+// Normalize first so even two finite endpoints whose difference overflows
+// have a well-defined zero. Keep small values small and print the exact label.
+function signedPositions([lo, hi]: readonly [number, number], rows: HBarRow[]) {
+  const contains = (n: number) => Number.isFinite(n) && n >= lo && n <= hi
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || !contains(0) || !rows.every(row => contains(row.value))) return null
+  const size = Math.max(-lo, hi) || 1
+  const range = hi / size - lo / size
+  const width = (n: number) => range ? (n / size) / range * 100 : 0
+  const zero = range ? width(-lo) : 50
+  function position(n: number) {
+    return Math.max(0, Math.min(100, zero + width(n)))
+  }
+  return { contains, zero, position, width }
 }
 
 /** Ranked horizontal bars. A fixed maximum hides out-of-range ticks but keeps their labels. */
-export function HBars({ rows, format = formatCompact, color = LIVE_SERIES[0], max, limit = 8 }: {
+export function HBars({ rows, signedDomain, format = signedDomain ? String : formatCompact, color = LIVE_SERIES[0], max, limit = 8 }: {
   rows: HBarRow[]
   format?: (v: number) => string
   color?: string
   max?: number
+  /** Full comparison bounds including zero. Supersedes max, even on a subset of rows. */
+  signedDomain?: readonly [number, number]
   limit?: number
 }) {
-  const top = max ?? Math.max(1, ...rows.map(row => Math.max(row.value, referenceFor(row)?.value ?? 0)))
+  const signed = signedDomain && signedPositions(signedDomain, rows)
+  const top = signedDomain ? 0 : max ?? Math.max(1, ...rows.map(row => Math.max(row.value, referenceFor(row)?.value ?? 0)))
   if (!rows.length) return <p className="ov-empty">Nothing recorded.</p>
   const rest = rows.slice(limit)
   function captionFor(row: HBarRow) {
-    const ref = referenceFor(row)
+    const ref = referenceFor(row, !!signedDomain)
     return ref && `${ref.label} ${format(ref.value)}`
   }
   function describe(row: HBarRow) {
     return row.title ?? [`${row.label}: ${row.valueLabel ?? format(row.value)}`, captionFor(row), row.note].filter(Boolean).join(' · ')
   }
   return (
-    <ol className="ov-hbars">
+    <ol className="ov-hbars" data-signed={signedDomain ? true : undefined}>
+      {signed === null && <li className="ov-hbars-more">Showing values only. The scale must include zero and every value.</li>}
       {rows.slice(0, limit).map((row) => {
-        const ref = referenceFor(row)
+        const ref = referenceFor(row, !!signedDomain)
+        const tick = ref && (signed
+          ? signed.contains(ref.value) ? signed.position(ref.value) : undefined
+          : top > 0 && ref.value <= top ? 100 * ref.value / top : undefined)
         const caption = captionFor(row)
         const title = describe(row)
         const content = (
           <>
             <span className="ov-hbar-label">{row.label}</span>
-            <span className="ov-hbar-track">
-              <span style={{ width: '100%', transform: `scaleX(${Math.max(0, Math.min(1, row.value / top))})`, background: row.color ?? color }} />
-              {ref && top > 0 && ref.value <= top &&
-                <i className="ov-hbar-tick" aria-hidden="true" style={{ left: `${100 * ref.value / top}%` }} />}
+            <span className="ov-hbar-track" aria-hidden="true">
+              {signed ? <>
+                <span style={{ left: Math.min(signed.zero, signed.position(row.value)) + '%',
+                  width: Math.abs(signed.width(row.value)) + '%', background: row.color ?? color }} />
+                <i className="ov-hbar-zero" style={{ left: signed.zero + '%' }} />
+              </> : !signedDomain && <span style={{ width: '100%', transform: `scaleX(${Math.max(0, Math.min(1, row.value / top))})`, background: row.color ?? color }} />}
+              {tick !== undefined && <i className="ov-hbar-tick" aria-hidden="true" style={{ left: tick + '%' }} />}
             </span>
             <span className="ov-hbar-value">{row.valueLabel ?? format(row.value)}</span>
             {caption && <span className="ov-hbar-reference">{caption}</span>}
@@ -155,7 +180,7 @@ export function HBars({ rows, format = formatCompact, color = LIVE_SERIES[0], ma
         )
         return <li key={row.label}>{row.href ? <a href={row.href} title={title}>{content}</a> : <div title={title}>{content}</div>}</li>
       })}
-      {rest.length > 0 && <li className="ov-hbars-more" tabIndex={0} title={rest.map(describe).join('\n')}>+{rest.length} more · {format(rest.reduce((a, row) => a + row.value, 0))}</li>}
+      {rest.length > 0 && <li className="ov-hbars-more" tabIndex={0} title={rest.map(describe).join('\n')}>+{rest.length} more{!signedDomain && ' · ' + format(rest.reduce((a, row) => a + row.value, 0))}</li>}
     </ol>
   )
 }
