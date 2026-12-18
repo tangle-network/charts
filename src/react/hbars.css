@@ -9,6 +9,20 @@
 .ov-hbar-track:has(> .ov-hbar-tick) { position: relative; overflow: visible; }
 .ov-hbar-tick { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 2px; height: 16px; border-radius: 1px; background: var(--chart-live-fg, currentColor); box-shadow: 0 0 0 1px var(--chart-live-surface, Canvas); }
 .ov-hbar-reference { grid-column: 2 / -1; padding-top: 2px; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; color: var(--chart-live-muted, currentColor); overflow-wrap: anywhere; }
+.ov-hbars[data-signed] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) fit-content(32%); }
+.ov-hbars[data-signed] :is(.ov-hbar-label, .ov-hbar-value) { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.ov-hbars[data-signed] .ov-hbar-track { position: relative; overflow: visible; }
+.ov-hbars[data-signed] .ov-hbar-track > span { position: absolute; }
+.ov-hbar-zero { position: absolute; top: -3px; bottom: -3px; width: 1px; transform: translateX(-50%); background: var(--chart-live-fg, currentColor); }
+@container ov-hbars (max-width: 26rem) {
+  .ov-hbars[data-signed] li > :is(a, div) { grid-template-columns: minmax(0, 1fr) fit-content(48%); gap: 6px 10px; }
+  .ov-hbars[data-signed] .ov-hbar-track { grid-column: 1 / -1; grid-row: 2; }
+  .ov-hbars[data-signed] .ov-hbar-reference { grid-column: 1 / -1; }
+}
+@media (forced-colors: active) {
+  .ov-hbar-zero { border-left: 1px solid CanvasText; }
+  .ov-hbars[data-signed] .ov-hbar-track > span { background: Highlight !important; forced-color-adjust: none; }
+}
 /* At narrow widths, a million-token count can leave two categories with
    the same truncated name. Give the bar its own line, using the width of
    this chart even if a desktop inspector is hosting it. */
