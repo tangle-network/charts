@@ -1,3 +1,7 @@
+## 4.0.65
+
+- Apps using UI 12 can install Charts alongside the shared product logos. UI 11 remains supported.
+
 ## 4.0.63
 
 - A static figure given a `width` below 300 px is refused with both numbers (`Figure size: width 273 px is below the 300 px minimum. Draw the figure in a cell at least 300 px wide.`). The 300 px floor now has one owner (`MIN_WIDTH`), and no internal path rounds a narrow width up to the 720 px render, which a page would then scale down until its labels are unreadable. A width that is not a finite number names what was given. Widths of 300 px and more, and no width, draw as before.
