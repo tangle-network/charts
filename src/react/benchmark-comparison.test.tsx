@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BenchmarkComparison, type BenchmarkComparisonProps, type BenchmarkRow } from './benchmark-comparison.js'
@@ -58,7 +58,7 @@ describe('BenchmarkComparison', () => {
     expect(container.querySelector('[data-figure="benchmark-cost"]')).toBeNull()
     expect(screen.getByText('Cost unavailable')).toBeTruthy()
     expect(screen.getByText('No result')).toBeTruthy()
-    expect(screen.getByText('0 pts')).toBeTruthy()
+    expect(within(screen.getByRole('group', { name: 'Configurations' })).getByText('0 pts')).toBeTruthy()
     expect(screen.getByText(/basis unknown/)).toBeTruthy()
   })
 
