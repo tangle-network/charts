@@ -52,3 +52,6 @@ export type { VersionGraphModel, VersionGraphNode, VersionGraphLane, VersionGrap
 
 export { FlowComparison } from './flow-comparison.js'
 export type { FlowComparisonProps, FlowComparisonGroup, FlowComparisonLink } from './flow-comparison.js'
+
+export { BenchmarkComparison } from './benchmark-comparison.js'
+export type { BenchmarkComparisonProps, BenchmarkRow } from './benchmark-comparison.js'

@@ -1,3 +1,7 @@
+## 4.0.66
+
+- Compare configuration trajectories and cost per run with one filterable legend, recorded sample counts and uncertainty. Static reports can show both plots without controls.
+
 ## 4.0.65
 
 - Apps using UI 12 can install Charts alongside the shared product logos. UI 11 remains supported.

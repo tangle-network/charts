@@ -156,6 +156,26 @@ npm run build         # fails when src/css.generated.ts is stale
 
 Versions publish from this repository's release workflow through npm trusted publishing. Merge the verified change, then push a `vX.Y.Z` tag matching `package.json`; the workflow runs frozen install, typecheck, tests, build, and `npm publish --provenance`.
 
+### Compare benchmark configurations
+
+Use `BenchmarkComparison` from `@tangle-network/charts/react` with Brand tokens and `@tangle-network/charts/figure.css`. Each checkbox filters both plots. The cost view uses a single point per configuration, so it retains the same marker, confidence whiskers and keyboard inspection without joining configurations. Set `readOnly` for static reports. Both figures include a data table.
+
+```tsx
+import { BenchmarkComparison, type BenchmarkRow } from "@tangle-network/charts/react"
+import "@tangle-network/charts/figure.css"
+
+function Progress({ rows }: { rows: BenchmarkRow[] }) {
+  return <BenchmarkComparison rows={rows}
+    x={{ label: "Day", domain: [1, 90] }}
+    y={{ label: "Score", unit: "points", domain: [0, 100] }}
+    costDomain={[0, 8]} sampleUnit="runs" />
+}
+```
+
+Supply a stable `id`, a `label`, ordered `points` in the existing `TimePoint` format, a separate `result` and sample count `n` for each configuration. Use null for a missing result or unknown count. A null trajectory value breaks the line. Point observations and intervals belong to that point. The optional row `interval` describes only the reported result and needs its recorded method and level.
+
+Give the plots fixed domains across filters. Omit `costDomain` to skip the second plot. Supply `costPerRunUsd` and `costBasis` per row. Only recorded results paired with a known cost and a basis of `receipts` or `estimated` appear on the cost plot. Estimated amounts are labelled. Missing costs stay visible in the legend when comparing costs. The component does not compute ranks, averages, prices or confidence intervals.
+
 ### Compare gains and losses
 
 For a categorical comparison, import `HBars` from `@tangle-network/charts/react` and load `@tangle-network/charts/react/live.css`. Pass `signedDomain` to align every bar on the same zero. Negative values extend to the left. When showing a few rows, compute the bounds from the full result so the scale stays the same when someone opens the rest.
