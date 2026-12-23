@@ -10,8 +10,7 @@ beforeAll(() => {
   // The hub draws nothing until it has been measured.
   Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 900 });
   Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 600 });
-  SVGElement.prototype.getTotalLength ??= () => 100;
-  SVGElement.prototype.getPointAtLength ??= () => ({ x: 0, y: 0 }) as DOMPoint;
+  Object.assign(SVGElement.prototype, { getTotalLength: () => 100, getPointAtLength: () => ({ x: 0, y: 0 }) });
 });
 afterEach(cleanup);
 
