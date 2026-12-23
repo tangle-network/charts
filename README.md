@@ -449,6 +449,23 @@ Selection is controlled by bucket ID. Hover, focus, click, Enter, Space and touc
 
 `DotMap` draws those positions, or a semantic map's `x, y`, on one canvas: wheel or pinch zooms about the pointer, drag pans, a click selects, double-click or `0` fits, and `+ - ←→↑↓` work from the keyboard. Colours are palette indexes (`colors: Uint8Array` into `palette`, CSS colours or custom properties), so a lens change repaints without a new layout; `dimmed` greys filtered points, `radii` may vary per point (a dot sized by its run's hours inside its cell), and `labels` name clusters without overlapping. Hit tests use a uniform grid, one path is filled per colour, and the canvas records its last frame's draw time in `data-frame-ms`. The caller owns hover text (`describe`), selection, the legend and the details.
 
+### One play beside the finished ones: `GoalRiver` and `CostThrows`
+
+```tsx
+import { CostThrows, GoalRiver } from '@tangle-network/charts/react/plays'
+import '@tangle-network/charts/react/live.css'
+import '@tangle-network/charts/react/plays.css'
+
+<GoalRiver plays={[{ label, hours, reached }]} at={hoursThisPlayHasRun} note="4 of your plays had no checked goal." />
+<CostThrows plays={[{ label, usd, hours, agents, reached }]} cap={draft} min={currentLimit} spent={soFar} onCap={setDraft} noun="budget" />
+```
+
+`GoalRiver` draws each finished play as a thread that rises when it reached its goal and falls when it stopped, and says how many of those still trying at the handle got there. Its handle follows `at` until the reader moves it. `CostThrows` lands each finished play on what it cost and says how many a limit would have stopped, what that saves when each stops exactly at the limit, and how many of them reached their goal. It never changes anything: `onCap` reports the limit asked for, and the caller owns the change.
+
+Leave a play out when its goal was never checked (`GoalRiver`) or its cost is incomplete (`CostThrows`), and say how many in `note`. With fewer than `MIN_PLAYS` (20) plays both draw nothing. Text takes the host's size and family. `--chart-live-play`, `--chart-live-handle`, `--chart-live-on-handle` and `--chart-live-surface` set the plays, the handle, its words and the plane behind.
+
+`PLAYS_PROOF_DIR=<dir> node tests/plays.browser.mjs` drags the handle across both charts at three widths in both themes, and fails when words meet, leave the picture or sit under the handle.
+
 ### Behavior over time: `BehaviorStrip`, `DotStrip`, activities and candidates
 
 `BehaviorStrip` draws every agent's behavior in every window of a run on one canvas: `rows: [{ id, label, windows: (category | null)[] }]` in the producer's (tree) order, `windowMs` and `startedAt` (epoch ms of window 0), `markers: [{ at, label, verdict? }]` as dashed release rules named with their verdict, `events: [{ rowId, at, label? }]` as message ticks on a row, `calibration: { [category]: { calibrated, auc?, ci?, n? } }`, controlled `selected: { rowId, windowIndex }` with `onSelect(rowId, windowIndex)`, `renderRowLabel(row)` and `live` (new windows append at a fixed cell width, so earlier cells never move). Three hues read as reading, writing and verifying (Brand's `--chart-category-1..3`, the storyboard's validated pairs), textures tell sub-classes apart (hatch for reviewing, process files and building; dots for integrating), looping alone takes the serious status colour, and thinking, running and idle climb a neutral ladder. With a `calibration` table, a category it does not mark calibrated draws at neutral step 3 with an `uncalibrated` badge in the key; without one the strip asserts nothing. The key is always drawn and text stays in text roles. `BEHAVIOR_CATEGORIES` is the storyboard's table; an unknown category draws as neutral step 3 named by itself. Rows past 40 are windowed as `CountHeatmap` windows its rows; the canvas draws only mounted rows and records its last frame in `data-frame-ms`. Keyboard: each row is a tab stop named by its top three categories in minutes (`behaviorRowLabel`), `←`/`→` move the window cursor, `Home`/`End` jump to the ends, `↑`/`↓` move rows, `Enter` selects; hover and the cursor open the shared tooltip with the window's clock, behavior, messages and release.

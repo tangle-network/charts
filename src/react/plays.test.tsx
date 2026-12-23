@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeAll, expect, it } from 'vitest'
-import { CostThrows, costAnswer, GoalRiver, goalAnswer, MIN_PLAYS, type CostPlay, type GoalPlay } from './index.js'
+import { CostThrows, costAnswer, GoalRiver, goalAnswer, MIN_PLAYS, type CostPlay, type GoalPlay } from './plays.js'
 
 afterEach(cleanup)
 beforeAll(() => {

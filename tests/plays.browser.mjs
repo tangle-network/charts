@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url), root = new URL('..', import.meta
 const fixture = `
 import { createRoot } from 'react-dom/client'
 import { useState } from 'react'
-import { CostThrows, GoalRiver } from './src/react/index.ts'
+import { CostThrows, GoalRiver } from './src/react/plays.ts'
 const q = new URLSearchParams(location.hash.slice(1)), n = Number(q.get('n') || 60)
 let seed = 7; const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
 const plays = Array.from({ length: n }, (_, i) => { const hours = .08 + 5 * random() ** 3, usd = .4 + 46 * random() ** 2.4 * (i % 19 ? 1 : 5), reached = random() < .34
