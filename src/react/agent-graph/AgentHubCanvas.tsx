@@ -308,7 +308,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
             ? <span><b>{priced}</b> of {nodes.length} priced</span>
             : <span><b>{nodes.length}</b> {nodes.length === 1 ? "agent" : "agents"}</span>}
           {props.tools !== undefined && tools.length > 0 && <span><b>{tools.length}</b> {tools.length === 1 ? "tool" : "tools"}</span>}
-          {props.calls !== undefined && lastMinute > 0 && <span><b>{lastMinute}</b> {messages ? "messages" : "calls"}/min</span>}
+          {props.calls !== undefined && lastMinute > 0 && <span><b>{lastMinute}</b> {messages ? "message" : "call"}{lastMinute === 1 ? "" : "s"}/min</span>}
           {cost !== undefined && (cost > 0 || basis === "billed") && Number.isFinite(cost) && <span>
             <b>{traceAmount(cost, nodes.some(n => n.costBound === "lower") ? "lower" : undefined)}</b> {costBasisLabel(basis) || "cost"}
           </span>}
