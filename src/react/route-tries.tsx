@@ -7,6 +7,7 @@ export interface RouteTriesProps extends RouteRecord {
   /** Below the picture: which play these tries come from. */
   note?: ReactNode
 }
+/** Spaces before a unit never wrap. */
 const amount = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: value < 1000 ? 1 : 0 })
 const edge = ([a, b]: Leg) => a < b ? `${a}-${b}` : `${b}-${a}`
 const legs = (order: readonly number[]) => order.map((stop, i): Leg => [stop, order[(i + 1) % order.length]!])
@@ -34,7 +35,11 @@ function Route({ stops, tries, unit, note }: RouteTriesProps) {
   const found = useMemo(() => tangles(stops, order), [stops, order])
   const score = scores[at]!, final = tries[last]!.score
   const map = useMemo(() => width ? layout(stops, width) : null, [stops, width])
-  const spots = useMemo(() => map ? spread(found.map(({ x, y }) => ({ x: map.x(x), y: map.y(y) }))) : [], [map, found])
+  const crowded = found.length > 12
+  const spots = useMemo(() => {
+    const at = map ? found.map(({ x, y }) => ({ x: map.x(x), y: map.y(y) })) : []
+    return crowded ? at : spread(at)
+  }, [map, found, crowded])
 
   useEffect(() => {
     if (!playing) return
@@ -66,15 +71,14 @@ function Route({ stops, tries, unit, note }: RouteTriesProps) {
   const aim = (i: number) => {
     setHot(i)
     const spot = spots[i], tangle = found[i]
-    setTip(spot && tangle ? { x: spot.x + 14, y: spot.y + 14, title: 'Undo this tangle', lines: [{ label: 'Saves', value: `${amount(tangle.saves)} ${unit}` }] } : null)
+    setTip(spot && tangle ? { x: spot.x + 14, y: spot.y + 14, title: 'Undo this tangle', lines: [{ label: 'Saves', value: `${amount(tangle.saves)}\u00a0${unit}` }] } : null)
   }
-  const left = many(found.length), length = `${amount(score)} ${unit}`, target = `${amount(final)} ${unit}`, beat = final - score > final * 1e-6
+  const left = many(found.length), length = `${amount(score)}\u00a0${unit}`, target = `${amount(final)}\u00a0${unit}`, beat = final - score > final * 1e-6
   const says = own
-    ? beat ? found.length ? `You are at ${length}, ${amount(final - score)} ${unit} shorter than the last try.` : `You beat it: ${length}, ${amount(final - score)} ${unit} shorter than the last try.`
+    ? beat ? found.length ? `You are at ${length}, ${amount(final - score)}\u00a0${unit} shorter than the last try.` : `You beat it: ${length}, ${amount(final - score)}\u00a0${unit} shorter than the last try.`
       : `You are at ${length}. The last try got to ${target}.`
-    : at === last ? `${tries.length} tries took this route from ${amount(tries[0]!.score)} ${unit} to ${target}${found.length ? ', and you can still beat it' : ''}.`
+    : at === last ? `${tries.length} tries took this route from ${amount(tries[0]!.score)}\u00a0${unit} to ${target}${found.length ? ', and you can still beat it' : ''}.`
     : `Try ${at + 1} was ${length}, with ${left}.`
-  const crowded = found.length > 12
   const next = !found.length ? 'No tangles are left to undo.' : own ? `${left} to go.` : `Press a ${crowded ? 'dot' : 'ring'} to undo that tangle.`
   const shown = new Set(legs(order).map(edge)), before = new Set(legs(tries[Math.min(base, at)]!.order).map(edge)), chosen = found[hot]
   const cut = new Set(chosen?.cut.map(edge))
@@ -90,7 +94,7 @@ function Route({ stops, tries, unit, note }: RouteTriesProps) {
           {chosen?.join.filter(leg => !shown.has(edge(leg))).map(leg => <line key={'join' + edge(leg)} className="ov-route-join" {...map.line(leg)}/>)}
           {stops.map(([x, y], i) => <circle key={i} className="ov-route-stop" cx={map.x(x)} cy={map.y(y)} r={width < 480 ? 4 : 5}/>)}
           {found.map((tangle, i) => <g key={i} ref={node => { rings.current[i] = node }} role="button" tabIndex={i === Math.max(0, hot) ? 0 : -1} className="ov-route-ring"
-            data-hot={i === hot || undefined} aria-label={`Undo a tangle and save ${amount(tangle.saves)} ${unit}`}
+            data-hot={i === hot || undefined} aria-label={`Undo a tangle and save ${amount(tangle.saves)}\u00a0${unit}`}
             onFocus={event => { if (event.currentTarget.matches(':focus-visible')) aim(i) }} onBlur={() => setTip(null)}
             onKeyDown={(event: KeyboardEvent) => {
               const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]

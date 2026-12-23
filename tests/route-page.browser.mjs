@@ -9,7 +9,7 @@ const output = process.env.PLAYS_PROOF_DIR
 assert.ok(output, 'Set PLAYS_PROOF_DIR')
 mkdirSync(output, { recursive: true })
 const root = new URL('..', import.meta.url).pathname, tries = root + 'tests/route-tries.json', file = output + '/route-page.html'
-const make = (input, to) => [root + 'bin/route-page.mjs', input, to, 'Twenty tries at a 32-stop route', 'A demo play: made-up stops, a real search.']
+const make = (input, to) => [root + 'bin/route-page.mjs', input, to, '21 tries at a 32-stop route', 'A demo play: made-up stops, a real search.']
 console.log(execFileSync('node', make(tries, file), { encoding: 'utf8' }).trim())
 const html = readFileSync(file, 'utf8'), record = JSON.parse(readFileSync(tries, 'utf8'))
 assert.doesNotMatch(html, /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|RTCPeerConnection)\b|\bimport\s*\(|<(?:iframe|embed|object|form|base)\b|localStorage|sessionStorage|indexedDB|document\.cookie|window\.open/i)
@@ -35,6 +35,12 @@ const faults = () => {
     for (const b of words.slice(i + 1)) if (meet(at, box(b))) found.push(a.textContent + ' over ' + b.textContent)
   })
   if (handle.left < all.left - 1 || handle.right > all.right + 1) found.push('handle outside')
+  const dots = [...document.querySelectorAll('.ov-route-ring circle[data-small]')], legs = [...document.querySelectorAll('.ov-route-leg')].map(leg => ['x1', 'y1', 'x2', 'y2'].map(name => Number(leg.getAttribute(name))))
+  const off = dots.filter(dot => {
+    const x = Number(dot.getAttribute('cx')), y = Number(dot.getAttribute('cy'))
+    return legs.filter(([a, b, c, d]) => Math.abs((c - a) * (y - b) - (d - b) * (x - a)) / Math.hypot(c - a, d - b) < 2).length < 2
+  })
+  if (off.length) found.push(off.length + ' dots off their crossing')
   if (document.documentElement.scrollWidth > innerWidth) found.push('page scrolls sideways')
   return found
 }
