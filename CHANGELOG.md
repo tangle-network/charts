@@ -1,3 +1,7 @@
+## 4.0.70
+
+- `RouteTries` shows a route search's saved tries and lets a reader carry on where it stopped, one crossing at a time. `charts-route-page` writes it as a single HTML file that needs no network. A play that did not keep the score of every try is refused.
+
 ## 4.0.69
 
 - `CostThrows` no longer draws its half-way bracket through the words beside it. On a narrow picture the words stand alone under the middle play.

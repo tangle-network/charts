@@ -51,9 +51,30 @@
 .ov-throw-trail { stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
 .ov-throw-aim { stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: .1 7; }
 .ov-throw-ball { fill: currentColor; stroke: var(--ov-under); stroke-width: 3; }
+.ov-route-map { position: relative; margin-bottom: 8px; }
+.ov-route-map svg { display: block; width: 100%; overflow: visible; cursor: pointer; touch-action: manipulation; }
+.ov-route-leg { stroke: var(--ov-play); stroke-width: 2.5; stroke-linecap: round; }
+.ov-route-leg[data-own] { stroke: var(--ov-hand); }
+.ov-route-leg[data-cut] { opacity: .35; }
+.ov-route-join { stroke: var(--ov-hand); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: .1 7; }
+.ov-route-stop { fill: currentColor; stroke: var(--ov-under); stroke-width: 2; }
+.ov-route-ring circle { fill: var(--ov-under); stroke: var(--ov-hand); stroke-width: 3; }
+.ov-route-ring circle[data-small], .ov-route-ring[data-hot] circle { fill: var(--ov-hand); }
+.ov-route-ring:focus { outline: none; }
+.ov-route-ring:focus-visible circle { stroke: currentColor; fill: var(--ov-hand); }
+.ov-route-strip .ov-route-machine { stroke: var(--ov-play); stroke-width: 2; }
+.ov-route-strip .ov-route-own { stroke: var(--ov-hand); stroke-width: 2; }
+.ov-route-strip .ov-route-goal { stroke: var(--ov-quiet); stroke-dasharray: 6 4; }
+.ov-route-bead { fill: var(--ov-play); }
+.ov-route-bead[data-own] { fill: var(--ov-hand); }
+.ov-route-button { margin-top: 12px; min-height: 44px; padding: 0 16px; border: 1px solid var(--chart-live-border, var(--border-default)); border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.ov-route-button:focus-visible { outline: 3px solid var(--chart-live-fg, var(--text-primary)); outline-offset: 2px; }
+
 /* The plays are thrown once, when the picture first appears. */
 @media (prefers-reduced-motion: no-preference) {
   .ov-throw-arcs:not([data-gone]) path { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset var(--motion-arrive); }
   .ov-river :is(path, circle) { transition: opacity var(--motion-control); }
+  .ov-route-leg { transition: opacity var(--motion-control); }
+  @starting-style { .ov-route-leg { opacity: 0; } }
   @starting-style { .ov-throw-arcs:not([data-gone]) path { stroke-dashoffset: 1; } }
 }

@@ -1,0 +1,5 @@
+/* The page around the chart. It stands on the surface its host draws behind a post. */
+html { color-scheme: dark; background: var(--bg-card); }
+html[data-theme="light"] { color-scheme: light; }
+body { margin: 0; color: var(--text-primary); font: 16px/1.5 Inter, system-ui, sans-serif; }
+main { box-sizing: border-box; max-width: 720px; margin: 0 auto; padding: 16px; }
