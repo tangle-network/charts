@@ -1,6 +1,6 @@
 {
   "name": "@tangle-network/charts",
-  "version": "4.0.69",
+  "version": "4.0.70",
   "description": "Static SVG and HTML figures for benchmarks and operational timing. Draws from producer data and refuses what it cannot draw honestly.",
   "type": "module",
   "license": "MIT",
@@ -19,7 +19,11 @@
     "./dist/react/plays.css",
     "./dist/react/agent-graph.css"
   ],
+  "bin": {
+    "charts-route-page": "bin/route-page.mjs"
+  },
   "files": [
+    "bin",
     "dist",
     "README.md"
   ],
@@ -42,6 +46,11 @@
       "types": "./dist/react/plays.d.ts",
       "import": "./dist/react/plays.js",
       "default": "./dist/react/plays.js"
+    },
+    "./route-page": {
+      "types": "./dist/route-page.d.ts",
+      "import": "./dist/route-page.js",
+      "default": "./dist/route-page.js"
     },
     "./react/agent-graph.css": "./dist/react/agent-graph.css",
     "./react/agent-graph": {
@@ -85,7 +94,7 @@
   },
   "scripts": {
     "gen:css": "node scripts/gen-css.mjs",
-    "build": "node scripts/check-run-tokens.mjs && node scripts/gen-css.mjs --check && tsdown && cp src/figure.css dist/figure.css && node scripts/build-styles.mjs",
+    "build": "node scripts/check-run-tokens.mjs && node scripts/gen-css.mjs --check && tsdown && cp src/figure.css dist/figure.css && node scripts/build-styles.mjs && node scripts/build-route-page.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check:run-tokens": "node scripts/check-run-tokens.mjs"

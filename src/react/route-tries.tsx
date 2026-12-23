@@ -19,7 +19,7 @@ export function RouteTries({ note, ...record }: RouteTriesProps) {
   return 'refused' in read ? null : <Route {...read} note={note}/>
 }
 
-function Route({ stops, tries, unit = 'km', note }: RouteTriesProps) {
+function Route({ stops, tries, unit, note }: RouteTriesProps) {
   const last = tries.length - 1, id = useId()
   const [ref, width, em] = useWidth<HTMLDivElement>()
   // The reader's moves follow try `base`. `at` is the step shown: a try up to `base`, and one of their moves after it.
@@ -34,7 +34,7 @@ function Route({ stops, tries, unit = 'km', note }: RouteTriesProps) {
   const found = useMemo(() => tangles(stops, order), [stops, order])
   const score = scores[at]!, final = tries[last]!.score
   const map = useMemo(() => width ? layout(stops, width) : null, [stops, width])
-  const spots = useMemo(() => map ? spread(found.map(({ x, y }) => ({ x: map.x(x), y: map.y(y) })), found.length > 12) : [], [map, found])
+  const spots = useMemo(() => map ? spread(found.map(({ x, y }) => ({ x: map.x(x), y: map.y(y) }))) : [], [map, found])
 
   useEffect(() => {
     if (!playing) return
@@ -53,6 +53,7 @@ function Route({ stops, tries, unit = 'km', note }: RouteTriesProps) {
   const go = (step: number) => { setPlaying(false); setHot(-1); setState(now => ({ ...now, at: clamp(step, 0, end) })) }
   const undo = (tangle: Tangle) => {
     setPlaying(false); setTip(null)
+    if (!typed.current) setHot(-1)
     setState({ base: own ? base : at, mine: [...own ? mine.slice(0, at - base) : [], untangle(order, tangle)], at: at + 1 })
   }
   const start = () => { setHot(-1); setState({ base: last, mine: [], at: last }) }
@@ -73,13 +74,13 @@ function Route({ stops, tries, unit = 'km', note }: RouteTriesProps) {
       : `You are at ${length}. The last try got to ${target}.`
     : at === last ? `${tries.length} tries took this route from ${amount(tries[0]!.score)} ${unit} to ${target}${found.length ? ', and you can still beat it' : ''}.`
     : `Try ${at + 1} was ${length}, with ${left}.`
-  const next = found.length ? own ? `${left} to go.` : 'Press a ring to undo that tangle.'
-    : own && beat ? 'That is as short as undoing tangles can make it.' : own ? 'No tangles are left here. Start over from the last try to go lower.' : 'No two legs cross, so there is nothing left to undo.'
+  const crowded = found.length > 12
+  const next = !found.length ? 'No tangles are left to undo.' : own ? `${left} to go.` : `Press a ${crowded ? 'dot' : 'ring'} to undo that tangle.`
   const shown = new Set(legs(order).map(edge)), before = new Set(legs(tries[Math.min(base, at)]!.order).map(edge)), chosen = found[hot]
   const cut = new Set(chosen?.cut.map(edge))
   const strip = map && trail(scores, tries.map(attempt => attempt.score), base, mine.length, width, em)
   return <section className="ov-plays ov-route-tries" aria-labelledby={id}>
-    <PlayAnswer width={width}><div aria-live="polite"><p id={id} className="ov-play-lead">{says}</p><p>{next}</p></div></PlayAnswer>
+    <PlayAnswer width={width}><div aria-live={playing ? 'off' : 'polite'}><p id={id} className="ov-play-lead">{says}</p><p>{next}</p></div></PlayAnswer>
     <div ref={ref} className="ov-play-size">{map && strip && <>
       <div className="ov-route-map">
         <svg width={width} height={map.height} viewBox={`0 0 ${width} ${map.height}`} role="group" aria-label={`The route: ${length}, ${left}`}
@@ -96,7 +97,7 @@ function Route({ stops, tries, unit = 'km', note }: RouteTriesProps) {
               if (by) { event.preventDefault(); rings.current[(i + by + found.length) % found.length]?.focus() }
               if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); typed.current = true; setHot(i); undo(tangle) }
             }}>
-            <circle cx={spots[i]!.x} cy={spots[i]!.y} r={found.length > 12 ? 4 : 8} data-small={found.length > 12 || undefined}/></g>)}
+            <circle cx={spots[i]!.x} cy={spots[i]!.y} r={crowded ? 4 : 8} data-small={crowded || undefined}/></g>)}
         </svg>
         <Tooltip tip={tip}/>
       </div>
@@ -133,8 +134,8 @@ function layout(stops: RouteRecord['stops'], width: number) {
 }
 
 /** Rings that would cover each other stand side by side. */
-function spread(spots: { x: number; y: number }[], small: boolean) {
-  if (!small) for (let i = 1; i < spots.length; i++) {
+function spread(spots: { x: number; y: number }[]) {
+  for (let i = 1; i < spots.length; i++) {
     const a = spots[i - 1]!, b = spots[i]!, middle = (a.x + b.x) / 2
     if (Math.hypot(a.x - b.x, a.y - b.y) < 20) { a.x = middle - 11; b.x = middle + 11 }
   }

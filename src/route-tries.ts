@@ -6,7 +6,7 @@ export interface RouteTry {
   /** The length the play recorded for it, in the stops' own unit. */
   score: number
 }
-export interface RouteRecord { stops: readonly Stop[]; tries: readonly RouteTry[]; unit?: string }
+export interface RouteRecord { stops: readonly Stop[]; tries: readonly RouteTry[]; unit: string }
 
 /** Where two legs cross. Undoing it runs the stretch between them backwards, which is always shorter. */
 export interface Tangle {
@@ -47,7 +47,7 @@ export function readRouteTries(value: unknown): RouteRecord | { refused: string 
   if (!Array.isArray(stops) || stops.length < 4 || stops.length > 500 || !stops.every(stop => Array.isArray(stop) && stop.length === 2 && stop.every(number)))
     return refuse('This play kept no map of 4 to 500 stops.')
   if (!Array.isArray(tries) || tries.length < 2 || tries.length > 1000) return refuse('This play kept fewer than two tries, or more than 1,000.')
-  if (unit !== undefined && (typeof unit !== 'string' || !/^\S.{0,11}$/.test(unit))) return refuse('Name the unit in at most 12 characters.')
+  if (typeof unit !== 'string' || !/^\S.{0,11}$/.test(unit)) return refuse('This play did not say what its scores are measured in.')
   for (const [i, attempt] of tries.entries()) {
     const { order, score } = (attempt ?? {}) as Partial<RouteTry>
     if (!number(score) || score <= 0) return refuse(`This play did not keep the score of try ${i + 1}.`)
@@ -56,5 +56,5 @@ export function readRouteTries(value: unknown): RouteRecord | { refused: string 
     const long = routeLength(stops as Stop[], order)
     if (Math.abs(long - score) > Math.max(.01, long * .001)) return refuse(`Try ${i + 1} was scored ${score}, but its route measures ${long.toFixed(2)}.`)
   }
-  return { stops: stops as Stop[], tries: tries as RouteTry[], ...(unit !== undefined && { unit: unit as string }) }
+  return { stops: stops as Stop[], tries: tries as RouteTry[], unit }
 }

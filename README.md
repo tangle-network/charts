@@ -466,6 +466,20 @@ Leave a play out when its goal was never checked (`GoalRiver`) or its cost is in
 
 `PLAYS_PROOF_DIR=<dir> node tests/plays.browser.mjs` drags the handle across both charts at three widths in both themes, and fails when words meet, leave the picture or sit under the handle.
 
+### A route a reader can beat: `RouteTries` and `charts-route-page`
+
+```tsx
+import { RouteTries } from '@tangle-network/charts/react/plays'
+
+<RouteTries stops={[[x, y]]} tries={[{ order, score }]} unit="km" note="A demo play: made-up stops, a real search." />
+```
+
+`RouteTries` draws a search's saved tries at a closed route and lets a reader carry on from any of them. Where two legs cross stands a ring, and pressing it runs the stretch between them backwards, which is always shorter. The reader's own length is worked out in the page. It is never stored, sent or passed to the caller. Every try must have kept its order and its score, and the score must be the route's length. Otherwise it draws nothing, and `readRouteTries` says why.
+
+`charts-route-page tries.json page.html "Title" ["Note"]` writes the same chart as one HTML file with no network, storage or outside links, for a sandboxed frame. `tries.json` is `{ stops, tries, unit }`. A file that lost a score is refused. `routePage` from `@tangle-network/charts/route-page` does the same in Node. In a frame the page posts `{ type: 'disco-resize', height }` to its parent, and nothing else.
+
+`PLAYS_PROOF_DIR=<dir> node tests/route-page.browser.mjs` plays a recorded route to the end by mouse, finger and keys.
+
 ### Behavior over time: `BehaviorStrip`, `DotStrip`, activities and candidates
 
 `BehaviorStrip` draws every agent's behavior in every window of a run on one canvas: `rows: [{ id, label, windows: (category | null)[] }]` in the producer's (tree) order, `windowMs` and `startedAt` (epoch ms of window 0), `markers: [{ at, label, verdict? }]` as dashed release rules named with their verdict, `events: [{ rowId, at, label? }]` as message ticks on a row, `calibration: { [category]: { calibrated, auc?, ci?, n? } }`, controlled `selected: { rowId, windowIndex }` with `onSelect(rowId, windowIndex)`, `renderRowLabel(row)` and `live` (new windows append at a fixed cell width, so earlier cells never move). Three hues read as reading, writing and verifying (Brand's `--chart-category-1..3`, the storyboard's validated pairs), textures tell sub-classes apart (hatch for reviewing, process files and building; dots for integrating), looping alone takes the serious status colour, and thinking, running and idle climb a neutral ladder. With a `calibration` table, a category it does not mark calibrated draws at neutral step 3 with an `uncalibrated` badge in the key; without one the strip asserts nothing. The key is always drawn and text stays in text roles. `BEHAVIOR_CATEGORIES` is the storyboard's table; an unknown category draws as neutral step 3 named by itself. Rows past 40 are windowed as `CountHeatmap` windows its rows; the canvas draws only mounted rows and records its last frame in `data-frame-ms`. Keyboard: each row is a tab stop named by its top three categories in minutes (`behaviorRowLabel`), `←`/`→` move the window cursor, `Home`/`End` jump to the ends, `↑`/`↓` move rows, `Enter` selects; hover and the cursor open the shared tooltip with the window's clock, behavior, messages and release.
