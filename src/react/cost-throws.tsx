@@ -94,7 +94,7 @@ export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', 
   }
   const early = (play: CostPlay) => spent !== undefined && play.usd <= spent
   const arcs = shape && plays.map((play, i) => <path key={i} d={shape.arcs[i]} pathLength={1} data-early={early(play) || undefined}
-    data-won={play.reached || undefined} data-hot={i === hot || undefined} style={{ animationDelay: i * 37 % 600 + 'ms' }}/>)
+    data-won={play.reached || undefined} data-hot={i === hot || undefined}/>)
   return <section className="ov-plays ov-cost-throws" aria-labelledby={id}>
     <PlayAnswer width={width}><p id={id} className="ov-play-lead">{answer.text}</p>
       {answer.effect && <p>{answer.effect}{answer.loss && <> {answer.won > 0 && <i className="ov-throw-ring" aria-hidden/>}{answer.loss}</>}</p>}</PlayAnswer>

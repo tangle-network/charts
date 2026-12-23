@@ -48,10 +48,9 @@
 .ov-throw-trail { stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
 .ov-throw-aim { stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: .1 7; }
 .ov-throw-ball { fill: currentColor; stroke: var(--ov-under); stroke-width: 3; }
+/* The plays are thrown once, when the picture first appears. */
 @media (prefers-reduced-motion: no-preference) {
-  .ov-throw-arcs:not([data-gone]) path { stroke-dasharray: 1; animation: ov-throw 1.2s cubic-bezier(.3, .6, .3, 1) both; }
-  .ov-throw-dot { animation: ov-land .3s .9s both; }
-  .ov-river :is(path, circle) { transition: opacity .15s; }
+  .ov-throw-arcs:not([data-gone]) path { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset var(--motion-arrive); }
+  .ov-river :is(path, circle) { transition: opacity var(--motion-control); }
+  @starting-style { .ov-throw-arcs:not([data-gone]) path { stroke-dashoffset: 1; } }
 }
-@keyframes ov-throw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes ov-land { from { opacity: 0; } }
