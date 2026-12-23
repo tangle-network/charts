@@ -100,8 +100,9 @@ export function HandlePlot({ label, min, max, value, text, spoken, x, foot, widt
   </div>
 }
 
-/** The answer above its picture. Its height only grows at one width, so the picture never moves under a drag. */
-export function PlayAnswer({ children, width }: { children: ReactNode; width: number }) {
+/** The answer above its picture. It keeps room for the longest one, and its height only grows at one width, so the picture
+ * never moves under a drag. */
+export function PlayAnswer({ children, longest, width }: { children: ReactNode; longest?: ReactNode; width: number }) {
   const ref = useRef<HTMLDivElement>(null), seen = useRef({ width: 0, tall: 0 })
   useLayoutEffect(() => {
     const node = ref.current
@@ -109,5 +110,5 @@ export function PlayAnswer({ children, width }: { children: ReactNode; width: nu
     if (seen.current.width !== width) { seen.current = { width, tall: 0 }; node.style.minHeight = '' }
     if (node.offsetHeight > seen.current.tall) { seen.current.tall = node.offsetHeight; node.style.minHeight = node.offsetHeight + 'px' }
   })
-  return <div ref={ref} className="ov-play-answer">{children}</div>
+  return <div ref={ref} className="ov-play-answer"><div>{children}</div>{longest && <div className="ov-play-room" aria-hidden>{longest}</div>}</div>
 }

@@ -1,6 +1,8 @@
 /* GoalRiver and CostThrows. Text is the host's own size; only the handle takes the reader's colour. */
 .ov-plays { --ov-play: var(--chart-live-play, var(--chart-category-1)); --ov-hand: var(--chart-live-handle, var(--accent-text)); --ov-under: var(--chart-live-surface, var(--bg-card)); --ov-quiet: var(--chart-live-muted, var(--text-muted)); --ov-lost: var(--chart-live-caution, var(--chart-caution, var(--surface-warning-text))); min-width: 0; color: var(--chart-live-fg, var(--text-primary)); font-variant-numeric: tabular-nums; }
-.ov-play-answer { margin-bottom: 12px; line-height: 1.45; text-wrap: pretty; }
+.ov-play-answer { display: grid; margin-bottom: 12px; line-height: 1.45; text-wrap: pretty; }
+.ov-play-answer > * { grid-area: 1 / 1; min-width: 0; }
+.ov-play-room { visibility: hidden; }
 .ov-play-lead { font-weight: 650; }
 .ov-play-answer p, .ov-play-note { margin: 0; }
 .ov-play-note { margin-top: 8px; line-height: 1.45; color: var(--ov-quiet); text-wrap: pretty; }
