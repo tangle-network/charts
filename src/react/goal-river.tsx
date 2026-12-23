@@ -53,12 +53,10 @@ export function GoalRiver({ plays, at, note }: GoalRiverProps) {
   const river = useMemo(() => width ? layout(plays, end, width, em) : null, [plays, end, width, em])
   const won = plays.filter(play => play.reached), last = Math.max(0, ...won.map(play => play.hours))
   const answer = goalAnswer(plays, moment)
-  const top = useRef<SVGTextElement>(null), bottom = useRef<SVGTextElement>(null)
+  const labels = useRef<(SVGTextElement | null)[]>([])
   const line = river ? river.x(moment) : 0
-  useLayoutEffect(() => {
-    dodge(top.current, width - 2, line, width)
-    dodge(bottom.current, width - 2, line, width)
-  }, [line, width, em, won.length, last])
+  useLayoutEffect(() => { for (const label of labels.current) dodge(label, width - 2, line, width) }, [line, width, em, won.length, last])
+  const got = won.length ? [`${won.length} reached the goal`, `none after ${spell(last)}`] : ['None reached the goal']
   if (plays.length < MIN_PLAYS) return null
   // Close to the play's own age the handle goes back to following it.
   const ask = (hours: number) => setMoved(Math.abs(hours - now) < step / 2 ? null : clamp(Math.round(hours / step) * step, 0, end))
@@ -86,20 +84,19 @@ export function GoalRiver({ plays, at, note }: GoalRiverProps) {
           <path className="ov-river-run" d={item.run} strokeWidth={river.thick}/>
           {!item.leaves && <><path className="ov-river-turn" d={item.turn}/><circle cx={item.x} cy={item.y} r={river.dot}/></>}
         </g>)}
-        <text ref={top} className="ov-play-key" textAnchor="end" y={river.above}>
-          {won.length ? `${won.length} reached the goal, none after ${spell(last)}` : 'None reached the goal'}</text>
-        <text ref={bottom} className="ov-play-key" textAnchor="end" y={river.below}>{plays.length - won.length} stopped short</text>
+        {[...river.above.length > 1 ? got : [got.join(', ')], `${plays.length - won.length} stopped short`].map((words, i, all) =>
+          <text key={i} ref={node => { labels.current[i] = node }} textAnchor="end" y={i === all.length - 1 ? river.below : river.above[i]}>{words}</text>)}
         {river.ticks.map(tick => <text key={tick} className="ov-play-tick" x={river.x(tick)} y={river.height - em * .3} textAnchor={tick ? 'middle' : 'start'}>{tick ? spell(tick) : 'Start'}</text>)}
       </svg>
       <Tooltip tip={tip}/>
     </HandlePlot>}</div>
     <p className="ov-play-note">Each thread is one play.{note && <> {note}</>}</p>
-    <table className="ov-play-table"><caption>Plays by how long they had run</caption>
+    <div className="ov-play-table"><table><caption>Plays by how long they had run</caption>
       <thead><tr><th>After</th><th>Still trying</th><th>Reached their goal later</th></tr></thead>
       <tbody>{(river?.ticks ?? []).map(tick => {
         const row = goalAnswer(plays, tick)
         return <tr key={tick}><th>{tick ? spell(tick) : 'The start'}</th><td>{row.trying}</td><td>{row.won}</td></tr>
-      })}</tbody></table>
+      })}</tbody></table></div>
   </section>
 }
 
@@ -127,7 +124,9 @@ function layout(plays: readonly GoalPlay[], end: number, width: number, em: numb
   }
   const up = side(true), down = side(false)
   const head = 44, line = em * 1.5
-  const above = head + em, start = head + line + up.tall + air, middle = start + up.count * pitch, foot = middle + down.count * pitch
+  // On a narrow picture the words at the top take two lines, so they fit on either side of the handle.
+  const above = width < 660 ? [head + em, head + em + line] : [head + em]
+  const start = head + line * above.length + up.tall + air, middle = start + up.count * pitch, foot = middle + down.count * pitch
   const below = foot + air + down.tall + line, axis = below + em * .7, height = Math.round(axis + em * 1.6)
   const items = [...up.placed.map(item => ({ ...item, dir: -1, gap: up.gap })), ...down.placed.map(item => ({ ...item, dir: 1, gap: down.gap }))]
     .map(({ play, column, row, order, dir, gap }): Item => {

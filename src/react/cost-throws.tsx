@@ -38,8 +38,8 @@ const middle = (values: number[]) => {
 /** The dollars the axis covers, and the handle's step on it. It never depends on the handle, or it would move under it. */
 export function costAxis(plays: readonly CostPlay[], min = 0, spent = 0) {
   const costs = plays.map(play => play.usd).sort((a, b) => a - b)
-  const end = nice(Math.max(costs[Math.floor((costs.length - 1) * .95)] ?? 0, spent * 1.5, min * 1.5, .1), [1, 1.5, 2, 3, 5, 7.5, 10])
-  return { end, step: nice(end / 60) }
+  const end = nice(Math.max(costs[Math.floor((costs.length - 1) * .95)] ?? 0, spent * 1.5, min * 1.5, .05), [1, 1.5, 2, 3, 5, 7.5, 10])
+  return { end, step: Math.max(.01, nice(end / 60)) }
 }
 
 /** What a limit would have done to the plays that got at least this far. "Saved" stops each one exactly at the limit. */
@@ -66,17 +66,7 @@ export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', 
   const { end, step } = useMemo(() => costAxis(plays, min, spent), [plays, min, spent])
   const shape = useMemo(() => width ? layout(plays, end, width, em, spent) : null, [plays, end, width, em, spent])
   const answer = costAnswer(plays, cap, spent, noun)
-  const half = useRef<SVGTextElement>(null), more = useRef<SVGTextElement>(null)
   const line = shape ? shape.x(Math.min(cap, end)) : 0
-  const beyond = plays.filter(play => play.usd > end).length
-  useLayoutEffect(() => {
-    // Both notes share a row: the one about the far end gives way when they meet.
-    const a = half.current, b = more.current
-    if (!a?.getComputedTextLength || !b?.getComputedTextLength || !shape) return
-    const start = Math.min(shape.x(shape.half!) + 8, width - a.getComputedTextLength())
-    a.setAttribute('x', String(Math.max(0, start)))
-    b.style.display = start + a.getComputedTextLength() + 16 > width - b.getComputedTextLength() ? 'none' : ''
-  }, [shape, width, beyond])
   const ballLabel = useRef<SVGTextElement>(null)
   useLayoutEffect(() => {
     const node = ballLabel.current, ball = shape?.ball
@@ -127,21 +117,21 @@ export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', 
         {shape.half !== null && <>
           {spent === undefined && <path className="ov-throw-half" d={`M${shape.x(0)} ${shape.row - em * .7}v5H${shape.x(shape.half)}v-5`}/>}
           {shape.ball && <path className="ov-throw-aim" d={shape.ball.aim}/>}
-          <text ref={half} className="ov-play-key" y={shape.row} x={shape.x(shape.half) + 8}>Half of them cost under {money(shape.half)}</text></>}
-        {beyond > 0 && <text ref={more} className="ov-play-key" y={shape.row} x={width} textAnchor="end">{beyond} past {money(end)}</text>}
+          <text y={shape.row} x={shape.halfAt}>{shape.halfWords}</text></>}
+        {shape.beyondWords && <text y={shape.beyondRow} x={width} textAnchor="end">{shape.beyondWords}</text>}
         {shape.ball && <><path className="ov-throw-trail" d={shape.ball.trail}/><circle className="ov-throw-ball" cx={shape.ball.x} cy={shape.ball.y} r={em * .45}/>
-          <text ref={ballLabel} className="ov-play-key" x={shape.ball.x - 14} y={shape.ball.y - em * .5} textAnchor="end">This play</text></>}
+          <text ref={ballLabel} x={shape.ball.x - 14} y={shape.ball.y - em * .5} textAnchor="end">This play</text></>}
         {shape.ticks.map(tick => <text key={tick} className="ov-play-tick" x={shape.x(tick)} y={shape.height - em * .3} textAnchor={!tick ? 'start' : tick === end ? 'end' : 'middle'}>{money(tick)}</text>)}
       </svg>
       <Tooltip tip={tip}/>
     </HandlePlot>}</div>
     <p className="ov-play-note">Each arc is one play, landing on what it cost. Higher arcs ran longer.{note && <> {note}</>}</p>
-    <table className="ov-play-table"><caption>What each {noun} would have done</caption>
+    <div className="ov-play-table"><table><caption>What each {noun} would have done</caption>
       <thead><tr><th>{noun}</th><th>Plays stopped</th><th>Saved</th><th>Stopped plays that reached their goal</th></tr></thead>
       <tbody>{(shape?.ticks ?? []).filter(tick => tick >= Math.max(lowest, spent ?? 0)).map(tick => {
         const row = costAnswer(plays, tick, spent, noun)
         return <tr key={tick}><th>{money(tick)}</th><td>{row.stopped} of {row.ahead}</td><td>{money(row.saved)}</td><td>{row.won}</td></tr>
-      })}</tbody></table>
+      })}</tbody></table></div>
   </section>
 }
 
@@ -161,7 +151,6 @@ function layout(plays: readonly CostPlay[], end: number, width: number, em: numb
   // Many plays at one price close their dots up rather than growing the picture.
   const gap = Math.min(wide, (narrow ? 72 : 90) / deepest), deep = deepest * gap
   const top = 52, ground = top + clamp(width * .32, 120, 240)
-  const row = ground + deep + em * 1.7, height = Math.round(row + em * 2)
   const arcs = plays.map(play => {
     const a = x(0), b = x(play.usd), rise = (ground - top) * (play.hours / longest) ** .55
     return `M${a} ${ground}Q${((a + b) / 2).toFixed(1)} ${(ground - 2 * rise).toFixed(1)} ${b.toFixed(1)} ${ground}`
@@ -170,17 +159,25 @@ function layout(plays: readonly CostPlay[], end: number, width: number, em: numb
   // The middle of four plays is not a tendency.
   const typical = ahead.length >= 5 ? middle(ahead.map(play => play.usd)) : null
   const half = typical !== null && typical <= end ? typical : null
+  const beyond = plays.filter(play => play.usd > end).length, halfWords = half !== null && `Half of them cost under ${money(half)}`
+  const beyondWords = beyond > 0 && `${beyond} past ${money(end)}`
+  // Generous letters, so two notes that might meet take a row each.
+  const letters = (words: string | false) => words ? words.length * em * .56 : 0
+  const halfAt = half === null ? 0 : Math.max(0, Math.min(x(half) + 8, width - letters(halfWords)))
+  const rows = halfWords && beyondWords && halfAt + letters(halfWords) + 16 > width - letters(beyondWords) ? 2 : 1
+  const row = ground + deep + em * 1.7, height = Math.round(row + em * (rows * 1.5 + .5))
   let ball: { x: number; y: number; trail: string; aim: string } | null = null
   if (spent !== undefined) {
     const from = x(0), bx = x(Math.min(spent, end)), y = ground - (ground - top) * .6, to = half === null ? bx : x(half)
     ball = { x: bx, y, trail: `M${from} ${ground}Q${(from + bx) / 2} ${y} ${bx} ${y}`, aim: half === null ? '' : `M${bx} ${y}Q${(bx + to) / 2} ${y} ${to} ${ground}` }
   }
-  const ticks = [0]
-  for (let ten = 10 ** Math.floor(Math.log10(end / 100)); ten <= end; ten *= 10) for (const n of [1, 2, 5]) {
-    const tick = Number((n * ten).toPrecision(3))
-    if (tick < end && x(tick) - x(ticks.at(-1)!) >= em * 3.4 && x(end) - x(tick) >= em * 3.8) ticks.push(tick)
+  // From the dear end down, so the wide part of the axis carries the round numbers.
+  const ticks = [end]
+  for (let ten = 10 ** Math.floor(Math.log10(end)); ten >= .01; ten = Number((ten / 10).toPrecision(1))) for (const n of [5, 2, 1]) {
+    const tick = Number((n * ten).toPrecision(1)), room = x(ticks[0]!) - x(tick)
+    if (tick < end && room >= em * (ticks.length > 1 ? 3.4 : 3.8) && x(tick) - x(0) >= em * 2.4) ticks.unshift(tick)
   }
-  ticks.push(end)
-  return { x, usd: (px: number) => clamp((px - left) / (width - left - right), 0, 1) ** 2 * end, arcs, half, ball, ticks, ground, row, height, dot,
+  ticks.unshift(0)
+  return { x, usd: (px: number) => clamp((px - left) / (width - left - right), 0, 1) ** 2 * end, arcs, half, halfAt, halfWords, beyondWords, beyondRow: row + (rows - 1) * em * 1.5, ball, ticks, ground, row, height, dot,
     dots: cells.map(cell => cell && { x: clamp(cell.column * wide, dot, width - dot), y: ground + dot + 6 + cell.row * gap }) }
 }
