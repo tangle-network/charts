@@ -50,7 +50,7 @@ it('lets a reader carry on from the last try, and starts over', () => {
   expect(left).toBe(tangles(recorded.stops, last.order).length)
   for (let move = 0; rings().length && move < 50; move++) {
     fireEvent.keyDown(rings()[0]!, { key: 'Enter' })
-    const now = Number(/([\d.]+) km/.exec(document.querySelector('.ov-play-lead')!.textContent!)![1])
+    const now = Number(/([\d.]+)\skm/.exec(document.querySelector('.ov-play-lead')!.textContent!)![1])
     expect(now).toBeLessThan(score + .05)
     score = now
   }
