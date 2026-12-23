@@ -1,3 +1,7 @@
+## 4.0.68
+
+- `CostThrows` always has room for the limit it opens on, so a $20 limit beside plays that cost $2 stands at $20 and can still be raised. A limit typed past the axis widens it.
+
 ## 4.0.67
 
 - `GoalRiver` and `CostThrows` set one running play beside its owner's finished ones: how many that lasted this long reached their goal, and what a spending limit would have saved and lost. Drag the handle, tap, or use the arrow keys. Under 20 finished plays they draw nothing. They load from `@tangle-network/charts/react/plays`.

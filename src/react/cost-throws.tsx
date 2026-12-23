@@ -35,10 +35,10 @@ const middle = (values: number[]) => {
   return n % 2 ? sorted[(n - 1) / 2]! : (sorted[n / 2 - 1]! + sorted[n / 2]!) / 2
 }
 
-/** The dollars the axis covers, and the handle's step on it. It never depends on the handle, or it would move under it. */
-export function costAxis(plays: readonly CostPlay[], min = 0, spent = 0) {
+/** The dollars the axis covers, and the handle's step on it. `cap` is a limit it must have room to raise. */
+export function costAxis(plays: readonly CostPlay[], min = 0, spent = 0, cap = 0) {
   const costs = plays.map(play => play.usd).sort((a, b) => a - b)
-  const end = nice(Math.max(costs[Math.floor((costs.length - 1) * .95)] ?? 0, spent * 1.5, min * 1.5, .05), [1, 1.5, 2, 3, 5, 7.5, 10])
+  const end = nice(Math.max(costs[Math.floor((costs.length - 1) * .95)] ?? 0, spent * 1.5, min * 1.5, cap * 1.5, .05), [1, 1.5, 2, 3, 5, 7.5, 10])
   return { end, step: Math.max(.01, nice(end / 60)) }
 }
 
@@ -64,7 +64,10 @@ export function costAnswer(plays: readonly CostPlay[], cap: number, spent?: numb
 export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', note }: CostThrowsProps) {
   const [ref, width, em] = useWidth<HTMLDivElement>(), [tip, setTip] = useState<Tip | null>(null), [hot, setHot] = useState(-1)
   const id = useId(), clip = id.replace(/\W/g, '')
-  const { end, step } = useMemo(() => costAxis(plays, min, spent), [plays, min, spent])
+  // The axis has room for the limit it opened on, or it would move under the handle. A limit typed past it opens it again.
+  const [reach, setReach] = useState(cap)
+  const { end, step } = useMemo(() => costAxis(plays, min, spent, reach), [plays, min, spent, reach])
+  if (cap > end) setReach(cap)
   const shape = useMemo(() => width ? layout(plays, end, width, em, spent) : null, [plays, end, width, em, spent])
   const answer = costAnswer(plays, cap, spent, noun)
   // The ring is the key to the picture's rings: it stays on the line of the word it stands beside.
