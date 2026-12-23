@@ -1,3 +1,7 @@
+## 4.0.71
+
+- A page from `charts-route-page` no longer trips a host's scan for secrets. React's list of input types read as a password.
+
 ## 4.0.70
 
 - `RouteTries` shows a route search's saved tries and lets a reader carry on where it stopped, one crossing at a time. `charts-route-page` writes it as a single HTML file that needs no network. A play that did not keep the score of every try is refused.
