@@ -14,8 +14,8 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run typecheck
-      - run: npx vitest run src/react/plays.test.tsx
       - run: npx playwright install --with-deps chromium
+      - run: npm test
       - run: npm run build && ls -la dist/react/plays*
       - run: node tests/plays.browser.mjs
         env: { PLAYS_PROOF_DIR: "${{ runner.temp }}/plays" }
