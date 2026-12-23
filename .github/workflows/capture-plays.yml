@@ -19,6 +19,8 @@ jobs:
       - run: npm run build && ls -la dist/react/plays*
       - run: node tests/plays.browser.mjs
         env: { PLAYS_PROOF_DIR: "${{ runner.temp }}/plays" }
+      - run: node tests/route-page.browser.mjs
+        env: { PLAYS_PROOF_DIR: "${{ runner.temp }}/plays" }
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: plays, path: "${{ runner.temp }}/plays" }
