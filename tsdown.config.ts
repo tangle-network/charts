@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     index: "src/index.ts",
     "react/index": "src/react/index.ts",
+    "react/plays": "src/react/plays.ts",
     "react/agent-graph/index": "src/react/agent-graph/index.ts",
     "react/agent-graph/presentation": "src/react/agent-graph/presentation.ts",
   },

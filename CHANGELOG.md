@@ -1,3 +1,7 @@
+## 4.0.67
+
+- `GoalRiver` and `CostThrows` set one running play beside its owner's finished ones: how many that lasted this long reached their goal, and what a spending limit would have saved and lost. Drag the handle, tap, or use the arrow keys. Under 20 finished plays they draw nothing. They load from `@tangle-network/charts/react/plays`.
+
 ## 4.0.66
 
 - Compare configuration trajectories and cost per run with one filterable legend, recorded sample counts and uncertainty. Static reports can show both plots without controls.
