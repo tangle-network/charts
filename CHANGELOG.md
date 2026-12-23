@@ -1,3 +1,8 @@
+## 4.0.71
+
+- During playback a message on the agent graph stays lit for about a second of the reader's time at any speed, then fades. At 300x it used to flash for a few milliseconds. Motion plays while a recording plays and stops when it is paused. Reduced motion still turns it off.
+- A graph call can be a `message`. It goes one way: its arrow keeps pointing at the agent that received it, and it never turns back as an answer.
+
 ## 4.0.70
 
 - `RouteTries` shows a route search's saved tries and lets a reader carry on where it stopped, one crossing at a time. `charts-route-page` writes it as a single HTML file that needs no network. A play that did not keep the score of every try is refused.

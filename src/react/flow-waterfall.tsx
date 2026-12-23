@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GraphPositionProvider, useGraphPositions } from './graph-position'
+import { GraphPlaybackProvider } from './graph-playback'
 import { statusMeta } from '@tangle-network/ui/run/status-meta'
 import { SegmentedControl } from '@tangle-network/ui/primitives'
 import { type FlowMarker, type FlowSpan, type FlowTrace, reportedCount, sumReportedCounts } from '../flow-trace.js'
@@ -232,6 +233,8 @@ export function FlowWaterfall({
   const limit = Math.max(dataEnd, isLive ? clockMs : 0)
   const resolution = 2 ** Math.round(Math.log2(Math.max(1, (win.endMs - win.startMs) / Math.max(200, trackPx) * 1.5)))
   const instant = position !== null || playing ? clockMs : null
+  const replaying = instant !== null
+  const replay = useMemo(() => replaying ? { playing, speed } : null, [replaying, playing, speed])
   // A disconnected snapshot can end while the run is still open. Only
   // following the full trace admits results with no verified timestamp.
   const observed = useMemo(() => instant === null ? trace : traceAt(trace, instant), [trace, instant])
@@ -462,7 +465,7 @@ export function FlowWaterfall({
         </div>)}
       </dl>}
       {(view === 'agents' || (view === 'graph' && graphPlayback)) && playback}
-      {view === 'graph' ? <div className="fw-graph"><GraphPositionProvider value={graphPositions}>{graph}</GraphPositionProvider></div> : <>
+      {view === 'graph' ? <div className="fw-graph"><GraphPlaybackProvider value={replay}><GraphPositionProvider value={graphPositions}>{graph}</GraphPositionProvider></GraphPlaybackProvider></div> : <>
       <FlowBody rows={visible} byId={byId} totalRows={rows.length} view={view} maxHeight={rowsHeight} fill={fill} onViewport={setBodyPx} collapsed={collapsed} searching={Boolean(query.trim())} query={query} matchSpan={matchSpan}
         pauses={observed.pauses} errorEnds={errorEnds} cursorLine={isLive || position !== null || playing} expandedIds={view === 'agents' ? new Set([...openFamilies, ...openSteps]) : undefined} startedAt={startedAt} holdHeight={isLive} slowestId={slowest?.id} criticalIds={criticalPath && view === 'spans' ? critical : undefined} activeId={activeId} selectedId={selection} focusId={cardAgent?.id ?? (view === 'agents' ? activeId : undefined)} clockMs={clockMs} window={win}
         trackPx={trackPx} showCursor={showCursor} markers={markers} zoomed={zoom !== null} renderIcon={renderIcon}
