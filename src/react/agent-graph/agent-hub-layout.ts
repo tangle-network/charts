@@ -18,7 +18,8 @@ export interface AgentGraphTool {
   detail?: string | null;
 }
 
-export type AgentGraphCallKind = "call" | "answer" | "needs-you" | "failed";
+/** A `message` goes one way: its arrow keeps pointing at whoever received it. A `call` comes back to its caller. */
+export type AgentGraphCallKind = "call" | "answer" | "needs-you" | "failed" | "message";
 
 /** One recorded call between two nodes ("you", an agent id or a tool id). */
 export interface AgentGraphCall {

@@ -18,11 +18,12 @@ import { ambientStyle, syncAmbient, useAttention } from "./run-ui-state";
 /** One colour per call kind, shared by edges, the legend and popover rows. */
 export const CALL_COLOR: Record<AgentGraphCallKind, string> = {
   call: "var(--brand-primary)",
+  message: "var(--brand-primary)",
   answer: `var(${statusMeta("done").token})`,
   "needs-you": `var(${statusMeta("needs-you").token})`,
   failed: `var(${statusMeta("failed").token})`,
 };
-export const CALL_LABEL: Record<AgentGraphCallKind, string> = { call: "Call", answer: "Answer", "needs-you": statusMeta("needs-you").label, failed: statusMeta("failed").label };
+export const CALL_LABEL: Record<AgentGraphCallKind, string> = { call: "Call", message: "Message", answer: "Answer", "needs-you": statusMeta("needs-you").label, failed: statusMeta("failed").label };
 
 
 export interface HubEntity {
