@@ -76,13 +76,13 @@ for (const theme of ['dark', 'light']) for (const width of [1040, 560, 358]) {
     if (tall > 30) wrong.push(`${where}: the picture moved ${Math.round(tall)}px during a drag`)
     const before = await handle.getAttribute('aria-valuenow')
     await tab.keyboard.press('ArrowLeft')
-    assert.notEqual(await handle.getAttribute('aria-valuenow'), before, where + ': a key moves the handle a drag just left')
+    if (await handle.getAttribute('aria-valuenow') === before) wrong.push(where + ': a key does not move the handle a drag just left')
   }
   if (width === 358) {
     await tab.goto('about:blank#river&at=1'); await tab.setContent(page(theme))
     const handle = tab.getByRole('slider'), plot = await tab.locator('.ov-play-plot').boundingBox(), before = await handle.textContent()
     await tab.touchscreen.tap(plot.x + plot.width * .7, plot.y + 120)
-    assert.notEqual(await handle.textContent(), before, 'a tap moves the handle')
+    if (await handle.textContent() === before) wrong.push('a tap does not move the handle')
   }
   await context.close()
 }

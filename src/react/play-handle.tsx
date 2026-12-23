@@ -67,6 +67,8 @@ export function HandlePlot({ label, min, max, value, text, spoken, x, foot, widt
   }
   const keys: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10, Home: -Infinity, End: Infinity }
   return <div className={`ov-play-plot ${className}`} style={{ height }}
+    // A press would otherwise move focus off the handle it just moved, and the arrow keys with it.
+    onMouseDown={event => event.preventDefault()}
     onPointerDown={event => {
       if (event.button !== 0 || !event.isPrimary) return
       held.current = { from: event.clientX, moving: false }
