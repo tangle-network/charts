@@ -1,0 +1,24 @@
+name: capture plays
+on:
+  push:
+    branches: [capture/play-odds]
+permissions:
+  contents: read
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run src/react/plays.test.tsx
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build && ls -la dist/react/plays*
+      - run: node tests/plays.browser.mjs
+        env: { PLAYS_PROOF_DIR: "${{ runner.temp }}/plays" }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: plays, path: "${{ runner.temp }}/plays" }
