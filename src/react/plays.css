@@ -43,6 +43,7 @@
 .ov-throw-dot[data-early] { opacity: .35; }
 .ov-throw-dot[data-gone] { fill: var(--ov-under); stroke: var(--ov-quiet); stroke-width: 1.2; }
 .ov-throw-dot[data-gone][data-won] { stroke: var(--ov-lost); stroke-width: 2; }
+.ov-throw-lost { white-space: nowrap; }
 .ov-throw-ring { display: inline-block; box-sizing: border-box; width: .65em; height: .65em; margin-inline-end: .35em; border: 2px solid var(--ov-lost); border-radius: 50%; }
 .ov-throw-half { stroke: currentColor; stroke-width: 1.5; }
 .ov-throw-trail { stroke: currentColor; stroke-width: 3; stroke-linecap: round; }

@@ -27,6 +27,7 @@ it('counts only plays that cost more than this one has, and saves down to the li
     effect: 'Stopping them there would have saved $6.', loss: 'One of them reached its goal.',
   })
   expect(costAnswer(costs(20), 18, undefined, 'budget').text).toBe('An $18 budget would have stopped 2 of the 20 plays.')
+  expect(costAnswer(costs(20), 40, 19)).toMatchObject({ text: 'A $40 limit would not have stopped the one play that got this far.', effect: null })
   expect(costAnswer(costs(20), 40, 30)).toMatchObject({ text: 'None of the 20 plays cost more than $30.', effect: null, loss: null })
 })
 

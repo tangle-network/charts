@@ -48,9 +48,10 @@ export function costAnswer(plays: readonly CostPlay[], cap: number, spent?: numb
   const over = ahead.filter(play => play.usd > cap)
   const saved = over.reduce((sum, play) => sum + play.usd - cap, 0)
   const checked = over.filter(play => play.reached != null), won = checked.filter(play => play.reached).length
-  const whose = `the ${ahead.length} ${ahead.length === 1 ? 'play' : 'plays'}${spent === undefined ? '' : ' that got this far'}`
+  const far = spent === undefined ? '' : ' that got this far', limit = `${article(money(cap))} ${money(cap)} ${noun}`
   const text = !ahead.length ? `None of the ${plays.length} plays cost more than ${money(spent!)}.`
-    : `${article(money(cap))} ${money(cap)} ${noun} would have stopped ${over.length ? over.length : 'none'} of ${whose}.`
+    : ahead.length === 1 ? `${limit} would ${over.length ? '' : 'not '}have stopped the one play${far}.`
+    : `${limit} would have stopped ${over.length || 'none'} of the ${ahead.length} plays${far}.`
   const effect = over.length ? `Stopping ${over.length === 1 ? 'it' : 'them'} there would have saved ${money(saved)}.` : null
   const loss = !checked.length ? null
     : checked.length < over.length ? `Of the ${checked.length} with a checked goal, ${word(won)} reached it.`
@@ -66,6 +67,8 @@ export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', 
   const { end, step } = useMemo(() => costAxis(plays, min, spent), [plays, min, spent])
   const shape = useMemo(() => width ? layout(plays, end, width, em, spent) : null, [plays, end, width, em, spent])
   const answer = costAnswer(plays, cap, spent, noun)
+  // The ring is the key to the picture's rings: it stays on the line of the word it stands beside.
+  const first = answer.loss?.split(' ')[0] ?? ''
   const line = shape ? shape.x(Math.min(cap, end)) : 0
   const ballLabel = useRef<SVGTextElement>(null)
   useLayoutEffect(() => {
@@ -87,7 +90,7 @@ export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', 
     data-won={play.reached || undefined} data-hot={i === hot || undefined}/>)
   return <section className="ov-plays ov-cost-throws" aria-labelledby={id}>
     <PlayAnswer width={width}><p id={id} className="ov-play-lead">{answer.text}</p>
-      {answer.effect && <p>{answer.effect}{answer.loss && <> {answer.won > 0 && <i className="ov-throw-ring" aria-hidden/>}{answer.loss}</>}</p>}</PlayAnswer>
+      {answer.effect && <p>{answer.effect}{answer.loss && <> <span className="ov-throw-lost">{answer.won > 0 && <i className="ov-throw-ring" aria-hidden/>}{first}</span>{answer.loss.slice(first.length)}</>}</p>}</PlayAnswer>
     <div ref={ref} className="ov-play-size">{shape && <HandlePlot className="ov-throws" label={`${noun[0]!.toUpperCase()}${noun.slice(1)} in dollars`} min={lowest} max={end} value={cap}
       text={money(cap)} spoken={[answer.text, answer.effect, answer.loss].filter(Boolean).join(' ')} x={line} foot={shape.ground} width={width} height={shape.height}
       onMove={px => ask(shape.usd(px))} onStep={by}
@@ -160,7 +163,7 @@ function layout(plays: readonly CostPlay[], end: number, width: number, em: numb
   const typical = ahead.length >= 5 ? middle(ahead.map(play => play.usd)) : null
   const half = typical !== null && typical <= end ? typical : null
   const beyond = plays.filter(play => play.usd > end).length, halfWords = half !== null && `Half of them cost under ${money(half)}`
-  const beyondWords = beyond > 0 && `${beyond} past ${money(end)}`
+  const beyondWords = beyond > 0 && `${beyond} cost over ${money(end)}`
   // Generous letters, so two notes that might meet take a row each.
   const letters = (words: string | false) => words ? words.length * em * .56 : 0
   const halfAt = half === null ? 0 : Math.max(0, Math.min(x(half) + 8, width - letters(halfWords)))
