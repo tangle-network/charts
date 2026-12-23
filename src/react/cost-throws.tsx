@@ -35,10 +35,10 @@ const middle = (values: number[]) => {
   return n % 2 ? sorted[(n - 1) / 2]! : (sorted[n / 2 - 1]! + sorted[n / 2]!) / 2
 }
 
-/** The dollars the axis covers, and the handle's step on it. It never depends on the handle, or it would move under it. */
-export function costAxis(plays: readonly CostPlay[], min = 0, spent = 0) {
+/** The dollars the axis covers, and the handle's step on it. `cap` is a limit it must have room to raise. */
+export function costAxis(plays: readonly CostPlay[], min = 0, spent = 0, cap = 0) {
   const costs = plays.map(play => play.usd).sort((a, b) => a - b)
-  const end = nice(Math.max(costs[Math.floor((costs.length - 1) * .95)] ?? 0, spent * 1.5, min * 1.5, .05), [1, 1.5, 2, 3, 5, 7.5, 10])
+  const end = nice(Math.max(costs[Math.floor((costs.length - 1) * .95)] ?? 0, spent * 1.5, min * 1.5, cap * 1.5, .05), [1, 1.5, 2, 3, 5, 7.5, 10])
   return { end, step: Math.max(.01, nice(end / 60)) }
 }
 
@@ -64,11 +64,12 @@ export function costAnswer(plays: readonly CostPlay[], cap: number, spent?: numb
 export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', note }: CostThrowsProps) {
   const [ref, width, em] = useWidth<HTMLDivElement>(), [tip, setTip] = useState<Tip | null>(null), [hot, setHot] = useState(-1)
   const id = useId(), clip = id.replace(/\W/g, '')
-  const { end, step } = useMemo(() => costAxis(plays, min, spent), [plays, min, spent])
+  // The axis has room for the limit it opened on, or it would move under the handle. A limit typed past it opens it again.
+  const [reach, setReach] = useState(cap)
+  const { end, step } = useMemo(() => costAxis(plays, min, spent, reach), [plays, min, spent, reach])
+  if (cap > end) setReach(cap)
   const shape = useMemo(() => width ? layout(plays, end, width, em, spent) : null, [plays, end, width, em, spent])
   const answer = costAnswer(plays, cap, spent, noun)
-  // The ring is the key to the picture's rings: it stays on the line of the word it stands beside.
-  const first = answer.loss?.split(' ')[0] ?? ''
   const line = shape ? shape.x(Math.min(cap, end)) : 0
   const ballLabel = useRef<SVGTextElement>(null)
   useLayoutEffect(() => {
@@ -89,8 +90,7 @@ export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', 
   const arcs = shape && plays.map((play, i) => <path key={i} d={shape.arcs[i]} pathLength={1} data-early={early(play) || undefined}
     data-won={play.reached || undefined} data-hot={i === hot || undefined}/>)
   return <section className="ov-plays ov-cost-throws" aria-labelledby={id}>
-    <PlayAnswer width={width}><p id={id} className="ov-play-lead">{answer.text}</p>
-      {answer.effect && <p>{answer.effect}{answer.loss && <> <span className="ov-throw-lost">{answer.won > 0 && <i className="ov-throw-ring" aria-hidden/>}{first}</span>{answer.loss.slice(first.length)}</>}</p>}</PlayAnswer>
+    <PlayAnswer width={width} longest={<Answer {...costAnswer(plays, lowest, spent, noun)}/>}><Answer id={id} {...answer}/></PlayAnswer>
     <div ref={ref} className="ov-play-size">{shape && <HandlePlot className="ov-throws" label={`${noun[0]!.toUpperCase()}${noun.slice(1)} in dollars`} min={lowest} max={end} value={cap}
       text={money(cap)} spoken={[answer.text, answer.effect, answer.loss].filter(Boolean).join(' ')} x={line} foot={shape.ground} width={width} height={shape.height}
       onMove={px => ask(shape.usd(px))} onStep={by}
@@ -136,6 +136,13 @@ export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', 
         return <tr key={tick}><th>{money(tick)}</th><td>{row.stopped} of {row.ahead}</td><td>{money(row.saved)}</td><td>{row.won}</td></tr>
       })}</tbody></table></div>
   </section>
+}
+
+function Answer({ id, text, effect, loss, won }: { id?: string } & ReturnType<typeof costAnswer>) {
+  // The ring is the key to the picture's rings: it stays on the line of the word it stands beside.
+  const first = loss?.split(' ')[0] ?? ''
+  return <><p id={id} className="ov-play-lead">{text}</p>
+    {effect && <p>{effect}{loss && <> <span className="ov-throw-lost">{won > 0 && <i className="ov-throw-ring" aria-hidden/>}{first}</span>{loss.slice(first.length)}</>}</p>}</>
 }
 
 /** A square root gives the many cheap plays room beside the few dear ones. */

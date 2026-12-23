@@ -48,7 +48,7 @@ const faults = () => {
 }
 const cases = {
   river: 'river&at=1', 'river-few': 'river&n=20&at=.2', 'river-many': 'river&n=200&at=.7', 'river-none': 'river&same&lost&n=24&at=2', 'river-old': 'river&at=9',
-  cost: 'spent=9.4&min=15&cap=15', 'cost-early': 'spent=.3&min=5&cap=10', 'cost-late': 'spent=70&min=90&cap=100', 'cost-all': 'n=140&cap=20', 'cost-same': 'same&n=180&cap=.01', 'cost-few': 'n=20&spent=2&min=10&cap=20',
+  cost: 'spent=9.4&min=15&cap=15', 'cost-early': 'spent=.3&min=5&cap=10', 'cost-late': 'spent=70&min=90&cap=100', 'cost-all': 'n=140&cap=20', 'cost-same': 'same&n=180&cap=.01', 'cost-room': 'cap=400&min=1', 'cost-few': 'n=20&spent=2&min=10&cap=20',
 }
 const browser = await chromium.launch(), wrong = []
 for (const theme of ['dark', 'light']) for (const width of [1040, 560, 358]) {
