@@ -118,7 +118,7 @@ export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', 
         {plays.map((play, i) => shape.dots[i] && <circle key={i} className="ov-throw-dot" cx={shape.dots[i]!.x} cy={shape.dots[i]!.y} r={shape.dot}
           data-gone={play.usd > cap || undefined} data-won={play.reached || undefined} data-early={early(play) || undefined}/>)}
         {shape.half !== null && <>
-          {spent === undefined && <path className="ov-throw-half" d={`M${shape.x(0)} ${shape.row - em * .7}v5H${shape.x(shape.half)}v-5`}/>}
+          {shape.bracket && <path className="ov-throw-half" d={`M${shape.x(0)} ${shape.row - em * .7}v5H${shape.x(shape.half)}v-5`}/>}
           {shape.ball && <path className="ov-throw-aim" d={shape.ball.aim}/>}
           <text y={shape.row} x={shape.halfAt}>{shape.halfWords}</text></>}
         {shape.beyondWords && <text y={shape.beyondRow} x={width} textAnchor="end">{shape.beyondWords}</text>}
@@ -173,7 +173,9 @@ function layout(plays: readonly CostPlay[], end: number, width: number, em: numb
   const beyondWords = beyond > 0 && `${beyond} cost over ${money(end)}`
   // Generous letters, so two notes that might meet take a row each.
   const letters = (words: string | false) => words ? words.length * em * .56 : 0
-  const halfAt = half === null ? 0 : Math.max(0, Math.min(x(half) + 8, width - letters(halfWords)))
+  // The bracket needs its words past its end. Without that room the words stand alone, under the middle play.
+  const bracket = half !== null && spent === undefined && x(half) + 8 + letters(halfWords) <= width
+  const halfAt = half === null ? 0 : bracket ? x(half) + 8 : clamp(x(half) - letters(halfWords) / 2, 0, Math.max(0, width - letters(halfWords)))
   const rows = halfWords && beyondWords && halfAt + letters(halfWords) + 16 > width - letters(beyondWords) ? 2 : 1
   const row = ground + deep + em * 1.7, height = Math.round(row + em * (rows * 1.5 + .5))
   let ball: { x: number; y: number; trail: string; aim: string } | null = null
@@ -188,6 +190,6 @@ function layout(plays: readonly CostPlay[], end: number, width: number, em: numb
     if (tick < end && room >= em * (ticks.length > 1 ? 3.4 : 3.8) && x(tick) - x(0) >= em * 2.4) ticks.unshift(tick)
   }
   ticks.unshift(0)
-  return { x, usd: (px: number) => clamp((px - left) / (width - left - right), 0, 1) ** 2 * end, arcs, half, halfAt, halfWords, beyondWords, beyondRow: row + (rows - 1) * em * 1.5, ball, ticks, ground, row, height, dot,
+  return { x, usd: (px: number) => clamp((px - left) / (width - left - right), 0, 1) ** 2 * end, arcs, half, bracket, halfAt, halfWords, beyondWords, beyondRow: row + (rows - 1) * em * 1.5, ball, ticks, ground, row, height, dot,
     dots: cells.map(cell => cell && { x: clamp(cell.column * wide, dot, width - dot), y: ground + dot + 6 + cell.row * gap }) }
 }
