@@ -70,8 +70,6 @@ export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', 
   if (cap > end) setReach(cap)
   const shape = useMemo(() => width ? layout(plays, end, width, em, spent) : null, [plays, end, width, em, spent])
   const answer = costAnswer(plays, cap, spent, noun)
-  // The ring is the key to the picture's rings: it stays on the line of the word it stands beside.
-  const first = answer.loss?.split(' ')[0] ?? ''
   const line = shape ? shape.x(Math.min(cap, end)) : 0
   const ballLabel = useRef<SVGTextElement>(null)
   useLayoutEffect(() => {
@@ -92,8 +90,7 @@ export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', 
   const arcs = shape && plays.map((play, i) => <path key={i} d={shape.arcs[i]} pathLength={1} data-early={early(play) || undefined}
     data-won={play.reached || undefined} data-hot={i === hot || undefined}/>)
   return <section className="ov-plays ov-cost-throws" aria-labelledby={id}>
-    <PlayAnswer width={width}><p id={id} className="ov-play-lead">{answer.text}</p>
-      {answer.effect && <p>{answer.effect}{answer.loss && <> <span className="ov-throw-lost">{answer.won > 0 && <i className="ov-throw-ring" aria-hidden/>}{first}</span>{answer.loss.slice(first.length)}</>}</p>}</PlayAnswer>
+    <PlayAnswer width={width} longest={<Answer {...costAnswer(plays, lowest, spent, noun)}/>}><Answer id={id} {...answer}/></PlayAnswer>
     <div ref={ref} className="ov-play-size">{shape && <HandlePlot className="ov-throws" label={`${noun[0]!.toUpperCase()}${noun.slice(1)} in dollars`} min={lowest} max={end} value={cap}
       text={money(cap)} spoken={[answer.text, answer.effect, answer.loss].filter(Boolean).join(' ')} x={line} foot={shape.ground} width={width} height={shape.height}
       onMove={px => ask(shape.usd(px))} onStep={by}
@@ -139,6 +136,13 @@ export function CostThrows({ plays, cap, onCap, min = 0, spent, noun = 'limit', 
         return <tr key={tick}><th>{money(tick)}</th><td>{row.stopped} of {row.ahead}</td><td>{money(row.saved)}</td><td>{row.won}</td></tr>
       })}</tbody></table></div>
   </section>
+}
+
+function Answer({ id, text, effect, loss, won }: { id?: string } & ReturnType<typeof costAnswer>) {
+  // The ring is the key to the picture's rings: it stays on the line of the word it stands beside.
+  const first = loss?.split(' ')[0] ?? ''
+  return <><p id={id} className="ov-play-lead">{text}</p>
+    {effect && <p>{effect}{loss && <> <span className="ov-throw-lost">{won > 0 && <i className="ov-throw-ring" aria-hidden/>}{first}</span>{loss.slice(first.length)}</>}</p>}</>
 }
 
 /** A square root gives the many cheap plays room beside the few dear ones. */
