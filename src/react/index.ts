@@ -55,3 +55,9 @@ export type { FlowComparisonProps, FlowComparisonGroup, FlowComparisonLink } fro
 
 export { BenchmarkComparison } from './benchmark-comparison.js'
 export type { BenchmarkComparisonProps, BenchmarkRow } from './benchmark-comparison.js'
+
+export { GoalRiver, goalAnswer } from './goal-river.js'
+export type { GoalPlay, GoalRiverProps } from './goal-river.js'
+export { CostThrows, costAnswer } from './cost-throws.js'
+export type { CostPlay, CostThrowsProps } from './cost-throws.js'
+export { MIN_PLAYS } from './play-handle.js'
