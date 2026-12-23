@@ -34,11 +34,13 @@ const faults = () => {
   const box = node => node.getBoundingClientRect(), found = [], plot = document.querySelector('.ov-play-plot'), all = box(plot)
   const texts = [...plot.querySelectorAll('text')].filter(node => node.textContent && getComputedStyle(node).display !== 'none')
   const line = box(plot.querySelector('.ov-play-line')), handle = box(plot.querySelector('.ov-play-handle'))
+  const mark = plot.querySelector('.ov-throw-half')
   const meet = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 3 && b.top < a.bottom - 3
   texts.forEach((a, i) => {
     const at = box(a)
     if (at.left < all.left - 1 || at.right > all.right + 1 || at.bottom > all.bottom + 2) found.push('outside: ' + a.textContent)
     if (meet(at, line)) found.push('crossed: ' + a.textContent)
+    if (mark && box(mark).right > at.left && box(mark).left < at.right && box(mark).top < at.bottom && box(mark).bottom > at.top) found.push('a line through: ' + a.textContent)
     if (meet(at, handle)) found.push('under the handle: ' + a.textContent)
     for (const b of texts.slice(i + 1)) if (meet(at, box(b))) found.push(a.textContent + ' over ' + b.textContent)
   })
