@@ -73,3 +73,14 @@ it('asks for a limit without going under the lowest one, and leaves the change t
   for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'Home', 'End']) fireEvent.keyDown(handle, { key })
   expect(asked).toEqual([8, 9, 8, 7.5, 50])
 })
+
+it('has room for the limit it opens on and for one typed past the axis, and never moves under a drag', () => {
+  const cheap = costs(40).map(play => ({ ...play, usd: play.usd / 20 }))
+  const { getByRole, rerender } = render(<CostThrows plays={cheap} cap={20} onCap={() => {}}/>)
+  const top = () => Number(getByRole('slider').getAttribute('aria-valuemax'))
+  expect(top()).toBe(30)
+  rerender(<CostThrows plays={cheap} cap={30} onCap={() => {}}/>)
+  expect(top()).toBe(30)
+  rerender(<CostThrows plays={cheap} cap={60} onCap={() => {}}/>)
+  expect(top()).toBe(100)
+})
