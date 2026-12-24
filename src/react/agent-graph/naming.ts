@@ -103,6 +103,38 @@ export function toolLabel(text: string): string {
     .replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g, (word) => humanizeIdentifier(word, "lower"));
 }
 
+/** How many of the words fit, broken between words. */
+function wordsThatFit(words: readonly string[], room: number, lines: number): number {
+  let line = 1, used = 0;
+  for (const [index, word] of words.entries()) {
+    const next = used ? used + 1 + word.length : word.length;
+    if (used && next > room) {
+      if (++line > lines) return index;
+      used = word.length;
+    } else used = next;
+  }
+  return words.length;
+}
+
+/** Names as they read in `lines` lines of about `room` characters. Names that would be cut to the same words drop what they
+ *  share, so "Write the guide: harbour" and "Write the guide: canal" read "…harbour" and "…canal". The rest stay as they are. */
+export function distinctNames(names: readonly string[], room: number, lines: number): string[] {
+  const split = names.map(name => name.trim().split(/\s+/));
+  const alike = new Map<string, number[]>();
+  for (const [index, parts] of split.entries()) {
+    const seen = parts.slice(0, wordsThatFit(parts, room, lines)).join(" ");
+    alike.set(seen, [...alike.get(seen) ?? [], index]);
+  }
+  const shown = [...names];
+  for (const group of alike.values()) if (new Set(group.map(index => names[index])).size > 1) {
+    const first = split[group[0]!]!;
+    let shared = 0;
+    while (shared < first.length && group.every(index => split[index]![shared] === first[shared])) shared++;
+    for (const index of group) if (split[index]!.length > shared) shown[index] = "…" + split[index]!.slice(shared).join(" ");
+  }
+  return shown;
+}
+
 /** A model slug without its provider prefix (`anthropic/claude-sonnet-5` →
  *  `claude-sonnet-5`) — the vendor is noise on a card whose width is the scarce
  *  resource, and the full slug stays in the node's config for the detail view. */
