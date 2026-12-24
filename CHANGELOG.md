@@ -1,3 +1,7 @@
+## 4.0.73
+
+- A page from `charts-route-page` no longer trips a host's scan for secrets. React's list of input types read as a password.
+
 ## 4.0.72
 
 - On a crowded agent graph a long name takes two lines where it used to be cut to one. Names that would still be cut to the same words show the part that differs. Hover or open an agent for its full name.
