@@ -64,6 +64,10 @@ export interface HubNodeProps {
   external?: boolean;
   describedBy?: string;
   parentLabel?: string;
+  /** The name as it is drawn, when the full one would be cut to the same words as another. */
+  name?: string;
+  /** The caption has one line at most. */
+  compact?: boolean;
   shortCaption?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
   onOpen: (element: HTMLButtonElement) => void;
@@ -71,7 +75,7 @@ export interface HubNodeProps {
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-export function HubNode({ entity, now, describedBy, parentLabel, shortCaption, x, y, tile, dimmed, selected, external, buttonRef, onOpen, onHover, onKeyDown }: HubNodeProps) {
+export function HubNode({ entity, now, describedBy, parentLabel, name = entity.label, compact, shortCaption, x, y, tile, dimmed, selected, external, buttonRef, onOpen, onHover, onKeyDown }: HubNodeProps) {
   const attentionRef = useRef<HTMLButtonElement>(null);
   useAttention(attentionRef, entity.status ?? "unknown");
   const attention = entity.status === "needs-you" || entity.status === "failed";
@@ -85,6 +89,8 @@ export function HubNode({ entity, now, describedBy, parentLabel, shortCaption, x
   );
   const work = entity.agent && sub && sub === recordedWork(entity.agent);
   const duration = shortCaption && work ? fmtDuration(entity.agent?.durationMs) : undefined;
+  // One line has no room for both the time and the step. The title and the card keep the time.
+  const step = compact && !entity.quiet && entity.status === "running" ? entity.agent?.events?.at(-1)?.label.trim() : undefined;
   const price = entity.agent?.costBasis ? knownCost(entity.agent) : undefined;
   const caption = sub ? toolLabel(sub) : undefined;
   const label = [
@@ -118,15 +124,17 @@ export function HubNode({ entity, now, describedBy, parentLabel, shortCaption, x
         <StatusBadge status={entity.status} quiet={entity.quiet} />
       </span>
       {/* Names and subtitles clamp to two lines; each title holds the whole text shown (and the raw subtitle when it was renamed). */}
+      <span className="ag-label">
       <span className="ag-name" title={entity.label}>
-        {entity.label}{parentLabel && <span className="ag-from"> · from {parentLabel}</span>}
+        {name}{parentLabel && <span className="ag-from"> · from {parentLabel}</span>}
       </span>
       {(caption || price) && <span className={price ? "ag-sub ag-priced" : "ag-sub"} data-work={work || undefined}
         style={entity.status === "needs-you" ? { color: tone } : entity.quiet ? { color: "var(--surface-warning-text)" } : undefined}
         title={!caption || caption === sub ? sub : `${caption} (${sub})`}>
-        {caption && <span className="ag-caption">{duration ?? caption}</span>}
+        {caption && <span className="ag-caption">{duration ?? (step ? toolLabel(step) : caption)}</span>}
         {price && <span className="ag-node-price">{price}</span>}
       </span>}
+      </span>
     </button>
   );
 }

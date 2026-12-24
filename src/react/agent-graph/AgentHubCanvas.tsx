@@ -5,6 +5,7 @@ import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject,
 import type { AgentGraphEdge, AgentGraphNode } from "./agent-graph-layout";
 import { latestAction, recordedWork, useAgentHighlight } from "./agent-graph-parts";
 import { useAgentInspector } from "./agent-inspector";
+import { distinctNames } from "./naming";
 import { useGraphScroll } from "../graph-position";
 import { REPLAY_CALL_MS, REPLAY_FADE_MS, useGraphPlayback } from "../graph-playback";
 import { AGENT_HUB_CSS } from "./agent-hub-css";
@@ -127,6 +128,12 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const { w, h, scale, list, metrics, nameWidth, compact, wrapName, namesOnly, naturalHeight } = useMemo(
     () => hubFrame(layout, width, height), [layout, width, height],
   );
+
+  // About 7.4px a letter at the name's size and weight.
+  const names = useMemo(() => {
+    const shown = distinctNames(nodes.map(node => node.label), Math.floor(nameWidth / 7.4), namesOnly ? 1 : 2);
+    return new Map(nodes.map((node, index) => [node.id, shown[index]]));
+  }, [nodes, nameWidth, namesOnly]);
 
   const entities = useMemo(() => {
     const map = new Map<string, HubEntity>();
@@ -346,7 +353,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
             const { x, y } = at(p.id);
             const tile = p.kind === "hub" ? metrics.hubTile : p.kind === "you" ? metrics.tile - 8 : metrics.tile;
             return <HubNode key={p.id} now={now} entity={entity} describedBy={hovered?.id === p.id ? detailsId : undefined} x={x} y={y} tile={tile} dimmed={Boolean(lit ? entity.agent && !lit.has(p.id) : related && !related.has(p.id))}
-              shortCaption={compact && nameWidth < 164}
+              name={names.get(p.id)} compact={compact} shortCaption={compact && nameWidth < 164}
               external={external && !!entity.agent} selected={(external && entity.agent ? selectedId : open) === p.id} buttonRef={buttonRef(p.id)}
               onOpen={element => openNode(p.id, element)} onHover={(on) => setHover((prev) => (on ? p.id : prev === p.id ? null : prev))} onKeyDown={keydown(p.id)} />;
           })}

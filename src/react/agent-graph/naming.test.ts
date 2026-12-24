@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  distinctNames,
   actionPathLabel,
   humanizeIdentifier,
   parseActionPath,
@@ -107,5 +108,21 @@ describe("actionPathLabel", () => {
 
   it("shows an unsplittable value verbatim rather than inventing structure", () => {
     expect(actionPathLabel("github")).toBe("github");
+  });
+});
+
+describe("distinctNames", () => {
+  it("shows the part that differs when names would be cut to the same words", () => {
+    expect(distinctNames(["Write the guide: harbour", "Write the guide: canal", "Lead"], 16, 1)).toEqual(["…harbour", "…canal", "Lead"]);
+  });
+
+  it("leaves names alone when what fits already tells them apart", () => {
+    const names = ["Write the guide: harbour", "Write the guide: canal"];
+    expect(distinctNames(names, 16, 2)).toEqual(names);
+  });
+
+  it("keeps a name that is the start of another, and names that are the same", () => {
+    expect(distinctNames(["Check the old maps", "Check the old maps again"], 10, 1)).toEqual(["Check the old maps", "…again"]);
+    expect(distinctNames(["Check the old maps", "Check the old maps"], 10, 1)).toEqual(["Check the old maps", "Check the old maps"]);
   });
 });
