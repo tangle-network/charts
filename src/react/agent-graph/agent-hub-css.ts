@@ -64,11 +64,15 @@ export const AGENT_HUB_CSS = `
 .ag-stage:not([data-density="full"]) .ag-priced[data-work] .ag-caption,
 .ag-stage:not([data-density="full"]) .ag-priced:not([data-work]) .ag-caption + .ag-node-price,
 .ag-stage[data-density="names"] .ag-sub { display: none; }
-.ag-stage:is([data-density="names"], [data-density="compact"]) .ag-name, .ag-stage:not([data-density="full"]) .ag-sub { -webkit-line-clamp: 1; }
+.ag-stage[data-density="names"] .ag-name, .ag-stage:not([data-density="full"]) .ag-sub { -webkit-line-clamp: 1; }
+/* A short row has room for two lines: a long name takes both, and a name on one line keeps its caption. */
+.ag-label { display: contents; }
+.ag-stage[data-density="compact"] .ag-label { display: flex; flex-direction: column; align-items: center; max-width: 100%; max-height: 46px; overflow: hidden; }
+.ag-stage[data-density="compact"] .ag-label > * { flex-shrink: 0; }
 .ag-canvas :is(.ag-name,.ag-sub) { background: var(--bg-root); padding-inline: 3px; }
 .ag-chip[aria-pressed="true"] { background: color-mix(in oklab, currentColor 14%, transparent); border-color: currentColor; }
 .ag-node-tool .ag-name { max-width: min(132px, var(--ag-label-w, 176px)); }
-.ag-sub, .ag-node-tool .ag-name { font-size: 12px; font-weight: 400; color: var(--ag-muted); } .ag-canvas .ag-sub { font-size: 13px; line-height: 17px; }
+.ag-sub, .ag-node-tool .ag-name { font-size: 12px; font-weight: 400; color: var(--ag-muted); } .ag-canvas .ag-sub { font-size: 13px; line-height: 17px; } .ag-stage[data-density="compact"] .ag-sub { padding-inline: 0; }
 .ag-badge { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; background: var(--ag-surface); border-radius: var(--radius-pill); box-shadow: 0 0 0 2px var(--ag-surface); }
 .ag-root [data-activity="quiet"] .ag-running-dot { animation: none !important; }
 .ag-running-dot { display: inline-block; flex-shrink: 0; width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--surface-info-text); animation: tangle-breathe var(--motion-ambient) infinite; }

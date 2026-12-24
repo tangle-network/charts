@@ -1,6 +1,16 @@
-## 4.0.71
+## 4.0.73
 
 - A page from `charts-route-page` no longer trips a host's scan for secrets. React's list of input types read as a password.
+
+## 4.0.72
+
+- On a crowded agent graph a long name takes two lines where it used to be cut to one. Names that would still be cut to the same words show the part that differs. Hover or open an agent for its full name.
+- In a short row the line under a running agent's name says what it is doing. It used to spend that line on the time.
+
+## 4.0.71
+
+- During playback a message on the agent graph stays lit for about a second of the reader's time at any speed, then fades. At 300x it used to flash for a few milliseconds. Motion plays while a recording plays and stops when it is paused. Reduced motion still turns it off.
+- A graph call can be a `message`. It goes one way: its arrow keeps pointing at the agent that received it, and it never turns back as an answer.
 
 ## 4.0.70
 

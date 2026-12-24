@@ -5,7 +5,9 @@ import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject,
 import type { AgentGraphEdge, AgentGraphNode } from "./agent-graph-layout";
 import { latestAction, recordedWork, useAgentHighlight } from "./agent-graph-parts";
 import { useAgentInspector } from "./agent-inspector";
+import { distinctNames } from "./naming";
 import { useGraphScroll } from "../graph-position";
+import { REPLAY_CALL_MS, REPLAY_FADE_MS, useGraphPlayback } from "../graph-playback";
 import { AGENT_HUB_CSS } from "./agent-hub-css";
 import {
   type AgentGraphCall, type AgentGraphTool, hubFrame, layoutHub, orthogonalPath, YOU_ID,
@@ -53,12 +55,15 @@ function useCanvasBox(ref: RefObject<HTMLElement | null>) {
   return box;
 }
 
-function CallStroke({ call, d, length, now, forward, animate }: { call: AgentGraphCall; d: string; length: number; now: number; forward: boolean; animate: boolean }) {
+/** `speed` is the recorded time that passes per ms of the reader's; `hold` is the recorded time a replayed call stays lit. */
+function CallStroke({ call, d, length, now, forward, animate, speed, hold }: { call: AgentGraphCall; d: string; length: number; now: number; forward: boolean; animate: boolean; speed: number; hold: number }) {
   const ref = useRef<SVGPathElement>(null);
   const routeRef = useRef<SVGPathElement>(null);
   const [chevron, setChevron] = useState<{ x: number; y: number; angle: number; travel: number; decay: number }>();
   const end = call.durationMs == null ? Infinity : call.startedAt + call.durationMs;
-  const returning = now >= end;
+  // Played fast, a call can start and end between two paints. Show it going out before it comes back.
+  const heldUntil = call.startedAt + hold, held = now < heldUntil;
+  const returning = now >= end && !held && call.kind !== "message";
   useLayoutEffect(() => {
     const path = routeRef.current;
     if (!path) return;
@@ -70,18 +75,19 @@ function CallStroke({ call, d, length, now, forward, animate }: { call: AgentGra
     const el = ref.current;
     const duration = chevron?.travel;
     if (!el || !animate || call.kind === "failed" || !duration) return;
-    const age = now - (returning ? end : call.startedAt);
+    const age = (now - (returning ? Math.max(end, heldUntil) : call.startedAt)) / speed;
     if (age > duration) return;
-    const reverse = forward === returning;
-    const animation = el.animate([{ strokeDashoffset: reverse ? -length : 24, opacity: .35 }, { strokeDashoffset: reverse ? 24 : -length, opacity: .35 }], { duration, easing: "linear" });
+    const reverse = forward === returning, opacity = hold ? 1 : .35;
+    const animation = el.animate([{ strokeDashoffset: reverse ? -length : 24, opacity }, { strokeDashoffset: reverse ? 24 : -length, opacity }], { duration, easing: "linear" });
     animation.currentTime = Math.max(0, age);
     return () => animation.cancel();
   }, [call.id, returning, animate, length, forward, chevron?.travel]);
-  const age = Math.max(0, now - end);
-  const tint = returning ? Math.max(0, .55 * (1 - age / (chevron?.decay || 1))) : .55;
-  return <g data-call-id={call.id} data-direction={forward !== returning ? "forward" : "return"} style={{ stroke: CALL_COLOR[call.kind] }}>
+  const settled = now >= end && !held;
+  const fade = Math.max(chevron?.decay || 1, hold ? REPLAY_FADE_MS * speed : 0);
+  const tint = settled ? Math.max(0, .55 * (1 - (now - Math.max(end, heldUntil)) / fade)) : held ? .75 : .55;
+  return <g data-call-id={call.id} data-direction={forward !== returning ? "forward" : "return"} data-held={held || undefined} style={{ stroke: CALL_COLOR[call.kind] }}>
     <path ref={routeRef} d={d} className="ag-edge-live" opacity={tint} />
-    {chevron && <path data-call-arrow opacity={returning ? tint / .55 : 1} d="M-3,-3 L1,0 L-3,3" fill="none" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" transform={`translate(${chevron.x},${chevron.y}) rotate(${chevron.angle})`} />}
+    {chevron && <path data-call-arrow opacity={settled ? tint / .55 : 1} d="M-3,-3 L1,0 L-3,3" fill="none" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" transform={`translate(${chevron.x},${chevron.y}) rotate(${chevron.angle})`} />}
     {animate && <path ref={ref} d={d} className="ag-flow" strokeDasharray={`24 ${length}`} opacity={0} />}
   </g>;
 }
@@ -98,7 +104,9 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const { handlers, hovered, detailsId, inspector } = useAgentInspector(wrap, nodes, open !== null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const buttonRef = (id: string) => (element: HTMLButtonElement | null) => { if (element) buttons.current.set(id, element); else buttons.current.delete(id); };
-  const historical = !props.live && nowProp != null;
+  const playback = useGraphPlayback();
+  const speed = playback?.speed ?? 1, hold = playback ? REPLAY_CALL_MS * speed : 0;
+  const historical = !props.live && nowProp != null && !playback?.playing;
   const animate = useMotionAllowed() && !historical;
   const visibleCalls = useMemo(() => calls.every(c => c.startedAt <= now)
     ? calls : calls.filter(c => c.startedAt <= now), [calls, now]);
@@ -111,7 +119,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const callSummaries = useMemo(() => {
     const summaries = { call: new Map<string, AgentGraphCall>(), answer: new Map<string, AgentGraphCall>(), "needs-you": new Map<string, AgentGraphCall>() };
     for (const call of visibleCalls) if (call.kind !== "failed") {
-      const bucket = summaries[call.kind], id = call.kind === "call" ? call.to : call.from;
+      const bucket = summaries[call.kind === "message" ? "call" : call.kind], id = call.kind === "call" || call.kind === "message" ? call.to : call.from;
       if (!bucket.has(id) || bucket.get(id)!.startedAt < call.startedAt) bucket.set(id, call);
     }
     return summaries;
@@ -120,6 +128,12 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const { w, h, scale, list, metrics, nameWidth, compact, wrapName, namesOnly, naturalHeight } = useMemo(
     () => hubFrame(layout, width, height), [layout, width, height],
   );
+
+  // About 7.4px a letter at the name's size and weight.
+  const names = useMemo(() => {
+    const shown = distinctNames(nodes.map(node => node.label), Math.floor(nameWidth / 7.4), namesOnly ? 1 : 2);
+    return new Map(nodes.map((node, index) => [node.id, shown[index]]));
+  }, [nodes, nameWidth, namesOnly]);
 
   const entities = useMemo(() => {
     const map = new Map<string, HubEntity>();
@@ -181,13 +195,16 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   }, [layout, metrics, list, width, nameWidth]);
   const at = (id: string) => positions.get(id)!;
 
-  const edgeState = (from: string, to: string) => {
-    let latest: AgentGraphCall | undefined;
+  /** The link's latest call, over the one it answers while a replay still holds that lit. */
+  const edgeCalls = (from: string, to: string) => {
+    let out: AgentGraphCall | undefined, back: AgentGraphCall | undefined;
     for (const c of visibleCalls) {
-      if ((c.from === from && c.to === to) || (c.from === to && c.to === from)) if (!latest || c.startedAt > latest.startedAt) latest = c;
+      if (c.from === from && c.to === to) { if (!out || c.startedAt > out.startedAt) out = c; }
+      else if (c.from === to && c.to === from && (!back || c.startedAt > back.startedAt)) back = c;
     }
-    if (!latest) return undefined;
-    return latest;
+    if (!out || !back) return [out ?? back].filter(call => call !== undefined);
+    const [latest, prior] = back.startedAt > out.startedAt ? [back, out] : [out, back];
+    return now < prior.startedAt + hold ? [prior, latest] : [latest];
   };
 
   const candidate = hover ?? open ?? selectedId;
@@ -215,6 +232,8 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
 
   const availableTools = tools.filter(tool => !visibleCalls.some(call => call.from === tool.id || call.to === tool.id));
   const lastMinute = visibleCalls.filter((c) => now - c.startedAt <= 60_000).length;
+  const messages = calls.length > 0 && calls.every(call => call.kind === "message");
+  const legend: AgentGraphCall["kind"][] = [...(calls.some(call => call.kind === "message") ? ["message" as const] : []), ...(messages ? [] : ["call", "answer", "needs-you", "failed"] as const)];
   const basis = nodes[0]?.costBasis;
   const comparable = nodes.every(n => n.costBasis === basis && n.costUsd != null && Number.isFinite(n.costUsd) && n.costUsd >= 0);
   const cost = comparable ? nodes.reduce((sum, n) => sum + n.costUsd!, 0) : undefined;
@@ -296,7 +315,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
             ? <span><b>{priced}</b> of {nodes.length} priced</span>
             : <span><b>{nodes.length}</b> {nodes.length === 1 ? "agent" : "agents"}</span>}
           {props.tools !== undefined && tools.length > 0 && <span><b>{tools.length}</b> {tools.length === 1 ? "tool" : "tools"}</span>}
-          {props.calls !== undefined && lastMinute > 0 && <span><b>{lastMinute}</b> calls/min</span>}
+          {props.calls !== undefined && lastMinute > 0 && <span><b>{lastMinute}</b> {messages ? "message" : "call"}{lastMinute === 1 ? "" : "s"}/min</span>}
           {cost !== undefined && (cost > 0 || basis === "billed") && Number.isFinite(cost) && <span>
             <b>{traceAmount(cost, nodes.some(n => n.costBound === "lower") ? "lower" : undefined)}</b> {costBasisLabel(basis) || "cost"}
           </span>}
@@ -318,15 +337,13 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
           <svg className="ag-edges" width={w} height={h} aria-hidden>
             {layout.links.map((l) => {
               const { d, length } = routes.get(`${l.from}|${l.to}`)!;
-              const live = edgeState(l.from, l.to);
               const touches = l.from === focus || l.to === focus ||
                 (traced.has(l.from) && traced.has(l.to) && (parents.get(l.from) === l.to || parents.get(l.to) === l.from));
-              const forward = live ? live.from === l.from : true;
               return (
                 <g key={`${l.from}-${l.to}`} className={!related ? undefined : touches ? "ag-traced" : "ag-dimmed"}>
                   {touches && <path d={d} className="ag-trace-halo" />}
                   <path d={d} className="ag-edge" />
-                  {live && <CallStroke call={live} d={d} length={length} now={now} forward={forward} animate={animate} />}
+                  {edgeCalls(l.from, l.to).map(call => <CallStroke key={call.from === l.from ? "out" : "back"} call={call} d={d} length={length} now={now} forward={call.from === l.from} animate={animate} speed={speed} hold={hold} />)}
                 </g>
               );
             })}
@@ -336,7 +353,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
             const { x, y } = at(p.id);
             const tile = p.kind === "hub" ? metrics.hubTile : p.kind === "you" ? metrics.tile - 8 : metrics.tile;
             return <HubNode key={p.id} now={now} entity={entity} describedBy={hovered?.id === p.id ? detailsId : undefined} x={x} y={y} tile={tile} dimmed={Boolean(lit ? entity.agent && !lit.has(p.id) : related && !related.has(p.id))}
-              shortCaption={compact && nameWidth < 164}
+              name={names.get(p.id)} compact={compact} shortCaption={compact && nameWidth < 164}
               external={external && !!entity.agent} selected={(external && entity.agent ? selectedId : open) === p.id} buttonRef={buttonRef(p.id)}
               onOpen={element => openNode(p.id, element)} onHover={(on) => setHover((prev) => (on ? p.id : prev === p.id ? null : prev))} onKeyDown={keydown(p.id)} />;
           })}
@@ -345,7 +362,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
         {inspector}
       </div>
       {!list && visibleCalls.length > 0 && <ul className="ag-legend" aria-label="Edge colours">
-        {(["call", "answer", "needs-you", "failed"] as const).map((k) => <li key={k}><span className="ag-legend-line" style={{ background: CALL_COLOR[k] }} />{CALL_LABEL[k]}</li>)}
+        {legend.map((k) => <li key={k}><span className="ag-legend-line" style={{ background: CALL_COLOR[k] }} />{CALL_LABEL[k]}</li>)}
       </ul>}
     </section></HoverCard>
   );
