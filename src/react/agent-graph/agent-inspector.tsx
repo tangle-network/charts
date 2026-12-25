@@ -1,6 +1,6 @@
 import { type HTMLAttributes, type RefObject, useId, useMemo, useRef, useState } from "react";
 import { HoverCard, HoverCardContent } from "@tangle-network/ui/primitives/hover-card";
-import { formatUtcTime } from "../../format.js";
+import { useWallClock } from "../wall-clock.js";
 import type { AgentGraphNode } from "./agent-graph-layout";
 import { agentStatus, failureReason, knownCost, StatusGlyph } from "./agent-graph-parts";
 import { cornerAnchor, useColorMode } from "./canvas-theme";
@@ -71,11 +71,12 @@ export function useAgentInspector(root: RefObject<HTMLDivElement | null>, nodes:
 }
 
 function AgentMetrics({ container, place, mode, id, agent, onClose }: { container: HTMLElement | null; place: ReturnType<typeof cornerAnchor>; mode: string; id: string; agent: AgentGraphNode; onClose: () => void }) {
+  const clock = useWallClock();
   const usage = [knownCost(agent), fmtTokenTotal(agent.tokens)].filter(Boolean).join(" · ");
   const line = [agent.model ? shortModel(agent.model) : undefined, usage].filter(Boolean).join(" · ");
   const reason = agent.status === "failed" ? failureReason(agent) : undefined;
   const event = agent.events?.at(-1);
-  const when = event?.at != null && Number.isFinite(event.at) ? formatUtcTime(new Date(event.at)) : undefined;
+  const when = event?.at != null && Number.isFinite(event.at) ? clock(new Date(event.at)) : undefined;
   const last = reason ?? (event?.label ? undefined : agent.turn);
   return <HoverCardContent container={container} side={place.side} align={place.align} sideOffset={0} collisionPadding={8}
     id={id} data-agent-metrics role="tooltip" tabIndex={0} onWheel={event => event.stopPropagation()}

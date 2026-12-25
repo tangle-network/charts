@@ -1,6 +1,6 @@
 import type { FlowTrace } from "./flow-trace.js";
 import { formatCost } from '@tangle-network/ui/utils/format';
-export { formatAxisDuration as duration, formatCompact, formatSpanDuration, formatCost, formatCount, formatClock, formatUtcTime } from '@tangle-network/ui/utils/format';
+export { formatAxisDuration as duration, formatCompact, formatSpanDuration, formatCost, formatCount, formatClock, formatLocalTime, formatUtcTime } from '@tangle-network/ui/utils/format';
 import type { CostBasis, Estimate, Interval, IntervalMethod, RateRow, Tier, TierCounts } from "./types.js";
 
 /** Bind the basis to the value even where the trace summary is hidden. */

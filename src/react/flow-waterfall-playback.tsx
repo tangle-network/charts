@@ -1,6 +1,6 @@
 import type { CSSProperties, RefObject } from 'react'
 import { SegmentedControl } from '@tangle-network/ui/primitives'
-import { formatUtcTime } from '../format.js'
+import { useWallClock } from './wall-clock.js'
 import { ChevronGlyph, EndGlyph, FitGlyph, PauseGlyph, PlayGlyph, RestartGlyph, ZoomInGlyph, ZoomOutGlyph } from './flow-waterfall-icons.js'
 import { type FlowSegment, formatSpanDuration, toneKey } from './flow-waterfall-model.js'
 import type { FlowView } from './flow-waterfall-row.js'
@@ -43,7 +43,7 @@ export function PlaybackBar({ view, playing, limit, clockMs, cursorAt, speed, zo
   // Keep minute-scale navigation for a job that ran for hours. The clock
   // and rail retain their width as playback moves away from the end.
   const fast = limit >= 3 * 3_600_000 ? [60, 300] : limit >= 1_800_000 ? [60] : []
-  const compact = view !== 'spans'
+  const compact = view !== 'spans', clock = useWallClock()
   const stamp = cursorAt == null ? undefined : new Date(cursorAt)
   const speeds = [...(compact ? [1, 2, 4] : SPEEDS), ...fast]
   if (!speeds.includes(speed)) speeds.push(speed)
@@ -80,7 +80,7 @@ export function PlaybackBar({ view, playing, limit, clockMs, cursorAt, speed, zo
           onChange={event => onScrub(Number(event.target.value))} />
         <output className="fw-time" aria-label="Playback time" aria-live="off">
           {compact ? elapsed(clockMs) : formatSpanDuration(clockMs)}
-          {compact && stamp && Number.isFinite(stamp.getTime()) && <time className="fw-cursor-utc" dateTime={stamp.toISOString()}>{formatUtcTime(stamp)}</time>}
+          {compact && stamp && Number.isFinite(stamp.getTime()) && <time className="fw-cursor-utc" dateTime={stamp.toISOString()}>{clock(stamp)}</time>}
         </output>
       </div>
       {compact ? <button type="button" className="fw-icon-button fw-return" onClick={onFollow} disabled={!followLabel}

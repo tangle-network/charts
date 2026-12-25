@@ -3,6 +3,7 @@ import type { FlowMarker, FlowPause, FlowSpan } from '../flow-trace.js'
 import { type FlowWaterfallRow, searchMatchIds, spanRunning } from './flow-waterfall-model.js'
 import { type FlowLink, type FlowView, FlowRow, LinkMark, type RowEvents } from './flow-waterfall-row.js'
 import { useRowMotion } from './flow-waterfall-motion.js'
+import { useWallClock } from './wall-clock.js'
 import { clockTicks, formatClock, formatUtcMinute, type ViewWindow } from './flow-waterfall-time.js'
 import { duration } from '../format.js'
 
@@ -44,7 +45,7 @@ export interface BodyProps extends RowEvents {
   /** The agent whose handoff connectors draw at full strength; the rest stay dim in the agent view. */
   focusId?: string
   clockMs: number
-  /** Epoch ms of trace time 0; adds a row of UTC wall-clock ticks under the relative ones. */
+  /** Epoch ms of trace time 0; adds a row of ticks on the reader's clock under the relative ones. */
   startedAt?: number
   window: ViewWindow
   trackPx: number
@@ -133,7 +134,8 @@ export function FlowBody(props: BodyProps) {
   const ticks = narrow ? clockTicks(win.startMs, win.endMs, trackPx, trackPx / 2.5).filter(tick => (tick - win.startMs) / msPerPx <= trackPx - 40).slice(0, 3)
     : clockTicks(win.startMs, tickEnd, Math.max(1, trackPx + (view === 'spans' ? 72 : 0)))
   // Wall-clock labels sit under the relative ticks; ticks inside one minute share the first's label.
-  const utcTicks = props.startedAt === undefined ? [] : ticks.map(tick => ({ tick, label: formatUtcMinute(props.startedAt! + tick) }))
+  const clock = useWallClock(at => formatUtcMinute(at.getTime()))
+  const utcTicks = props.startedAt === undefined ? [] : ticks.map(tick => ({ tick, label: clock(new Date(props.startedAt! + tick)) }))
     .filter((item, i, all) => i === 0 || item.label !== all[i - 1]!.label)
 
   const markerLabels = useMemo(() => {
