@@ -43,7 +43,7 @@ export const HERO_COLORS = {
   field: "#0c0b1d",
   violet: "#8E59FF",
   blue: "#6888F9",
-  ink: "#e4e4e4",
+  ink: "#e7e8ef",
   pass: "#1baf7a",
   stop: "#e05252",
   retry: "#eda100",
