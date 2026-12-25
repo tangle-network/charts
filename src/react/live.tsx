@@ -80,9 +80,6 @@ export function DayBars({ days, series, format = formatCompact, rows = 13, missi
                   // A 2 px surface gap between stacked segments; a segment shorter than the gap still shows 1 px.
                   return <rect key={s.name} x={x} y={y1} width={bar} height={Math.max(2, y0 - y1 - 2)} rx={2} fill={s.color} />
                 })}
-                {(i === days.length - 1 || (i % labelEvery === 0 && i + labelGap <= days.length - 1)) && (
-                  <text x={x + bar / 2} y={height - em * 0.35} className="ov-axis" textAnchor="middle">{tick(day)}</text>
-                )}
                 <rect
                   x={left + i * slot}
                   y={8}
@@ -96,6 +93,12 @@ export function DayBars({ days, series, format = formatCompact, rows = 13, missi
               </g>
             )
           })}
+          {/* Outside the buttons: a button must be named by the words it shows, and these are shortened. */}
+          <g aria-hidden={onOpen ? true : undefined}>
+            {days.map((day, i) => (i === days.length - 1 || (i % labelEvery === 0 && i + labelGap <= days.length - 1)) && (
+              <text key={day} x={left + (i + 0.5) * slot} y={height - em * 0.35} className="ov-axis" textAnchor="middle">{tick(day)}</text>
+            ))}
+          </g>
         </svg>
       )}
       <Tooltip tip={tip} />
