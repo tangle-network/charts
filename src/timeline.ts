@@ -169,17 +169,19 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
 
   const draw = (width: number, view: TimelineViewport = {}): TimelinePlot => {
     const phone = presentation.gantt ? width < 600 : width === NARROW, indent = phone ? 10 : 12, em = view.em ?? 16;
+    // A Gantt's rows grow with the page's letters, and so do its own once they would pass 12px.
+    const size = presentation.gantt ? Math.max(12, em * .75) : 12;
     const caretX = (depth: number) => 4 + depth * indent;
     const labelX = (depth: number) => caretX(depth) + 11;
     const tail = (row: Row) => row.hidden ? ` +${row.hidden}` : "";
-    const left = phone ? 12 : Math.max(120, Math.min(Math.round(width * 0.34), Math.ceil(Math.max(...rows.map((row) => labelX(row.depth) + textWidth(row.lane.label + tail(row), 12))) + 10)));
+    const left = phone ? 12 : Math.max(120, Math.min(Math.round(width * 0.34), Math.ceil(Math.max(...rows.map((row) => labelX(row.depth) + textWidth(row.lane.label + tail(row), size))) + 10)));
     const right = phone ? width - 12 : width - 16 - (countWidth ? countWidth + 10 : 0);
     const px = (t: number) => left + (t - t0) / (t1 - t0) * (right - left);
     const labelRows = markLabelRows(wide, px, left, right, { before, after, window: [t0, t1] });
     const head = 8 + (labelRows ? labelRows * 14 + 6 : 0) + groupRowHeight(bands);
     const top = view.maxHeight ? 4 : head, rowH = presentation.gantt ? Math.round((phone ? 2.8 : 2.2) * em) : phone ? 40 : 24;
     const bottom = top + rows.length * rowH, height = view.header ? head + 28 : bottom + (view.maxHeight ? 8 : o.now === undefined ? 22 : 36);
-    const barTop = (y: number) => y + (presentation.gantt ? phone ? 24 : rowH * .25 : phone ? 19 : 5), barH = presentation.gantt ? rowH * .5 : 14;
+    const barTop = (y: number) => y + (presentation.gantt ? phone ? size + 9 : rowH * .25 : phone ? 19 : 5), barH = presentation.gantt ? phone ? rowH - size - 13 : rowH * .5 : 14;
     const axis = presentation.gantt ? (phone ? [0, .5, 1] : [0, .25, .5, .75, 1]).map(f => t0 + f * (t1 - t0)) : axisTicks(t0, t1, px, left, right, axisLabel);
     const best = marks.find(mark => mark.label === view.bestMark);
     const emphasis = best ? `<g data-best="true"><circle cx="${px(best.at)}" cy="${head - 4}" r="8" fill="none" stroke="var(--accent-text)" stroke-width="2"/></g>` : "";
@@ -187,12 +189,12 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
     const result = (): TimelinePlot => ({ parts, get body() { return parts.map(svgPart).join("") }, height, rowHeight: rowH, top });
     if (view.header) {
       const marks = prepareMarks(wide, px, head - 8, head + 5, left, right, fmt, 4, { priority: view.bestMark, live: presentation.gantt });
-      parts.push(emphasis + marks.body + axis.map(t => text(px(t), height - 6, axisLabel(t), { size: 12, cls: presentation.gantt ? "tgc-ink-muted tgc-num ov-axis" : "tgc-ink-muted tgc-num", anchor: t === t0 ? "start" : t === t1 ? "end" : "middle" })).join(""), ...marks.labels);
+      parts.push(emphasis + marks.body + axis.map(t => text(px(t), height - 6, axisLabel(t), { size, cls: presentation.gantt ? "tgc-ink-muted tgc-num ov-axis" : "tgc-ink-muted tgc-num", anchor: t === t0 ? "start" : t === t1 ? "end" : "middle" })).join(""), ...marks.labels);
       return result();
     }
     let body = drawBands(bands, px, top, bottom, fmt, [t0, t1]) + drawGroups(bands, (from, to) => [px(from), px(to)], top, bottom, left, right, fmt, [t0, t1]);
     for (const t of axis) {
-      body += line(px(t), top, px(t), bottom, "tgc-gridline") + (view.maxHeight ? "" : text(px(t), bottom + 16, axisLabel(t), { size: 12, cls: presentation.gantt ? "tgc-ink-muted tgc-num ov-axis" : "tgc-ink-muted tgc-num", anchor: "middle" }));
+      body += line(px(t), top, px(t), bottom, "tgc-gridline") + (view.maxHeight ? "" : text(px(t), bottom + 16, axisLabel(t), { size, cls: presentation.gantt ? "tgc-ink-muted tgc-num ov-axis" : "tgc-ink-muted tgc-num", anchor: "middle" }));
     }
     if (!view.maxHeight) body += emphasis;
     // Run-wide rules go under the lanes: bars, labels and counts stay readable where many events cross them.
@@ -202,7 +204,7 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
     const shown = view.maxHeight ? rows.slice(first, first + Math.ceil(view.maxHeight / rowH) + 14) : rows;
     shown.forEach((row, offset) => {
       const i = first + offset;
-      const { lane } = row, y = top + i * rowH, mid = y + (phone ? 9 : 12), baseline = y + (phone ? 13 : 16);
+      const { lane } = row, y = top + i * rowH, mid = y + (phone ? 9 : 12), baseline = y + (phone ? size + 1 : presentation.gantt ? rowH / 2 + size * .35 : 16);
       const parentRow = presentation.gantt || lane.parent === undefined ? undefined : rowOf.get(lane.parent);
       if (parentRow !== undefined) {
         const x = caretX(row.depth - 1) + 3, from = phone ? y + 2 : top + parentRow * rowH + 19;
@@ -210,9 +212,9 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
       }
       const countText = row.ticks ? counts(row.ticks) : undefined;
       const total = presentation.gantt && Number.isFinite(lane.count) ? ` · ${lane.count!.toLocaleString()}` : "";
-      const room = (phone ? width - 12 - (countText ? textWidth(countText.text, 12, "mono") + 8 : 0) : left - 8) - labelX(row.depth) - textWidth(tail(row), 12);
-      const label = wrap(lane.label, Math.max(24, room - textWidth(total, 12)), 12, "sans", 1).lines[0]!;
-      const name = `<text class="tgc-ink tgc-lane-label" x="${labelX(row.depth)}" y="${baseline}" font-size="12">${esc(label)}${total ? `<tspan class="ov-gantt-count">${esc(total)}</tspan>` : ""}${row.hidden ? `<tspan class="tgc-ink-muted">${esc(tail(row))}</tspan>` : ""}</text>`;
+      const room = (phone ? width - 12 - (countText ? textWidth(countText.text, 12, "mono") + 8 : 0) : left - 8) - labelX(row.depth) - textWidth(tail(row), size);
+      const label = wrap(lane.label, Math.max(24, room - textWidth(total, size)), size, "sans", 1).lines[0]!;
+      const name = `<text class="tgc-ink tgc-lane-label" x="${labelX(row.depth)}" y="${baseline}" font-size="${size}">${esc(label)}${total ? `<tspan class="ov-gantt-count">${esc(total)}</tspan>` : ""}${row.hidden ? `<tspan class="tgc-ink-muted">${esc(tail(row))}</tspan>` : ""}</text>`;
       const caret = row.children ? `<path class="tgc-caret" d="${row.folded ? `M${caretX(row.depth)} ${mid - 4}l6 4l-6 4z` : `M${caretX(row.depth) - 1} ${mid - 3}h8l-4 6z`}"/>` : "";
       const facts = [lane.label + total + (total && lane.countLabel ? ` ${lane.countLabel}` : ""), ...detail(lane), ...(countText ? [`Attempts: ${countText.sentence}${row.hidden ? `, including ${row.hidden} folded ${plural(row.hidden, "lane")}` : ""}`] : [])].join("\n");
       const toggle = foldable && row.children ? ` data-toggle="${esc(lane.id)}" class="tgc-lane-toggle" role="button" tabindex="0" aria-expanded="${!row.folded}" aria-label="${esc(`${row.folded ? "Unfold" : "Fold"} ${lane.label}`)}"` : "";
