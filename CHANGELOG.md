@@ -1,3 +1,9 @@
+## 4.0.74
+
+- The names and times in a `Gantt` grow with the page's letters, as its rows already did: a chart set at 20px writes them at 15px. On a page set at 16px or less they keep the size they had.
+- On a wide `Gantt` each name lines up with the middle of its bar. On a narrow one a bar is a little thinner, so it no longer runs into the name below it.
+- A wide `Gantt` shows three times instead of five where five would touch, and leaves room for a lane's `count` beside its name.
+
 ## 4.0.73
 
 - A page from `charts-route-page` no longer trips a host's scan for secrets. React's list of input types read as a password.
