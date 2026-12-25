@@ -1,7 +1,11 @@
-## 4.0.75
+## 4.0.76
 
 - `DayBars` takes `picked`, the bar a press chose. The other bars fade, and a screen reader hears which one is pressed.
 - The bars that `onOpen` makes pressable say what they add up to, and assistive tech can reach them. The plot called itself an image, which hides the buttons inside it, and the shortened date under a bar was part of its button without being part of its name.
+
+## 4.0.75
+
+- `react/live.css` no longer holds a `:has()` on a bare `svg`, which a site's build may refuse. A `FlowComparison` still fades its other flows while you point at one.
 
 ## 4.0.74
 
