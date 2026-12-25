@@ -29,8 +29,9 @@ function Grid({ ticks, left, right, em, y }: { ticks: { value: number; label: st
 }
 
 /** Bars per day (or per any label: `tick` shortens it on the axis), stacked by series, on one axis; hovering a bar lists
- * every series' value for it, and `onOpen` makes a bar a link. */
-export function DayBars({ days, series, format = formatCompact, rows = 13, missing = 'No runs started', interval = 'day', tick = (day: string) => day.slice(5), onOpen }: { days: string[]; series: { name: string; color: string; values: (number | null)[] }[]; format?: (v: number) => string; rows?: number; missing?: string; interval?: string; tick?: (day: string) => string; onOpen?: (index: number) => void }) {
+ * every series' value for it, and `onOpen` makes a bar a button. Give `picked` when pressing a bar chooses it: the
+ * others then fade, and null is no bar chosen. */
+export function DayBars({ days, series, format = formatCompact, rows = 13, missing = 'No runs started', interval = 'day', tick = (day: string) => day.slice(5), onOpen, picked }: { days: string[]; series: { name: string; color: string; values: (number | null)[] }[]; format?: (v: number) => string; rows?: number; missing?: string; interval?: string; tick?: (day: string) => string; onOpen?: (index: number) => void; picked?: number | null }) {
   const [ref, width, em] = useWidth<HTMLDivElement>()
   const height = Math.round(rows * em)
   const [tip, setTip] = useState<Tip | null>(null)
@@ -48,20 +49,24 @@ export function DayBars({ days, series, format = formatCompact, rows = 13, missi
   return (
     <div ref={ref} className="ov-plot" onMouseLeave={() => setTip(null)}>
       {width > 0 && (
-        <svg width={width} height={height} role="img" aria-label={`${series.map((s) => s.name).join(', ')} per ${interval}`}>
+        // Assistive tech drops whatever is inside an image, so a plot whose bars are buttons is a group.
+        <svg width={width} height={height} role={onOpen ? 'group' : 'img'} aria-label={`${series.map((s) => s.name).join(', ')} per ${interval}`}>
           <Grid ticks={ticks.map(value => ({ value, label: format(value) }))} left={left} right={width - 8} em={em} y={y} />
           {days.map((day, i) => {
             let base = 0
             const x = left + i * slot + (slot - bar) / 2
+            const total = series.every((s) => s.values[i] === null) ? missing : format(totals[i] ?? 0)
             const showTip = () => setTip({
               x: Math.min(left + i * slot + slot + 8, width - em * 14),
               y: 8,
-              title: `${day} · ${series.every((s) => s.values[i] === null) ? missing : format(totals[i] ?? 0)}`,
+              title: `${day} · ${total}`,
               lines: series.map((s) => ({ label: s.name, value: s.values[i] === null ? missing : format(s.values[i] ?? 0), color: s.color })),
             })
             return (
               <g key={day} role={onOpen ? 'button' : undefined} tabIndex={onOpen ? 0 : undefined}
-                aria-label={onOpen ? `Open ${day}` : undefined}
+                aria-label={onOpen ? `Open ${day}, ${total}` : undefined}
+                aria-pressed={onOpen && picked !== undefined ? picked === i : undefined}
+                opacity={typeof picked === 'number' && picked !== i ? 0.35 : undefined}
                 onFocus={onOpen ? showTip : undefined} onBlur={onOpen ? () => setTip(null) : undefined}
                 onKeyDown={onOpen ? (event) => {
                   if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(i) }

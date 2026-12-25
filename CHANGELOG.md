@@ -1,3 +1,8 @@
+## 4.0.74
+
+- `DayBars` takes `picked`, the bar a press chose. The other bars fade, and a screen reader hears which one is pressed.
+- The bars that `onOpen` makes pressable say what they add up to, and assistive tech can reach them. The plot called itself an image, which hides the buttons inside it.
+
 ## 4.0.73
 
 - A page from `charts-route-page` no longer trips a host's scan for secrets. React's list of input types read as a password.
