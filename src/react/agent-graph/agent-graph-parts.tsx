@@ -27,7 +27,8 @@ import type {
 } from "./agent-graph-layout";
 import { shortModel } from "./naming";
 import { SELECTION_OUTLINE } from "./canvas-theme";
-import { formatTraceCost, formatUtcTime } from "../../format.js";
+import { formatTraceCost } from "../../format.js";
+import { useWallClock } from "../wall-clock.js";
 import { fmtDuration, fmtTokenTotal } from "./format";
 import {
   RESTING_BORDER,
@@ -54,12 +55,12 @@ export function cardBorder(status: AgentGraphStatus) {
 
 /** The words a reader without the picture receives for one agent. */
 /** The newest public event describes an observation, never an inferred state. */
-export function latestAction(agent: AgentGraphNode): string | undefined {
+export function latestAction(agent: AgentGraphNode, clock?: (at: Date) => string): string | undefined {
   if (agent.status !== "running") return;
   const event = agent.events?.at(-1);
   if (!event?.label.trim()) return;
-  const time = event.at != null && Number.isFinite(event.at) ? formatUtcTime(new Date(event.at)) : "Last";
-  return `${time} · ${event.label.trim()}`;
+  const time = event.at != null && Number.isFinite(event.at) ? clock?.(new Date(event.at)) : "Last";
+  return [time, event.label.trim()].filter(Boolean).join(" · ");
 }
 
 export function agentDescription(agent: AgentGraphNode, parentLabel?: string, tokens = fmtTokenTotal(agent.tokens)): string {
@@ -177,7 +178,7 @@ export function AgentUsageLine({ price, tokens }: { price: string; tokens?: stri
 export function AgentCardView({
   agent, selected, direction, historical, now: fixed, onOpen, parentLabel, whole, handles = false, description,
 }: AgentCardNode["data"] & { handles?: boolean; description?: string }) {
-  const now = useRunNow(fixed);
+  const now = useRunNow(fixed), clock = useWallClock();
   const quiet = agentQuietActivity(agent, now);
   const failed = agent.status === "failed";
   const identity = [agent.harness, agent.model ? shortModel(agent.model) : null].filter(Boolean).join(" · ");
@@ -186,7 +187,7 @@ export function AgentCardView({
   // Keep the name independent of the width of a labelled price.
   const footer = !handles && agent.costBasis && cost;
   // The small fixed tree reserves its last line for usage or a quiet notice.
-  const action = !quiet && !(handles && (tokens || (agent.costBasis && cost))) && latestAction(agent);
+  const action = !quiet && !(handles && (tokens || (agent.costBasis && cost))) && latestAction(agent, clock);
   const respond = !historical && agent.status === "needs-you";
   const price = !footer && cost && <span data-agent-price={agent.costBasis ? "" : undefined} className="text-[13px] text-muted-foreground tabular-nums whitespace-nowrap" title={cost}>{cost}</span>;
   return <div data-status={agent.status} data-activity={quiet ? "quiet" : undefined} data-selected={selected || undefined}

@@ -3,6 +3,7 @@ import { HoverCard } from "@tangle-network/ui/primitives/hover-card";
 
 import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentGraphEdge, AgentGraphNode } from "./agent-graph-layout";
+import { useWallClock } from "../wall-clock.js";
 import { latestAction, recordedWork, useAgentHighlight } from "./agent-graph-parts";
 import { useAgentInspector } from "./agent-inspector";
 import { distinctNames } from "./naming";
@@ -96,7 +97,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const { nodes, edges, tools = [], calls = [], you, now: nowProp, title = "Agent graph", selectedId, onSelect, className } = props;
   const wrap = useRef<HTMLDivElement>(null);
   const { width, height } = useCanvasBox(wrap);
-  const now = useRunNow(nowProp);
+  const now = useRunNow(nowProp), clock = useWallClock();
   const [hover, setHover] = useState<string | null>(null);
   const external = Boolean(props.externalAgentReader && onSelect);
   const [selection, setSelection] = useState<{ id: string; invoker?: HTMLButtonElement } | null>(selectedId && !external ? { id: selectedId } : null);
@@ -144,7 +145,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
         map.set(p.id, { id: p.id, kind: "tool", label: tool.label, tool });
       } else {
         const agent = nodes.find((n) => n.id === p.id)!;
-        const sub = latestAction(agent) ?? recordedWork(agent)
+        const sub = latestAction(agent, clock) ?? recordedWork(agent)
           ?? (agent.status === "done" ? agent.result ?? callSummaries.answer.get(agent.id)?.label : undefined)
           ?? agent.turn
           ?? (agent.status === "needs-you" ? callSummaries["needs-you"].get(agent.id)?.label : undefined)
@@ -153,7 +154,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
       }
     }
     return map;
-  }, [layout, nodes, tools, you, now, callSummaries]);
+  }, [layout, nodes, tools, you, now, callSummaries, clock]);
 
   const parents = useMemo(() => {
     const parents = new Map<string, string>();
