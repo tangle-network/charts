@@ -1,3 +1,7 @@
+## 4.0.77
+
+- An agent graph and a waterfall show clock times on the reader's own clock, like the chat beside them. A page drawn on a server says UTC until it's live. `BehaviorStrip` stays in UTC.
+
 ## 4.0.76
 
 - `DayBars` takes `picked`, the bar a press chose. The other bars fade, and a screen reader hears which one is pressed.

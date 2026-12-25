@@ -39,7 +39,7 @@ async function proveAgentActivity(page, width, theme, output) {
     const preview = page.locator('[data-agent-metrics]')
     await preview.waitFor()
     assert.match(await preview.innerText(), /Echo worker/)
-    assert.match(await preview.locator('[data-agent-event]').innerText(), /00:01:10 UTC · knowledge record/i)
+    assert.match(await preview.locator('[data-agent-event]').innerText(), /9:01\sAM · knowledge record/i)
     assert.equal(await worker.getAttribute('aria-describedby'), await preview.getAttribute('id'))
     const box = await preview.boundingBox()
     assert.ok(box.y >= 0 && box.y + box.height <= page.viewportSize().height + 1, 'inspection stays visible above the fold')
@@ -311,7 +311,7 @@ try {
   }
   browser = await chromium.launch({ headless: true })
   for (const theme of ['light', 'dark']) for (const width of [1512, 390]) {
-    const context = await browser.newContext({ viewport: { width, height: 982 }, reducedMotion: 'reduce', recordVideo: { dir: output, size: { width, height: 982 } } })
+    const context = await browser.newContext({ viewport: { width, height: 982 }, locale: 'en-US', timezoneId: 'Asia/Tokyo', reducedMotion: 'reduce', recordVideo: { dir: output, size: { width, height: 982 } } })
     const page = await context.newPage(), errors = []
     currentPage = page
     pageErrors = errors

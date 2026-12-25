@@ -77,7 +77,7 @@ try {
   }
   browser = await chromium.launch({ headless: true })
   for (const agents of [100, 124, 1000]) for (const theme of ['light', 'dark']) for (const width of [1512, 390]) {
-    const context = await browser.newContext({ viewport: { width, height: 982 }, colorScheme: theme, recordVideo: { dir: output, size: { width, height: 982 } } })
+    const context = await browser.newContext({ viewport: { width, height: 982 }, locale: 'en-US', timezoneId: 'Asia/Tokyo', colorScheme: theme, recordVideo: { dir: output, size: { width, height: 982 } } })
     const page = await context.newPage(), errors = []
     observedPage=page; activeCase={agents,theme,width}
     const currentStyle = (selector, property) => page.evaluate(({selector, property}) => getComputedStyle(document.querySelector(selector))[property], {selector, property})
@@ -215,10 +215,10 @@ try {
       assert.equal(new Set(clockLabels).size,clockLabels.length,'distinct zoomed axis positions have distinct labels: '+JSON.stringify(clockLabels))
       if(width===1512)for(const tick of ['10.2s','10.4s','10.6s'])assert.ok(clockLabels.includes(tick),tick+' remains readable in the actual zoomed waterfall')
       const utc=page.locator('.fw-axis-track .fw-tick-utc')
-      assert.deepEqual(await utc.allTextContents(),['14:04Z','14:05Z'],'startedAt labels the axis with UTC minutes, one per minute')
+      assert.deepEqual((await utc.allTextContents()).map(label=>label.replace(/\s/g,' ')),['11:04 PM','11:05 PM'],'startedAt labels the axis on the reader\'s clock, one per minute')
       const relativeBox=await page.locator('.fw-axis-track .fw-tick').first().boundingBox(), utcBox=await utc.first().boundingBox()
-      assert.ok(await utc.last().isVisible()&&utcBox.y>=relativeBox.y+relativeBox.height-1,'the UTC row sits visibly under the relative ticks: '+JSON.stringify({relativeBox,utcBox}))
-      assert.ok(Math.abs(utcBox.x-relativeBox.x)<=1,'the first UTC label lines up with its relative tick: '+JSON.stringify({relativeBox,utcBox}))
+      assert.ok(await utc.last().isVisible()&&utcBox.y>=relativeBox.y+relativeBox.height-1,'the clock row sits visibly under the relative ticks: '+JSON.stringify({relativeBox,utcBox}))
+      assert.ok(Math.abs(utcBox.x-relativeBox.x)<=1,'the first clock label lines up with its relative tick: '+JSON.stringify({relativeBox,utcBox}))
       await page.goto(`${base}/?id=controlled-position&globals=agent-${theme}`)
       const playhead = page.getByRole('slider', {name:'Playback position'})
       await playhead.waitFor()

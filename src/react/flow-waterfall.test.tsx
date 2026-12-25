@@ -4,6 +4,7 @@ import postcss, { type Rule } from "postcss";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { FlowTrace } from "../flow-trace.js";
+import { formatLocalTime } from "../format.js";
 import { FlowWaterfall, flowWaterfallRows, type FlowWaterfallWindow } from "./index.js";
 import { FlowRow } from "./flow-waterfall-row.js";
 
@@ -118,15 +119,14 @@ describe("FlowWaterfall host-owned state", () => {
 
 describe("FlowWaterfall wall-clock axis", () => {
   const at = (element: Element) => Number((element as HTMLElement).style.getPropertyValue("--s"));
-  it("labels relative ticks with the UTC minute of startedAt plus the tick", () => {
+  it("labels relative ticks with the reader's minute of startedAt plus the tick", () => {
     const startedAt = Date.UTC(2026, 10, 23, 14, 5, 30);
     const { container } = render(<FlowWaterfall trace={{ ...trace, totalMs: 300_000 }} startedAt={startedAt} />);
     const relative = [...container.querySelectorAll(".fw-axis-track .fw-tick")].map(at);
     const utc = [...container.querySelectorAll(".fw-axis-track .fw-tick-utc")];
-    expect(utc[0]!.textContent).toBe("14:05Z");
     for (const label of utc) {
       expect(relative).toContain(at(label));
-      expect(label.textContent).toBe(`${new Date(startedAt + at(label)).toISOString().slice(11, 16)}Z`);
+      expect(label.textContent).toBe(formatLocalTime(new Date(startedAt + at(label))));
     }
     expect(new Set(utc.map((label) => label.textContent)).size).toBe(utc.length);
   });
