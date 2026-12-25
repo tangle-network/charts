@@ -114,7 +114,7 @@
     "tsdown": "^0.23.0",
     "typescript": "^7.0.2",
     "vitest": "^5.0.2",
-    "@tangle-network/ui": "^11.51.22",
+    "@tangle-network/ui": "^12.0.59",
     "elkjs": "0.12.0",
     "@xyflow/react": "^12.12.0",
     "postcss": "^8.5.31",
