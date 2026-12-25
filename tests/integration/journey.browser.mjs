@@ -37,10 +37,12 @@ async function proveNativeMotion(page, width, theme) {
         })),
       }
     }, scope)
+    // A tree draws its cards after its caption, whose own running mark already pulses.
+    await page.locator(scope).locator('[data-motion="essential"], .fw-spinner, [data-open] rect').first().waitFor({ state: 'attached' })
     await page.waitForFunction(scope => document.querySelector(scope).getAnimations({ subtree: true }).some(animation => animation.playState === 'running' && animation.effect?.getTiming().iterations === Infinity), scope)
     const normal = await state()
     assert.equal(normal.reduced, false)
-    assert.ok(normal.loops.length > 0 && normal.indicators.length > 0, `${name}: normal live indicators breathe`)
+    assert.ok(normal.loops.length > 0 && normal.indicators.some(mark => mark.name !== 'none' || mark.before !== 'none'), `${name}: normal live indicators breathe`)
     await page.screenshot({ path: `${output}/motion-${name}-${width}-${theme}-normal.png` })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.waitForFunction(scope => matchMedia('(prefers-reduced-motion: reduce)').matches && !document.querySelector(scope).getAnimations({ subtree: true }).some(animation => animation.playState === 'running' && animation.effect?.getTiming().iterations === Infinity), scope)
