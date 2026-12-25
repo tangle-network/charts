@@ -175,15 +175,19 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
     const caretX = (depth: number) => 4 + depth * indent;
     const labelX = (depth: number) => caretX(depth) + 11;
     const tail = (row: Row) => row.hidden ? ` +${row.hidden}` : "";
-    const left = phone ? 12 : Math.max(120, Math.min(Math.round(width * 0.34), Math.ceil(Math.max(...rows.map((row) => labelX(row.depth) + textWidth(row.lane.label + tail(row), size))) + 10)));
+    const totalOf = ({ lane }: Row) => presentation.gantt && Number.isFinite(lane.count) ? ` · ${lane.count!.toLocaleString()}` : "";
+    const left = phone ? 12 : Math.max(120, Math.min(Math.round(width * 0.34), Math.ceil(Math.max(...rows.map((row) => labelX(row.depth) + textWidth(row.lane.label + totalOf(row) + tail(row), size))) + 10)));
     const right = phone ? width - 12 : width - 16 - (countWidth ? countWidth + 10 : 0);
     const px = (t: number) => left + (t - t0) / (t1 - t0) * (right - left);
     const labelRows = markLabelRows(wide, px, left, right, { before, after, window: [t0, t1] });
     const head = 8 + (labelRows ? labelRows * 14 + 6 : 0) + groupRowHeight(bands);
-    const top = view.maxHeight ? 4 : head, rowH = presentation.gantt ? Math.round((phone ? 2.8 : 2.2) * em) : phone ? 40 : 24;
+    const top = view.maxHeight ? 4 : head, rowH = presentation.gantt ? phone ? Math.max(size + 25, Math.round(2.8 * em)) : Math.round(2.2 * em) : phone ? 40 : 24;
     const bottom = top + rows.length * rowH, height = view.header ? head + 28 : bottom + (view.maxHeight ? 8 : o.now === undefined ? 22 : 36);
     const barTop = (y: number) => y + (presentation.gantt ? phone ? size + 9 : rowH * .25 : phone ? 19 : 5), barH = presentation.gantt ? phone ? rowH - size - 13 : rowH * .5 : 14;
-    const axis = presentation.gantt ? (phone ? [0, .5, 1] : [0, .25, .5, .75, 1]).map(f => t0 + f * (t1 - t0)) : axisTicks(t0, t1, px, left, right, axisLabel);
+    const quarters = [0, .25, .5, .75, 1].map(f => t0 + f * (t1 - t0));
+    // The last time ends at the edge, so it and half of the one before share a quarter.
+    const crowded = phone || presentation.gantt && (right - left) / 4 < 1.5 * Math.max(...quarters.map(t => textWidth(axisLabel(t), Math.max(13, size)))) + 12;
+    const axis = presentation.gantt ? quarters.filter((_, i) => !crowded || i % 2 === 0) : axisTicks(t0, t1, px, left, right, axisLabel);
     const best = marks.find(mark => mark.label === view.bestMark);
     const emphasis = best ? `<g data-best="true"><circle cx="${px(best.at)}" cy="${head - 4}" r="8" fill="none" stroke="var(--accent-text)" stroke-width="2"/></g>` : "";
     const parts: SvgPart[] = [];
@@ -212,7 +216,7 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
         parts.push(`<path class="tgc-tree" d="M${x} ${from}V${mid}H${labelX(row.depth) - (row.children ? 13 : 3)}"/>`);
       }
       const countText = row.ticks ? counts(row.ticks) : undefined;
-      const total = presentation.gantt && Number.isFinite(lane.count) ? ` · ${lane.count!.toLocaleString()}` : "";
+      const total = totalOf(row);
       const room = (phone ? width - 12 - (countText ? textWidth(countText.text, 12, "mono") + 8 : 0) : left - 8) - labelX(row.depth) - textWidth(tail(row), size);
       const label = wrap(lane.label, Math.max(24, room - textWidth(total, size)), size, "sans", 1).lines[0]!;
       const name = `<text class="tgc-ink tgc-lane-label" x="${labelX(row.depth)}" y="${baseline}" font-size="${size}">${esc(label)}${total ? `<tspan class="ov-gantt-count">${esc(total)}</tspan>` : ""}${row.hidden ? `<tspan class="tgc-ink-muted">${esc(tail(row))}</tspan>` : ""}</text>`;
