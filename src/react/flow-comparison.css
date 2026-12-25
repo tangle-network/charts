@@ -47,7 +47,7 @@
 .tgc-flow path { fill-opacity: 0.76; }
 .tgc-flow g[data-tone=muted] path { fill-opacity: 0.22; }
 @media (hover: hover) {
-  .tgc-flow svg:has(g:hover) g:not(:hover) { opacity: 0.5; }
+  .tgc-flow:has(g:hover) g:not(:hover) { opacity: 0.5; }
   .tgc-flow svg g:hover path { fill-opacity: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {

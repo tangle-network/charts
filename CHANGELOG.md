@@ -1,3 +1,7 @@
+## 4.0.75
+
+- `react/live.css` no longer holds a `:has()` on a bare `svg`, which a site's build may refuse. A `FlowComparison` still fades its other flows while you point at one.
+
 ## 4.0.74
 
 - The names and times in a `Gantt` grow with the page's letters, as its rows already did: a chart set at 20px writes them at 15px. On a page set at 16px or less they keep the size they had.
