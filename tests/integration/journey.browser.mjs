@@ -261,12 +261,18 @@ try {
       assert.equal(await playhead.inputValue(), '3000')
       assert.equal(await page.getByRole('button', { name: 'Inspect Reviewer' }).count(), 0)
       const controls = page.locator('.fw-playback')
-      const speed = controls.getByRole('radio', { checked: true })
-      await speed.press('ArrowRight')
-      assert.equal(await speed.innerText(), '2x')
-      assert.equal(await speed.evaluate(el => el === document.activeElement), true)
-      await speed.press('Home')
-      assert.equal(await speed.innerText(), '1x')
+      if (width < 600) {
+        // Beside the team controls a phone offers the speeds as a list.
+        const speed = controls.getByRole('combobox', { name: 'Playback speed' })
+        for (const value of ['2', '1']) { await speed.selectOption(value); assert.equal(await speed.inputValue(), value) }
+      } else {
+        const speed = controls.getByRole('radio', { checked: true })
+        await speed.press('ArrowRight')
+        assert.equal(await speed.innerText(), '2x')
+        assert.equal(await speed.evaluate(el => el === document.activeElement), true)
+        await speed.press('Home')
+        assert.equal(await speed.innerText(), '1x')
+      }
       assert.equal(await playhead.inputValue(), '3000')
       assert.ok(await controls.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'graph playback fits the available width')
       await playhead.fill('6500')
