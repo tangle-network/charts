@@ -120,7 +120,7 @@ button.tgc-count-label { cursor: pointer; }
 .ov-gap-value { cursor: default; }
 
 .ov-gantt { font: 14px/20px var(--font-sans, sans-serif); }
-.ov-gantt .ov-axis { fill: var(--chart-live-muted, var(--text-muted)); font-size: 13px; }
+.ov-gantt .ov-axis { fill: var(--chart-live-muted, var(--text-muted)); font-size: max(13px, .75em); }
 .ov-gantt .ov-mark-label { fill: var(--chart-live-fg, var(--text-primary, currentColor)); font-size: 13px; pointer-events: none; }
 .ov-gantt .ov-tip { background: var(--chart-live-raised, var(--bg-elevated)); border-color: var(--chart-live-border, var(--border-default)); max-width: min(240px, 100%); box-sizing: border-box; }
 .ov-gantt-scroll { overscroll-behavior: contain; }

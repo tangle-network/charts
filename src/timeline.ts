@@ -169,7 +169,8 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
 
   const draw = (width: number, view: TimelineViewport = {}): TimelinePlot => {
     const phone = presentation.gantt ? width < 600 : width === NARROW, indent = phone ? 10 : 12, em = view.em ?? 16;
-    // A Gantt's rows grow with the page's letters, and so do its own once they would pass 12px.
+    // A Gantt's rows grow with the page's letters, and so do its names once they
+    // would pass 12px. Its stylesheet sizes the times by the same share.
     const size = presentation.gantt ? Math.max(12, em * .75) : 12;
     const caretX = (depth: number) => 4 + depth * indent;
     const labelX = (depth: number) => caretX(depth) + 11;
@@ -189,12 +190,12 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
     const result = (): TimelinePlot => ({ parts, get body() { return parts.map(svgPart).join("") }, height, rowHeight: rowH, top });
     if (view.header) {
       const marks = prepareMarks(wide, px, head - 8, head + 5, left, right, fmt, 4, { priority: view.bestMark, live: presentation.gantt });
-      parts.push(emphasis + marks.body + axis.map(t => text(px(t), height - 6, axisLabel(t), { size, cls: presentation.gantt ? "tgc-ink-muted tgc-num ov-axis" : "tgc-ink-muted tgc-num", anchor: t === t0 ? "start" : t === t1 ? "end" : "middle" })).join(""), ...marks.labels);
+      parts.push(emphasis + marks.body + axis.map(t => text(px(t), height - 6, axisLabel(t), { size: 12, cls: presentation.gantt ? "tgc-ink-muted tgc-num ov-axis" : "tgc-ink-muted tgc-num", anchor: t === t0 ? "start" : t === t1 ? "end" : "middle" })).join(""), ...marks.labels);
       return result();
     }
     let body = drawBands(bands, px, top, bottom, fmt, [t0, t1]) + drawGroups(bands, (from, to) => [px(from), px(to)], top, bottom, left, right, fmt, [t0, t1]);
     for (const t of axis) {
-      body += line(px(t), top, px(t), bottom, "tgc-gridline") + (view.maxHeight ? "" : text(px(t), bottom + 16, axisLabel(t), { size, cls: presentation.gantt ? "tgc-ink-muted tgc-num ov-axis" : "tgc-ink-muted tgc-num", anchor: "middle" }));
+      body += line(px(t), top, px(t), bottom, "tgc-gridline") + (view.maxHeight ? "" : text(px(t), bottom + 16, axisLabel(t), { size: 12, cls: presentation.gantt ? "tgc-ink-muted tgc-num ov-axis" : "tgc-ink-muted tgc-num", anchor: "middle" }));
     }
     if (!view.maxHeight) body += emphasis;
     // Run-wide rules go under the lanes: bars, labels and counts stay readable where many events cross them.
@@ -230,8 +231,8 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
       }
       const last = lane.spans.reduce<TimelineSpan | undefined>((a, b) => !a || ends(b) >= ends(a) ? b : a, undefined);
       if (presentation.gantt && view.selectedId === lane.id && last?.endLabel) {
-        const label = wrap(last.endLabel, Math.max(40, right - left - 16), 12, 'sans', 1).lines[0]!;
-        content += titled(last.endLabel, text(Math.max(left + 8, Math.min(px(ends(last)) + 8, width - textWidth(label, 12) - 8)), barTop(y) + barH / 2, label, { size: 12, cls: "tgc-ink tgc-num tgc-gantt-end" }), 'class="ov-gantt-end"');
+        const label = wrap(last.endLabel, Math.max(40, right - left - 16), size, 'sans', 1).lines[0]!;
+        content += titled(last.endLabel, text(Math.max(left + 8, Math.min(px(ends(last)) + 8, width - textWidth(label, size) - 8)), barTop(y) + barH / 2, label, { size, cls: "tgc-ink tgc-num tgc-gantt-end" }), 'class="ov-gantt-end"');
       }
       if (row.ticks?.length) content += drawTicks(row.ticks, lane.label, px, barTop(y), barH, fmt);
       if (countText) {

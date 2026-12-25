@@ -1,6 +1,6 @@
 ## 4.0.74
 
-- The names and times in a `Gantt` grow with the page's letters, as its rows already did: a chart set at 20px writes them at 15px. They stay 12px on a page set at 16px or less.
+- The names and times in a `Gantt` grow with the page's letters, as its rows already did: a chart set at 20px writes them at 15px. On a page set at 16px or less they keep the size they had.
 - On a wide `Gantt` each name lines up with the middle of its bar. On a narrow one a bar no longer runs into the name below it.
 
 ## 4.0.73
