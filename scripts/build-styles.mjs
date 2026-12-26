@@ -13,7 +13,8 @@ result.root.walkAtRules("layer", layer => {
   layer.walkDecls(decl => { theme.set(decl.prop, decl.value); });
   layer.remove();
 });
-const withFallback = value => value.replace(/var\((--[\w-]+)(?:,(?:[^()]|\([^()]*\))*)?\)/g, (use, name) => theme.has(name) ? `var(${name}, ${withFallback(theme.get(name))})` : use);
+const withFallback = value => value.replace(/var\((--[\w-]+)(?:,((?:[^()]|\((?:[^()]|\([^()]*\))*\))*))?\)/g, (use, name, rest) =>
+  theme.has(name) ? `var(${name}, ${withFallback(theme.get(name))})` : rest === undefined ? use : `var(${name},${withFallback(rest)})`);
 result.root.walkDecls(decl => { decl.value = withFallback(decl.value); });
 // A compiled component sheet must not override its host's responsive utilities.
 // Component sublayers order resets before utilities; flat host utilities win.
