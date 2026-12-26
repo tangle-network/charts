@@ -1,6 +1,6 @@
 ## 4.0.78
 
-- An agent graph no longer changes the text size, corners or fonts of the page around it. `react/agent-graph.css` wrote its own values on the whole page; it now uses the page's, and Brand's where the page has none.
+- `react/agent-graph.css` no longer sets anything on the page. The graph uses the page's own text sizes, corners and fonts, and Brand's where the page has none.
 
 ## 4.0.77
 
