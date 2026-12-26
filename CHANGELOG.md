@@ -1,3 +1,7 @@
+## 4.0.78
+
+- `react/agent-graph.css` no longer sets anything on the page. The graph uses the page's own text sizes, corners and fonts, and Brand's where the page has none.
+
 ## 4.0.77
 
 - An agent graph and a waterfall show clock times on the reader's own clock, like the chat beside them. A page drawn on a server says UTC until it's live. `BehaviorStrip` stays in UTC.
