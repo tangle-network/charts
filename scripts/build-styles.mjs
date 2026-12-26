@@ -6,6 +6,15 @@ const result = await postcss([tailwindcss()]).process(await readFile(from, "utf8
 // Compile Brand's existing arrival effect without importing unrelated intro UI.
 const brand = postcss.parse(await readFile(new URL(import.meta.resolve("@tangle-network/brand/styles/presentation.css")), "utf8"));
 brand.walkAtRules("keyframes", rule => { if (["tangle-intro-enter", "tangle-surface-present", "tangle-surface-absent"].includes(rule.params)) result.root.append(rule.clone()); });
+// The page's own theme decides. The sheet sets nothing on the page: each name keeps Brand's value as its fallback.
+const theme = new Map();
+result.root.walkAtRules("layer", layer => {
+  if (layer.params !== "theme" || !layer.nodes) return;
+  layer.walkDecls(decl => { theme.set(decl.prop, decl.value); });
+  layer.remove();
+});
+const withFallback = value => value.replace(/var\((--[\w-]+)(?:,(?:[^()]|\([^()]*\))*)?\)/g, (use, name) => theme.has(name) ? `var(${name}, ${withFallback(theme.get(name))})` : use);
+result.root.walkDecls(decl => { decl.value = withFallback(decl.value); });
 // A compiled component sheet must not override its host's responsive utilities.
 // Component sublayers order resets before utilities; flat host utilities win.
 result.root.walkAtRules("layer", layer => {
@@ -24,6 +33,7 @@ result.root.walkAtRules("layer", layer => {
 });
 const css = result.root.toString();
 if (/@import\s/.test(css)) throw new Error("Unresolved graph stylesheet import");
+if (/:root|^\s*:host\s*\{/m.test(css)) throw new Error("The graph stylesheet sets values on the whole page");
 await writeFile(new URL("../dist/react/agent-graph.css", import.meta.url), css);
 
 for (const name of ["live", "flow-waterfall", "plays"]) { const from = new URL(`../src/react/${name}.css`, import.meta.url); await writeFile(new URL(`../dist/react/${name}.css`, import.meta.url), (await postcss([tailwindcss()]).process(await readFile(from, "utf8"), { from: from.pathname })).css); }
