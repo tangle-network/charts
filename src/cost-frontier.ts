@@ -22,7 +22,7 @@ import { type Box, placeLabels } from "./point-labels.js";
 import { rateAxis, rateBar } from "./ranked-rates.js";
 import { logDomain, scale, ticks } from "./scale.js";
 import { type Drawing, figure, renders, type StaticSize } from "./size.js";
-import { circle, line, NARROW, polyline, svgRoot, text, titled } from "./svg.js";
+import { centred, circle, line, NARROW, polyline, svgRoot, text, titled } from "./svg.js";
 import { type Column, table } from "./table.js";
 import { capitalize, fitLines, listJoin, textBlock, wrap } from "./text.js";
 import type { Figure, RateRow, Refusal } from "./types.js";
@@ -252,10 +252,8 @@ function plot(costed: RateRow[], unplaced: RateRow[], drawLine: boolean, o: Cost
     out += line(x(t), bottom, x(t), bottom + 4, "tgc-axis");
     out += text(x(t), bottom + 18, usdTick(t), { cls: "tgc-ink-muted tgc-num", anchor: "middle" });
   }
-  out += text((left + right) / 2, bottom + 40, "Cost per pass, log scale, cheaper to the right", {
-    cls: "tgc-ink-muted",
-    anchor: "middle",
-  });
+  const title = wrap("Cost per pass, log scale, cheaper to the right", width, 12).lines;
+  out += title.map((words, i) => centred((left + right) / 2, bottom + 40 + i * 16, words, width, "tgc-ink-muted")).join("");
 
   const placed: Placed[] = costed.map((row) => ({
     row,
@@ -281,7 +279,7 @@ function plot(costed: RateRow[], unplaced: RateRow[], drawLine: boolean, o: Cost
     }
   }
   const labels = placeLabels(placed.map((p) => ({ id: p.row.id, label: p.row.label, x: p.x, y: p.y })), {
-    places: PLACES, bounds: { x0: 0, y0: top - 8, x1: width, y1: bottom - 2 }, obstacles, rise: 11, number: [8, -6],
+    places: PLACES, bounds: { x0: 0, y0: top - 8, x1: width, y1: bottom - 2 }, obstacles, rise: 11, number: [8, -6], width,
     // A name never sits on the frontier line either.
     blocked: (box) => frontLine.some((point, i) => i > 0 && crosses(box, frontLine[i - 1]!, point)),
   });
@@ -294,7 +292,7 @@ function plot(costed: RateRow[], unplaced: RateRow[], drawLine: boolean, o: Cost
   }
   out += labels.svg;
 
-  let h = bottom + 48;
+  let h = bottom + 32 + title.length * 16;
   if (unplaced.length) {
     const strip = wrap(`Not placed: ${unplacedText(unplaced)}.`, width, 12, "sans", 4);
     for (const [i, lineText] of strip.lines.entries()) {

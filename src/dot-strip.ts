@@ -8,7 +8,7 @@
 import { type Drawing, figure, fitSvg, repeats, type StaticSize } from "./size.js";
 import { markerPath, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
-import { capitalize, plural, textWidth } from "./text.js";
+import { capitalize, fitLines, plural, textWidth, wrap } from "./text.js";
 import { type Figure, type Refusal, type Verdict, VERDICTS as STATES } from "./types.js";
 
 export type CallState = Verdict;
@@ -61,15 +61,20 @@ const MARK: Record<CallState, string> = { pass: "tgc-range-pass", fail: "tgc-ran
 
 function draw(rows: CallStripRow[], counts: Array<Record<CallState, number>>, name: Record<CallState, string>, summary: (c: Record<CallState, number>) => string, width: number): string {
   const size = 12;
-  const labelW = Math.ceil(Math.min(width * 0.2, Math.max(...rows.map((r) => textWidth(r.label, size))))) + GAP;
-  const countW = Math.ceil(Math.max(...counts.map((c) => textWidth(summary(c), size)))) + GAP;
-  const perLine = Math.max(1, Math.floor((width - labelW - countW) / PITCH));
+  let labelW = Math.ceil(Math.max(...rows.map((r) => textWidth(r.label, size)))) + GAP;
+  let countW = Math.ceil(Math.max(...counts.map((c) => textWidth(summary(c), size)))) + GAP;
+  // Without room for five marks between them, the name and the counts stand over the marks.
+  const over = width - labelW - countW < PITCH * Math.min(5, Math.max(...rows.map((r) => r.calls.length)));
+  if (over) labelW = countW = 0;
+  const perLine = Math.floor((width - labelW - countW) / PITCH);
   let body = "", y = 4;
   rows.forEach((r, i) => {
-    const lines = Math.ceil(r.calls.length / perLine), h = Math.max(32, lines * PITCH + 12);
-    let marks = text(0, y + 18, r.label, { cls: "tgc-ink", weight: 600 }) + text(width, y + 18, summary(counts[i]!), { cls: "tgc-ink-muted", anchor: "end" });
+    const name = over ? wrap(r.label, width, size, "sans-semibold").lines : [r.label], said = over ? fitLines(summary(counts[i]!).split(" · "), width, size) : [summary(counts[i]!)];
+    const head = over ? (name.length + said.length) * 16 + 4 : 0, h = head + Math.max(32, Math.ceil(r.calls.length / perLine) * PITCH + 12);
+    let marks = name.map((t, k) => text(0, y + 18 + k * 16, t, { cls: "tgc-ink", weight: 600 })).join("");
+    marks += said.map((t, k) => text(over ? 0 : width, y + 18 + (over ? name.length + k : k) * 16, t, { cls: "tgc-ink-muted", anchor: over ? "start" : "end" })).join("");
     r.calls.forEach((state, k) => {
-      const cx = labelW + (k % perLine) * PITCH + R, cy = y + 14 + Math.floor(k / perLine) * PITCH;
+      const cx = labelW + (k % perLine) * PITCH + R, cy = y + head + 14 + Math.floor(k / perLine) * PITCH;
       marks += state === "fail" ? `<path class="${MARK.fail}" d="${markerPath("diamond", cx, cy, R * 0.9)}"/>` : state === "pass" ? `<circle class="${MARK.pass}" cx="${cx}" cy="${cy}" r="${R}"/>` : `<circle class="${MARK.unknown}" cx="${cx}" cy="${cy}" r="${R - 1}"/>`;
     });
     body += titled(`${r.label}: ${summary(counts[i]!)}`, marks);

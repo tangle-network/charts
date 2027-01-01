@@ -3,9 +3,9 @@ import { textBoxesInsideMargin } from "./margin-check.js";
 import { figure, fitSvg } from "./size.js";
 import { svgRoot } from "./svg.js";
 import {
-  breakdown, comparisonIntervals, costFrontier, dumbbells, figureFootnote, forestRows, heatmap, isRefusal, latencyRange, metricBars, palette, phaseWaterfall,
-  rankedRates, renderFigure, runCurves, sequenceRing, slope, smallMultiples, taskMatrix, timeSeries, timeline,
-  type DeckColours, type Figure, type RateRow, type Refusal, type StaticSize,
+  breakdown, comparisonIntervals, costFrontier, dotStrip, dumbbells, figureFootnote, forestRows, heatmap, histogram, isRefusal, latencyRange, metricBars, palette, phaseWaterfall,
+  rankedRates, renderFigure, runCurves, scatter, sequenceRing, slope, smallMultiples, taskMatrix, timeSeries, timeline,
+  type CallState, type DeckColours, type Figure, type RateRow, type Refusal, type StaticSize,
 } from "./index.js";
 
 const rate = (id: string, solved: number, usd: number | null): RateRow => ({
@@ -17,6 +17,8 @@ const rates = [rate("a", 14, 0.5), rate("b", 11, 0.22), rate("c", 6, 0.05)];
 const setups = ["a", "b", "c"].map((id, i) => ({ id, label: `Setup ${id}`, rank: i + 1 }));
 const tasks = ["parse a csv", "rename a symbol", "fix a failing test"];
 const t0 = Date.UTC(2026, 0, 1);
+const calls = (fail: number, unknown: number) => Array.from({ length: 24 }, (_, i): CallState => (i < fail ? "fail" : i < fail + unknown ? "unknown" : "pass"));
+const strip = [{ id: "a", label: "Before", calls: calls(9, 1) }, { id: "b", label: "After", calls: calls(1, 2) }];
 
 type Draw = (size: StaticSize) => Figure | Refusal;
 const figures: Record<string, Draw> = {
@@ -118,12 +120,15 @@ describe("static figures at a target size", () => {
     expect(drawn).toBe(0);
   });
 
-  it("draws every mark inside its own box at every width, or refuses with the size it needs", () => {
+  it("draws every mark and word inside its own box at every width, or refuses with the size it needs", () => {
     const rows = [{ id: "a", label: "Setup with a long name", before: 0.4, after: 0.7, unit: "share", instrument: "Nightly suite", domain: [0, 1] as [number, number] }];
     const all: Record<string, (size: StaticSize) => Figure | Refusal> = {
       ...figures,
       slope: (size) => slope(rows, { measure: "solve rate", unit: "share", domain: [0, 1], ...size }),
       dumbbells: (size) => dumbbells(rows, { measure: "solve rate", ...size }),
+      histogram: (size) => histogram([{ id: "a", label: "Before", values: [1, 2, 2, 3, 9, 10], ceiling: 8 }, { id: "b", label: "After", counts: [0, 1, 2, 3, 4] }], { measure: "score", unit: "points", domain: [0, 10], bins: 5, markers: [{ at: 5, label: "Pass mark" }], ...size }),
+      scatter: (size) => scatter([{ id: "a", label: "Setup a", x: 0, y: 0.2 }, { id: "b", label: "Setup with a long name", x: 10, y: 0.9 }], { x: { label: "Cost", unit: "usd", scale: "linear", domain: [0, 10] }, y: { label: "Score", unit: "share", scale: "linear", domain: [0, 1] }, ...size }),
+      dotStrip: (size) => dotStrip(strip, { states: { pass: "held", fail: "invented a time", unknown: "not checked" }, ...size }),
     };
     for (const [name, draw] of Object.entries(all)) for (const width of [300, 411, 530, 640]) for (const text of [undefined, { min: 18 }]) {
       const figure = draw(text ? { width, text } : { width });
@@ -133,7 +138,16 @@ describe("static figures at a target size", () => {
         expect(Number(x), `${name} at ${width} px: ${mark}`).toBeGreaterThanOrEqual(-1.5);
         expect(Number(x), `${name} at ${width} px: ${mark}`).toBeLessThanOrEqual(box + 1.5);
       }
+      expect(textBoxesInsideMargin(`${name} at ${width} px`, svg)).toBeGreaterThan(0);
     }
+  });
+
+  it("puts a call strip's name and counts over its marks where they leave the marks no room", () => {
+    const made = dotStrip(strip.map((row) => ({ ...row, calls: [...row.calls].reverse() })), { states: { pass: "held", fail: "invented a time", unknown: "not checked" }, width: 300 });
+    if (isRefusal(made)) throw new Error(made.refused);
+    const words = [...made.svg.wide.matchAll(/<text[^>]* y="([\d.]+)"/g)].map((m) => Number(m[1])), marks = [...made.svg.wide.matchAll(/<circle[^>]* cy="([\d.]+)"/g)].map((m) => Number(m[1]));
+    expect(marks).toHaveLength(38);
+    for (const mark of marks) for (const word of words) expect(mark - 7 >= word || mark + 7 <= word - 10).toBe(true);
   });
 
   it("draws a longer bar for a higher rate in a narrow cell", () => {

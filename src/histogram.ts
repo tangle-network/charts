@@ -11,7 +11,7 @@ import { scale, ticks } from "./scale.js";
 import { type Drawing, figure, fitSvg, repeats, type StaticSize, stretch } from "./size.js";
 import { line, rect, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
-import { capitalize, plural, textWidth } from "./text.js";
+import { capitalize, plural, textWidth, wrap } from "./text.js";
 import type { Figure, Refusal } from "./types.js";
 
 export interface HistogramRow {
@@ -110,6 +110,7 @@ function draw(rows: Array<{ row: HistogramRow; counts: number[]; n: number }>, o
   for (const t of ticks(o.domain, Math.max(3, Math.floor((right - left) / 110)))) {
     body += line(x(t), axisY - 22, x(t), axisY - 18, "tgc-axis") + text(x(t), axisY - 2, fmt(t), { cls: "tgc-ink-muted tgc-num", anchor: "middle" });
   }
-  body += text(right, axisY + 18, `${o.unit}, ${o.bins} bins, one count scale`, { cls: "tgc-ink-muted", anchor: "end" });
-  return svgRoot(width, axisY + 26, body);
+  const caption = wrap(`${o.unit}, ${o.bins} bins, one count scale`, right, size).lines;
+  body += caption.map((line, i) => text(right, axisY + 18 + i * 16, line, { cls: "tgc-ink-muted", anchor: "end" })).join("");
+  return svgRoot(width, axisY + 10 + caption.length * 16, body);
 }

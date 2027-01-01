@@ -10,7 +10,7 @@ import { type Box, placeLabels } from "./point-labels.js";
 import { domainGap } from "./scalar.js";
 import { scale, ticks, type YScale } from "./scale.js";
 import { type Drawing, figure, fitSvg, repeats, type StaticSize, stretch } from "./size.js";
-import { circle, line, svgRoot, text, titled } from "./svg.js";
+import { centred, circle, line, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, plural, textWidth } from "./text.js";
 import type { Figure, Refusal } from "./types.js";
@@ -94,7 +94,7 @@ function draw(points: Array<ScatterPoint & { x: number; y: number }>, o: Scatter
   const px = scale(o.x.domain, [left, right], o.x.scale), py = scale(o.y.domain, [bottom, top], o.y.scale);
   let out = "";
   for (const t of yTicks) out += line(left, py(t), right, py(t), "tgc-gridline") + text(left - 8, py(t) + 4, fy(t), { cls: "tgc-ink-muted tgc-num", anchor: "end" });
-  for (const t of xTicks) out += line(px(t), top, px(t), bottom, "tgc-gridline") + text(px(t), bottom + 18, fx(t), { cls: "tgc-ink-muted tgc-num", anchor: "middle" });
+  for (const t of xTicks) out += line(px(t), top, px(t), bottom, "tgc-gridline") + centred(px(t), bottom + 18, fx(t), width);
   out += line(left, bottom, right, bottom, "tgc-axis") + line(left, top, left, bottom, "tgc-axis");
   out += text((left + right) / 2, bottom + 40, `${o.x.label} (${o.x.unit}${o.x.scale === "log" ? ", log" : ""})`, { cls: "tgc-ink-muted", anchor: "middle" });
   out += text(left, 12, `${o.y.label} (${o.y.unit}${o.y.scale === "log" ? ", log" : ""})`, { cls: "tgc-ink-muted" });
@@ -105,7 +105,7 @@ function draw(points: Array<ScatterPoint & { x: number; y: number }>, o: Scatter
     out += text(px(hi) - 6, py(hi) + 18, o.diagonal.label, { cls: "tgc-mark-label", anchor: "end" });
     obstacles.push({ x0: px(hi) - 12 - textWidth(o.diagonal.label, size), y0: py(hi) + 4, x1: px(hi), y1: py(hi) + 22 });
   }
-  const labels = placeLabels(points.map((p) => ({ id: p.id, label: p.label, x: px(p.x), y: py(p.y) })), { places: PLACES, bounds: { x0: left - 2, y0: top - 14, x1: right + 2, y1: bottom }, obstacles, rise: 12, number: [10, -10] });
+  const labels = placeLabels(points.map((p) => ({ id: p.id, label: p.label, x: px(p.x), y: py(p.y) })), { places: PLACES, bounds: { x0: left - 2, y0: top - 14, x1: right + 2, y1: bottom }, obstacles, rise: 12, number: [10, -10], width });
   let marks = "";
   for (const p of [...points].sort((a, b) => Number(!!a.highlight) - Number(!!b.highlight))) {
     marks += titled(`${p.label}: ${fx(p.x)} ${o.x.unit}, ${fy(p.y)} ${o.y.unit}`, circle(px(p.x), py(p.y), 7, p.highlight ? "tgc-pt-front" : "tgc-pt"));

@@ -13,7 +13,7 @@
 import { type Drawing, figure, fitSvg, type StaticSize } from "./size.js";
 import { rect, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
-import { capitalize, listJoin, plural, textBlock, wrap } from "./text.js";
+import { capitalize, listJoin, plural, textBlock, textWidth, wrap } from "./text.js";
 import type { BreakdownInput, Figure, Refusal } from "./types.js";
 
 export interface BreakdownOptions extends StaticSize {
@@ -93,8 +93,11 @@ function breakdownFigure(input: BreakdownInput, o: BreakdownOptions): Drawing | 
   };
 }
 
-function wide(input: BreakdownInput, get: (r: string, s: string) => number | null, width: number): string {
+function wide(input: BreakdownInput, get: (r: string, s: string) => number | null, available: number): string {
   const x0 = 208;
+  // A column holds at least its `n`; a box too narrow for that is refused with the width it needs.
+  const minCol = Math.max(...input.setups.map((s) => textWidth(`n=${s.n ?? "?"}`, 12, "mono"))) + 8;
+  const width = Math.max(available, Math.ceil(x0 + minCol * input.setups.length));
   const colW = (width - x0) / input.setups.length;
   let head = "";
   let headH = 0;
