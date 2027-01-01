@@ -444,14 +444,14 @@ export function costSummary(costUsd: number | undefined, trace: Pick<FlowTrace, 
 export function latestChange(spans: readonly FlowSpan[]): { at: number; name: string; change: string } | undefined {
   let newest: { span: FlowSpan; at: number; ended: boolean } | undefined
   for (const span of spans) {
-    const ended = !span.approx && Number.isFinite(span.endMs) && ['done', 'failed', 'stopped'].includes(span.status ?? '')
+    const ended = !span.approx && Number.isFinite(span.endMs) && (span.status === undefined || ['done', 'failed', 'stopped'].includes(span.status))
     const at = ended ? span.endMs : span.startMs
     // A run and its last step can end together. The run's end says more.
     if (Number.isFinite(at) && (!newest || at > newest.at || at === newest.at && ended && span.startMs < newest.span.startMs)) newest = { span, at, ended }
   }
   if (!newest) return undefined
   const { span, at, ended } = newest
-  return { at, name: span.name, change: !ended ? 'started' : span.status === 'done' ? 'finished' : span.status! }
+  return { at, name: span.name, change: !ended ? 'started' : span.status === 'done' ? 'finished' : span.status ?? 'ended' }
 }
 
 /** The role an agent plays: its name without a trailing counter ("memscale-engineer-3", "Subagent 2"). */

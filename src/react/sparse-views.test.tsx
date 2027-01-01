@@ -34,6 +34,11 @@ it("leads a sparse trace with what happened last and names once what nobody reco
   expect(strip(sparse, 100_000)).toEqual([["Duration", "1m 40s"], ["Last change at 1m 30s", "Intake finished"], missing]);
 });
 
+it("says that a step ended when its end was recorded without a status", () => {
+  const plain: FlowTrace = { totalMs: 252_000, spans: [sparse.spans[0]!, { id: "intake", parentId: "root", name: "Intake", kind: "pipeline", startMs: 10_000, endMs: 90_000 }] };
+  expect(strip(plain)).toContainEqual(["Last change at 1m 30s", "Intake ended"]);
+});
+
 it("keeps a recorded zero, and keeps a count's place while the playhead is before its first value", () => {
   const counted: FlowTrace = { ...sparse, costUsd: 0.5, errors: 0, spans: [...sparse.spans,
     { id: "call", parentId: "build", name: "draft", kind: "model", startMs: 130_000, endMs: 140_000, status: "done", promptTokens: 900, completionTokens: 100, costUsd: 0.5 }] };
