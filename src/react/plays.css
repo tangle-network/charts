@@ -70,6 +70,38 @@
 .ov-route-button { margin-top: 12px; min-height: 44px; padding: 0 16px; border: 1px solid var(--chart-live-border, var(--border-default)); border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .ov-route-button:focus-visible { outline: 3px solid var(--chart-live-fg, var(--text-primary)); outline-offset: 2px; }
 
+.ov-run-controls, .ov-run-arms { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 8px; }
+.ov-run-replay :is(.ov-run-controls, .ov-run-arms, .ov-run-rows, .ov-run-reading) :is(button, select, a) { min-height: 44px; box-sizing: border-box; font: inherit; color: inherit; border-radius: 10px; }
+.ov-run-replay :is(button, select, a, summary):focus-visible { outline: 3px solid var(--chart-live-fg, var(--text-primary)); outline-offset: 2px; }
+.ov-run-replay :is(button, select, summary) { cursor: pointer; }
+.ov-run-controls select, .ov-run-arms button, .ov-run-reading :is(button, a) { padding: 0 12px; border: 1px solid var(--chart-live-border, var(--border-default)); background: none; }
+.ov-run-controls option { color: CanvasText; background: Canvas; }
+.ov-run-controls label { color: var(--ov-quiet); }
+.ov-run-replay .ov-run-controls select { margin-inline-start: 4px; color: var(--chart-live-fg, var(--text-primary)); }
+.ov-run-replay .ov-run-controls button.ov-run-play { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 104px; padding: 0 16px; border: 0; background: var(--ov-hand); color: var(--chart-live-on-handle, var(--ov-under)); font-weight: 640; }
+.ov-run-arms button { display: inline-flex; align-items: center; gap: 8px; }
+.ov-run-arms button[aria-pressed=true] { border-color: currentColor; font-weight: 640; }
+.ov-run-chip { flex: none; display: inline-block; width: 14px; height: 4px; border-radius: 2px; background: var(--tgc-series, var(--chart-muted)); }
+.ov-run-plot .tgc-ink-muted { fill: var(--ov-quiet); }
+.ov-run-plot .tgc-run-band { fill: var(--tgc-run); }
+.ov-run-plot .tgc-run-event { fill: var(--ov-under); }
+.ov-run-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0 24px; margin: 12px 0 0; padding: 0; list-style: none; }
+.ov-run-rows button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 8px; width: 100%; padding: 8px; border: 0; background: none; text-align: start; line-height: 1.35; overflow-wrap: anywhere; }
+.ov-run-rows button[aria-pressed=true] { background: var(--chart-live-raised, var(--bg-elevated)); }
+.ov-run-rows small { grid-column: 2 / -1; font-size: .875em; color: var(--ov-quiet); }
+.ov-run-reading { margin-top: 16px; }
+.ov-run-reading :is(h4, p, ul) { margin: 0; padding: 0; font-size: inherit; }
+.ov-run-reading p { color: var(--ov-quiet); }
+.ov-run-reading li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; padding: 4px 0; border-top: 1px solid var(--chart-live-border, var(--border-default)); overflow-wrap: anywhere; }
+.ov-run-reading li[aria-current] b { text-decoration: underline; text-underline-offset: 3px; }
+.ov-run-reading :is(button, a) { flex: none; }
+.ov-run-reading a { display: inline-flex; align-items: center; text-decoration: none; }
+.ov-run-table { margin-top: 12px; }
+.ov-run-table summary { min-height: 44px; align-content: center; }
+.ov-run-table > div { max-height: 420px; overflow: auto; }
+.ov-run-table table { border-collapse: collapse; }
+.ov-run-table :is(th, td) { padding: 4px 16px 4px 0; text-align: start; font-weight: inherit; }
+
 /* The plays are thrown once, when the picture first appears. */
 @media (prefers-reduced-motion: no-preference) {
   .ov-throw-arcs:not([data-gone]) path { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset var(--motion-arrive); }

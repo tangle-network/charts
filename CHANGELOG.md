@@ -1,3 +1,9 @@
+## 4.0.81
+
+- `RunReplay` (from `react/plays`) plays runs that save version after version, along time, tokens or spend. Scrub or press Play, compare every run at one moment, and open the exact version behind a dot. A score appears when it became known, so a version that is still waiting for its check never shows a later verdict. A second view places every score where its version was saved and says so.
+- `runCurves` draws the same runs as a static figure with a table: newest or best score so far, recorded events, how each run ended, and averages with bands that the producer supplies.
+- Units: `usd` and `tokens` work in `forestRows` too.
+
 ## 4.0.80
 
 - `forestRows` draws measured estimates with their recorded 95% intervals against a registered bar, in any unit: percent, times, milliseconds or your own. Each row says whether it meets the bar, and the text names the rows whose interval crosses it.

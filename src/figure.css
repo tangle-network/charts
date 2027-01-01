@@ -380,6 +380,18 @@
 .tgc-range-dot-pass { fill: var(--chart-canvas, var(--depth-1, Canvas)); stroke: var(--chart-pass, var(--status-running)); stroke-width: 3; }
 .tgc-range-dot-breach { fill: var(--chart-canvas, var(--depth-1, Canvas)); stroke: var(--chart-breach, var(--status-error)); stroke-width: 3; }
 .tgc-waterfall-bar { fill: var(--chart-accent); }
+.tgc-run { --tgc-run: var(--tgc-series, var(--chart-muted)); }
+.tgc-run-line { fill: none; stroke: var(--tgc-run); stroke-width: 2; stroke-linejoin: round; }
+.tgc-run-dots { fill: none; stroke: var(--tgc-run); stroke-width: 7; stroke-linecap: round; }
+.tgc-run-wait { fill: none; stroke: var(--tgc-run); stroke-width: 5; opacity: .45; }
+.tgc-run-event, .tgc-run-open { fill: var(--chart-canvas, var(--depth-1, Canvas)); stroke: var(--tgc-run); stroke-width: 1.5; }
+.tgc-run-stop { fill: none; stroke: var(--chart-ink); stroke-width: 2; }
+.tgc-run-done { fill: var(--chart-ink); }
+.tgc-run[data-dense] .tgc-run-line { stroke-width: 1; opacity: .5; }
+.tgc-run[data-dense] .tgc-run-dots { stroke-width: 3; opacity: .7; }
+.tgc-run-average { fill: none; stroke: var(--tgc-run); stroke-width: 3.5; stroke-linejoin: round; }
+.tgc-run-band { fill: var(--tgc-run); opacity: .16; }
+.tgc-runs[data-faint] { opacity: .3; }
 .tgc-ring-track { fill: none; stroke: var(--chart-grid); stroke-width: 1; }
 .tgc-ring-track.tgc-dashed { stroke: var(--chart-muted); }
 .tgc-ring-bead { fill: var(--tgc-series, var(--chart-accent)); }

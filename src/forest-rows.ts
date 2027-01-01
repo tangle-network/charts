@@ -1,5 +1,5 @@
 /** Measured estimates on one axis: a dot, its recorded 95% interval and, beside each row, whether it meets a registered bar. */
-import { formatSpanDuration } from "./format.js";
+import { formatUnit } from "./format.js";
 import { type Band, drawRows, type PlotRow, type RowColumn } from "./rows.js";
 import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
 import { NARROW } from "./svg.js";
@@ -21,7 +21,7 @@ export interface ForestRow {
 
 export interface ForestRowsOptions extends StaticSize {
   measure: string;
-  /** `%`, `x` and `ms` have their own format; any other unit follows its number, and an empty one leaves it plain. */
+  /** `%`, `x`, `ms`, `usd` and `tokens` have their own format; any other unit follows its number, and an empty one leaves it plain. */
   unit: string;
   /** The value each row is held to, drawn as a dashed line. */
   bar?: number;
@@ -32,14 +32,6 @@ export interface ForestRowsOptions extends StaticSize {
   /** Measurements left out, each with its reason. */
   excluded?: string[];
   id?: string;
-}
-
-const number = (value: number) => value !== 0 && Math.abs(value) < 0.01 ? String(Number(value.toPrecision(2))) : value.toLocaleString("en-US", { maximumFractionDigits: 2 });
-
-function formatIn(unit: string): (value: number) => string {
-  if (unit === "ms") return (value) => value < 0 ? `-${formatSpanDuration(-value)}` : formatSpanDuration(value);
-  if (unit === "%" || unit === "x") return (value) => `${number(value)}${unit}`;
-  return (value) => unit ? `${number(value)} ${unit}` : number(value);
 }
 
 export function forestRows(rows: ForestRow[], o: ForestRowsOptions): Figure | Refusal {
@@ -62,7 +54,7 @@ function forestRowsFigure(rows: ForestRow[], o: ForestRowsOptions): Figure | Ref
   const [min, max] = o.domain ?? (o.unit === "%" && low === 0 && high <= 100 ? [0, 100] : [low * 1.05, high * 1.05 || (low < 0 ? 0 : 1)]);
   if (!(Number.isFinite(min) && Number.isFinite(max) && min < max) || values.some((value) => value < min || value > max)) return { id, refused: "The axis must be two increasing bounds around every estimate, interval and bar." };
 
-  const format = formatIn(o.unit);
+  const format = formatUnit(o.unit);
   const meets = (r: ForestRow) => (lower ? r.value <= bar! : r.value >= bar!);
   const verdict = (r: ForestRow) => (meets(r) ? "meets" : "misses");
   const crosses = (r: ForestRow) => bar !== undefined && !!r.interval && r.interval[0] < bar && bar < r.interval[1];

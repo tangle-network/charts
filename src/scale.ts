@@ -40,6 +40,15 @@ export function linearTicks(min: number, max: number, count: number): number[] {
   return out;
 }
 
+const SECONDS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800, 1209600, 2592000];
+
+/** Ticks from zero on whole seconds, minutes, hours or days, at most `count` steps of them; under ten seconds they are decimal. */
+export function durationTicks(maxMs: number, count: number): number[] {
+  const step = 1000 * (SECONDS.find((seconds) => maxMs / (seconds * 1000) <= count) ?? 0);
+  if (!step || maxMs < 10_000) return linearTicks(0, maxMs, count);
+  return Array.from({ length: Math.floor(maxMs / step) + 1 }, (_, i) => i * step);
+}
+
 /**
  * Log ticks: the coarsest mantissa set that puts at least three ticks inside
  * the domain, so a narrow domain still reads.
