@@ -8,7 +8,7 @@ import { expect, it } from "vitest";
 // refuse to ship one (Charts 4.0.74 stopped a site's build).
 it("puts every :has() on a class or an attribute", () => {
   const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".css"));
-  expect(files).toContain(join("react", "flow-comparison.css"));
+  expect(files).toContain(join("react", "hbars.css"));
   const bare: string[] = [];
   for (const file of files) {
     postcss.parse(readFileSync(join("src", file), "utf8")).walkRules(/:has\(/i, (rule) => {

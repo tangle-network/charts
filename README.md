@@ -4,7 +4,7 @@ React charts use the shared UI package named in `package.json`; install that pee
 
 Benchmark figures as static SVG and HTML tables, plus optional React timing primitives.
 
-The React entry also exports `DayBars`, `Events`, `HBars`, `Histogram`, `Lines`, `Meter`, `Spark`, `Gantt`, `BehaviorStrip` and `DotStrip` for live operational pages. Import `@tangle-network/charts/react/live.css` for their layout with Brand tokens loaded. Use `--chart-live-*` properties to customize their semantic roles. Data, state colors, destination links, labels and interpretation remain with the caller. `DayBars` accepts an `onOpen(index)` action with keyboard activation.
+The React entry also exports `DayBars`, `Events`, `HBars`, `Lines`, `Meter`, `Spark`, `Gantt`, `BehaviorStrip` and `DotStrip` for live operational pages. Import `@tangle-network/charts/react/live.css` for their layout with Brand tokens loaded. Use `--chart-live-*` properties to customize their semantic roles. Data, state colors, destination links, labels and interpretation remain with the caller. `DayBars` accepts an `onOpen(index)` action with keyboard activation.
 
 `Events` draws one tick for each recorded time in its window. Pass `cursor={{ index, onChange, describe, onOpen }}` for a single keyboard stop. All indices refer to the original `at` array. Keep the selected index in the window. If it falls outside, the plot stays static until you select a visible record. Use `describe(index)` to name a record and `mark(index)` on the chart to give exceptional events a colored dot.
 
@@ -107,27 +107,6 @@ The producer may attach provenance to a returned figure; every presentation (rep
 const html = renderFigure({ ...fig, status: "measured", period: "1–7 Nov 2026", unit: "solve rate", sources: [{ label: "Board record", href: "https://example.com/board.json" }, { label: "Method", href: "#note-1" }] }, 1);
 ```
 
-### Comparing two assignments
-
-Use `FlowComparison` when each item has one source and one destination. Both columns use the same count scale. Groups stay in the supplied order, including empty groups. Supply a separate source for arrivals. Give links their meaning in the host's caption and use an adjacent table when item identities matter.
-
-```tsx
-import { FlowComparison } from '@tangle-network/charts/react'
-import '@tangle-network/charts/react/live.css'
-
-const groups = [{ id: 'a', label: 'Ada' }, { id: 'b', label: 'Ben' }];
-<FlowComparison label="Gifts before and after the seventh arrival"
-  sources={[...groups, { id: 'in', label: 'New' }]}
-  destinations={groups}
-  links={[
-    { from: 'a', to: 'b', count: 3 },
-    { from: 'b', to: 'b', count: 3, tone: 'muted' },
-    { from: 'in', to: 'a', count: 1, tone: 'positive' },
-  ]} />
-```
-
-Use short group labels and nonnegative integer counts. Duplicate group IDs in a column, missing endpoints and invalid counts produce a visible error so a partial diagram cannot stand in for the data. The accessible name includes every nonempty link and count.
-
 ## Colour
 
 Marks carry classes, and `figure.css` maps them to the `--chart-*` tokens in `@tangle-network/brand` tokens.css.
@@ -155,26 +134,6 @@ npm run build         # fails when src/css.generated.ts is stale
 ## Release
 
 Versions publish from this repository's release workflow through npm trusted publishing. Merge the verified change, then push a `vX.Y.Z` tag matching `package.json`; the workflow runs frozen install, typecheck, tests, build, and `npm publish --provenance`.
-
-### Compare benchmark configurations
-
-Use `BenchmarkComparison` from `@tangle-network/charts/react` with Brand tokens and `@tangle-network/charts/figure.css`. Each checkbox filters both plots. The cost view uses a single point per configuration, so it retains the same marker, confidence whiskers and keyboard inspection without joining configurations. Set `readOnly` for static reports. Both figures include a data table.
-
-```tsx
-import { BenchmarkComparison, type BenchmarkRow } from "@tangle-network/charts/react"
-import "@tangle-network/charts/figure.css"
-
-function Progress({ rows }: { rows: BenchmarkRow[] }) {
-  return <BenchmarkComparison rows={rows}
-    x={{ label: "Day", domain: [1, 90] }}
-    y={{ label: "Score", unit: "points", domain: [0, 100] }}
-    costDomain={[0, 8]} sampleUnit="runs" />
-}
-```
-
-Supply a stable `id`, a `label`, ordered `points` in the existing `TimePoint` format, a separate `result` and sample count `n` for each configuration. Use null for a missing result or unknown count. A null trajectory value breaks the line. Point observations and intervals belong to that point. The optional row `interval` describes only the reported result and needs its recorded method and level.
-
-Give the plots fixed domains across filters. Omit `costDomain` to skip the second plot. Supply `costPerRunUsd` and `costBasis` per row. Only recorded results paired with a known cost and a basis of `receipts` or `estimated` appear on the cost plot. Estimated amounts are labelled. Missing costs stay visible in the legend when comparing costs. The component does not compute ranks, averages, prices or confidence intervals.
 
 ### Compare gains and losses
 
