@@ -25,6 +25,8 @@ export interface RowColumn {
   head: string;
   mark?: "value" | "spread";
   strong?: boolean;
+  /** The order in which columns are left out when they would squeeze the plot, 1 first. */
+  drop: number;
   cells: string[];
 }
 
@@ -40,27 +42,29 @@ export interface RowLayout {
 }
 
 const SIZE = 12;
+/** The narrowest plot that still shows which value is larger, and the most of the width that names may take. */
+const MIN_PLOT = 64, NAMES = 0.34;
 
+/** The rows at `width`. Columns go until the plot has room. Rows that still do not fit are drawn at the width they need, which `fitSvg` refuses. */
 export function drawRows(rows: PlotRow[], o: RowLayout, width: number): string {
   const linear = o.scale === "linear", rowH = width === NARROW ? 28 : 24, top = 22, bottom = top + rows.length * rowH;
+  const logoW = rows.some((r) => o.identities?.[r.id]?.model) ? 22 : 0, names = Math.max(...rows.map((r) => textWidth(r.label, SIZE, "sans"))) + 6;
+  let kept = o.columns.map((c) => ({ ...c, room: 12 + Math.max(textWidth(c.head, SIZE, "sans") + (c.mark ? 14 : 0), ...c.cells.map((cell) => textWidth(cell, SIZE, "mono"))) }));
+  const needed = () => { const rest = kept.reduce((sum, c) => sum + c.room, logoW + MIN_PLOT + 24); return Math.min(rest + names, rest / (1 - NAMES)); };
+  for (const next of [...o.columns].sort((a, b) => a.drop - b.drop)) if (needed() > width) kept = kept.filter((c) => c.drop !== next.drop);
+  width = Math.max(width, needed());
   let right = width - 6;
-  const columns = [...o.columns].reverse().map((c) => {
-    const room = Math.max(textWidth(c.head, SIZE, "sans") + (c.mark ? 14 : 0), ...c.cells.map((cell) => textWidth(cell, SIZE, "mono")));
-    const x = right;
-    right -= room + 12;
-    return { ...c, x };
-  });
-  const logoW = rows.some((r) => o.identities?.[r.id]?.model) ? 22 : 0;
-  const nameW = Math.min(Math.max(...rows.map((r) => textWidth(r.label, SIZE, "sans"))) + 6, width * 0.34);
+  const columns = kept.reverse().map((c) => { const x = right; right -= c.room; return { ...c, x }; });
+  const nameW = Math.min(names, width * NAMES);
   const left = 6 + logoW + nameW + 10, plotW = right - left - 2;
   const scale = (value: number) => left + (linear ? (value - o.min) / (o.max - o.min) : Math.log(value / o.min) / Math.log(o.max / o.min)) * plotW;
   const band = ([lo, hi]: Band, cls: string, cy: number) => rect(scale(Math.max(lo, o.min)), cy - 4, Math.max(2, scale(Math.min(hi, o.max)) - scale(Math.max(lo, o.min))), 8, cls, 'rx="4"');
   let axis = "", body = "", tips = "", rules = "", lastTick = -Infinity;
   for (const tick of linear ? linearTicks(o.min, o.max, 3) : logTicks(o.min, o.max)) {
-    const x = scale(tick), label = o.format(tick), half = textWidth(label, SIZE, "mono") / 2;
-    if (x - half < lastTick + 8 || x + half > right) continue;
-    lastTick = x + half;
-    axis += line(x, top, x, bottom, "tgc-gridline") + text(x, 14, label, { size: SIZE, cls: "tgc-ink-muted tgc-num", anchor: "middle" });
+    const x = scale(tick), label = o.format(tick), half = textWidth(label, SIZE, "mono") / 2, at = Math.max(x, half);
+    if (at - half < lastTick + 8 || at + half > right) continue;
+    lastTick = at + half;
+    axis += line(x, top, x, bottom, "tgc-gridline") + text(at, 14, label, { size: SIZE, cls: "tgc-ink-muted tgc-num", anchor: "middle" });
   }
   for (const c of columns) {
     axis += text(c.x, 14, c.head, { size: SIZE, cls: "tgc-ink-muted", anchor: "end" });

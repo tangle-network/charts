@@ -21,6 +21,15 @@ describe("runCurves", () => {
     expect(scores(drawn(runCurves(late, { line: "best" })))).toEqual(["Run 1: 0.9"]);
   });
 
+  it("keeps the version saved last when two share an amount and the older one is scored later", () => {
+    const axes = [{ id: "tokens", label: "Tokens", unit: "tokens" }, { id: "time", label: "Elapsed time", unit: "ms" }];
+    const older: RunVersion = { id: "older", at: { time: 1, tokens: 100 }, value: 0.9, known: { tokens: 300 } }, newer: RunVersion = { id: "newer", at: { time: 2, tokens: 100 }, value: 0.6, known: { tokens: 200 } };
+    for (const versions of [[older, newer], [newer, older]]) expect(scores(drawn(runCurves(data([run("1", versions)], { axes }))))).toEqual(["Run 1: 0.6"]);
+    // Without a clock the recorded order decides.
+    const bare = [older, newer].map((item) => ({ ...item, at: { tokens: 100 } }));
+    expect(scores(drawn(runCurves(data([run("1", bare)], { axes }))))).toEqual(["Run 1: 0.6"]);
+  });
+
   it("breaks the line at a version nobody scored instead of drawing through it", () => {
     const line = (figure: Figure) => /class="tgc-run-line" d="([^"]*)"/.exec(figure.svg.wide)![1]!;
     expect(line(drawn(runCurves(data([run("1", [version("a", 10, 0.2), version("b", 20, 0.5), version("c", 30, 0.7)])])))).match(/M/g)).toHaveLength(1);

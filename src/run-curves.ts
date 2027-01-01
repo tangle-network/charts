@@ -172,25 +172,28 @@ export function placeRuns(data: RunCurvesData, o: Pick<RunCurvesOptions, "axis" 
   const axis = data.axes.find((item) => item.id === o.axis) ?? data.axes[0]!;
   const dated = hasKnownTimes(data, axis.id), view = dated ? o.view ?? "known" : "scored", best = o.line === "best";
   const sign = data.measure.lowerIsBetter ? -1 : 1;
+  // Two items can share an amount on this axis. The clock then says which came first, then the other axes, then the recorded order.
+  const clocks = [axis, ...data.axes.filter((item) => item.unit === "ms"), ...data.axes].map((item) => item.id);
+  const oldestFirst = <T extends { at: RunAmounts }>(items: readonly T[]) => {
+    const placed = items.filter((item) => item.at[axis.id] !== undefined), ids = clocks.filter((id) => placed.every((item) => item.at[id] !== undefined));
+    return placed.sort((a, b) => ids.reduce((order, id) => order || a.at[id]! - b.at[id]!, 0));
+  };
   let unplaced = 0;
   const runs = data.runs.map((run): PlacedRun => {
-    const versions = run.versions.flatMap((version): PlacedVersion[] => {
-      const at = version.at[axis.id];
-      if (at === undefined) { unplaced++; return []; }
-      return [{ version, at, known: version.known?.[axis.id] ?? null }];
-    }).sort((a, b) => a.at - b.at);
-    const arrivals = view === "scored" ? versions.map((placed) => ({ x: placed.at, placed }))
-      : versions.filter((placed) => placed.version.value !== null && placed.known !== null).map((placed) => ({ x: placed.known!, placed })).sort((a, b) => a.x - b.x);
+    const versions = oldestFirst(run.versions).map((version): PlacedVersion => ({ version, at: version.at[axis.id]!, known: version.known?.[axis.id] ?? null }));
+    unplaced += run.versions.length - versions.length;
+    const arrivals = view === "scored" ? versions.map((placed, order) => ({ x: placed.at, placed, order }))
+      : versions.map((placed, order) => ({ x: placed.known!, placed, order })).filter(({ placed }) => placed.version.value !== null && placed.known !== null).sort((a, b) => a.x - b.x);
     const steps: Step[] = [];
-    let held: PlacedVersion | null = null;
-    for (const { x, placed } of arrivals) {
+    let held: PlacedVersion | null = null, newest = -1;
+    for (const { x, placed, order } of arrivals) {
       const { value } = placed.version;
-      if (best ? value === null || (held && sign * value <= sign * held.version.value!) : held && placed.at < held.at) continue;
-      if (value !== null) held = placed;
+      if (best ? value === null || (held && sign * value <= sign * held.version.value!) : order < newest) continue;
+      if (value !== null) { held = placed; newest = order; }
       const step = { x, placed: value === null ? null : placed };
       if (steps.at(-1)?.x === x) steps[steps.length - 1] = step; else steps.push(step);
     }
-    const events = (run.events ?? []).flatMap((event) => (event.at[axis.id] === undefined ? [] : [{ event, at: event.at[axis.id]! }])).sort((a, b) => a.at - b.at);
+    const events = oldestFirst(run.events ?? []).map((event) => ({ event, at: event.at[axis.id]! }));
     const ended = run.end?.at[axis.id];
     const last = Math.max(0, ended ?? 0, run.seen?.[axis.id] ?? 0, ...versions.flatMap((placed) => [placed.at, ...(view === "known" && placed.known !== null ? [placed.known] : [])]), ...events.map((event) => event.at));
     return { run, arm: data.arms.findIndex((arm) => arm.id === run.arm), versions, steps, events, end: run.end && ended !== undefined ? { at: ended, state: run.end.state } : null, last };

@@ -177,9 +177,9 @@ function Reading({ model, run, at, version: chosen, onOpen }: { model: RunModel;
     return placed.known > at ? `${model.score(value!)}, known only at ${model.amount(placed.known)}` : `${model.score(value!)}, known at ${model.amount(placed.known)}`
   }
   const items = [
-    ...run.versions.map(placed => ({ at: placed.at, item: placed.version as RunVersion | RunEvent, id: placed.version.id, name: placed.version.label ?? placed.version.id, words: `saved at ${model.amount(placed.at)}: ${score(placed)}` })),
     ...run.events.map(({ event, at: when }, index) => ({ at: when, item: event as RunVersion | RunEvent, id: `event ${index}`, name: capitalize(event.kind), words: `at ${model.amount(when)}: ${event.label}` })),
-  ].filter(entry => entry.at <= at).sort((a, b) => b.at - a.at)
+    ...run.versions.map(placed => ({ at: placed.at, item: placed.version as RunVersion | RunEvent, id: placed.version.id, name: placed.version.label ?? placed.version.id, words: `saved at ${model.amount(placed.at)}: ${score(placed)}` })),
+  ].filter(entry => entry.at <= at).reverse().sort((a, b) => b.at - a.at)
   const shown = every ? items : items.slice(0, Math.max(ITEMS, items.findIndex(entry => entry.id === chosen) + 1))
   return <div className="ov-run-reading" role="group" aria-label={run.run.label}>
     <h4>{run.run.label}</h4><p>{model.data.arms[run.arm]!.label}, {endWords(run, ended)}</p>
