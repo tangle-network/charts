@@ -1,11 +1,11 @@
-## 5.0.0
+## 4.1.0
 
-Three React components that no known package or app imported are gone, with a few constants. Everything else keeps its name and its output.
+Three React components that no known package or app imported are gone, with a few constants. If you do import one, stay on 4.0.x. Everything else keeps its name and its output.
 
 | Removed from `react` | Use instead |
 | --- | --- |
 | `BenchmarkComparison`, `BenchmarkComparisonProps`, `BenchmarkRow` | `timeSeries` in a `FigureView` for the curves, `costFrontier` or `scatter` for score against cost |
-| `FlowComparison`, `FlowComparisonProps`, `FlowComparisonGroup`, `FlowComparisonLink` | `dumbbells` or `slope` for before and after; stay on 4.x for the bands |
+| `FlowComparison`, `FlowComparisonProps`, `FlowComparisonGroup`, `FlowComparisonLink` | `dumbbells` or `slope` for before and after; stay on 4.0.x for the bands |
 | `Histogram` | `histogram(rows, { counts … })` in a `FigureView` |
 | `DEFAULT_SPARKLINE_*`, `sparklinePointsAttribute` | `Sparkline` has the same defaults |
 
