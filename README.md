@@ -368,6 +368,19 @@ The figure is laid out in logical units whose scale is the text floor divided by
 
 `renderFigure(figure, 1, { presentation: "deck", palette: palette(colours), scope: "slide-4-fig" })` returns one `<style>` holding every mark rule scoped to that SVG, then the bare SVG (`role="img"`, labelled by the finding and lede). It has no heading, table or disclosure. Give each figure on a page a distinct `scope` (default: the figure id). `figureFootnote(figure)` returns `{ method, n, exclusions, sources, text }` for the slide's footer line. Embed the fonts yourself; `palette({ fonts })` names the stacks.
 
+### Estimates against a bar, and an ordered sequence
+
+`forestRows(rows, { measure, unit, bar?, lowerIsBetter?, domain?, excluded? })` draws measured estimates on one axis: a dot, its recorded 95% interval and, when a bar is registered, whether the estimate meets it. Rows are `{ id, label, value, interval?, n?, facts? }`. `%`, `x` and `ms` have their own format; any other unit follows its number. The estimate alone decides "meets" or "misses", and the lede names every row whose interval crosses the bar. A row without an interval draws its point and says so. Percentages use 0 to 100, every other axis includes zero, and `domain` sets it otherwise. It refuses an interval that does not hold its estimate and an axis that would cut a value.
+
+```ts
+forestRows([
+  { id: "rescue", label: "Rescue field", value: 80.57, interval: [79.57, 81.29], n: 30 },
+  { id: "aggregate", label: "Private aggregate", value: 12.6, interval: [8.4, 16.76], n: 30 },
+], { measure: "cut in full proving time", unit: "%", bar: 20 });
+```
+
+`sequenceRing(values, { alphabet, name })` draws an ordered sequence of small whole numbers, such as a checked code word, clockwise from the top with one track per symbol, its length in the middle and the count of every symbol beside it. Zero takes a dashed track between the others. The table holds the counts as text. It refuses an empty sequence and any entry outside the alphabet. An alphabet has at most 12 symbols.
+
 ### Figures that explain a change: slope, dumbbells, histogram, dot strip, scatter and stage shares
 
 Each takes the size options above and returns a `Refusal` instead of a figure it cannot draw honestly.

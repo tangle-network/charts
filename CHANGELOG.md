@@ -1,3 +1,8 @@
+## 4.0.80
+
+- `forestRows` draws measured estimates with their recorded 95% intervals against a registered bar, in any unit: percent, times, milliseconds or your own. Each row says whether it meets the bar, and the text names the rows whose interval crosses it.
+- `sequenceRing` draws an ordered sequence of small whole numbers, such as a checked code word, with one track and one count per symbol.
+
 ## 4.0.79
 
 - On an agent graph, the line from an agent to a team it started reads "Agent 0 started 3 agents" to a screen reader. It used to read "Agent 0 started Agent 0 team", which named the same agent twice and never said how many started.

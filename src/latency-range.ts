@@ -58,15 +58,19 @@ function latencyRangeFigure(rows: LatencyRangeRow[], o: LatencyRangeOptions): Fi
   const slo = o.sloMs;
   const breached = slo === undefined ? [] : rows.filter(r => (r.p95Ms ?? r.p50Ms) > slo);
   const values = rows.flatMap(r => [r.p50Ms, r.p95Ms ?? r.p50Ms, ...(r.p50Band ?? []), ...(r.p95Band ?? [])]);
-  const min = Math.min(slo ?? Infinity, ...values) / 1.5;
+  const min = o.scale === "linear" ? 0 : Math.min(slo ?? Infinity, ...values) / 1.5;
   const max = Math.max(slo ?? 0, ...values) * (o.scale === "linear" ? 1 : 1.12);
   const total = rows.length + (o.excluded?.length ?? 0);
   const plotted = rows.map((r): PlotRow => {
     const status = slo === undefined ? undefined : (r.p95Ms ?? r.p50Ms) > slo ? "breach" as const : "pass" as const;
     const facts = [r.label, `p50: ${fmt(r.p50Ms)}${interval(r.p50Band)}`, ...(r.p95Ms === null ? [] : [`p95: ${fmt(r.p95Ms)}${interval(r.p95Band)}`]), `Samples: ${r.n}`, ...(r.facts ?? [])];
-    return { id: r.id, label: r.label, value: r.p50Ms, spread: r.p95Ms, n: r.n, facts, ...(r.p50Band ? { valueBand: r.p50Band } : {}), ...(r.p95Band ? { spreadBand: r.p95Band } : {}), ...(status ? { status } : {}) };
+    return { id: r.id, label: r.label, value: r.p50Ms, spread: r.p95Ms, facts, ...(r.p50Band ? { valueBand: r.p50Band } : {}), ...(r.p95Band ? { spreadBand: r.p95Band } : {}), ...(status ? { status } : {}) };
   });
-  const layout: RowLayout = { measure: o.measure, scale: o.scale ?? "log", min, max, format: fmt, ...(o.identities ? { identities: o.identities } : {}), ...(slo === undefined ? {} : { threshold: slo }) };
+  const layout: RowLayout = { measure: o.measure, scale: o.scale ?? "log", min, max, format: fmt, ...(o.identities ? { identities: o.identities } : {}), ...(slo === undefined ? {} : { threshold: slo }), columns: [
+    { head: "p50", mark: "value", strong: true, cells: rows.map((r) => fmt(r.p50Ms)) },
+    { head: "p95", mark: "spread", cells: rows.map((r) => (r.p95Ms === null ? "–" : fmt(r.p95Ms))) },
+    { head: "n", cells: rows.map((r) => String(r.n)) },
+  ] };
   return {
     id,
     finding: slo === undefined ? `${capitalize(o.measure)}: ${rows[0]!.label} is first at ${fmt(rows[0]!.p50Ms)}.` : `${breached.length} of ${rows.length} ${plural(rows.length, "range")} exceed the ${fmt(slo)} p95 SLO.`,
