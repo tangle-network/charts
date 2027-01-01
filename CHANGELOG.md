@@ -1,13 +1,15 @@
 ## 5.0.0
 
-Three React components are gone, with a few constants. That is the whole break: no package or app that we know of imported them, so for most users this is a plain update from 4.0.x. If you do import one, stay on 4.0.x. Everything else keeps its name and its output.
+Three React components are gone, with a few constants. That is the whole break: no package or app that we know of imported them, so your own code needs no change. If you also use `@tangle-network/sandbox-ui` or `@tangle-network/agent-app`, stay on 4.0.x until their next versions accept charts 5. If you do import one, stay on 4.0.x. Everything else keeps its name and its output.
 
 | Removed from `react` | Use instead |
 | --- | --- |
 | `BenchmarkComparison`, `BenchmarkComparisonProps`, `BenchmarkRow` | `timeSeries` in a `FigureView` for the curves, `costFrontier` or `scatter` for score against cost |
 | `FlowComparison`, `FlowComparisonProps`, `FlowComparisonGroup`, `FlowComparisonLink` | `dumbbells` or `slope` for before and after; stay on 4.0.x for the bands |
 | `Histogram` | `histogram(rows, { counts … })` in a `FigureView` |
-| `DEFAULT_SPARKLINE_*`, `sparklinePointsAttribute` | `Sparkline` has the same defaults |
+| `DEFAULT_SPARKLINE_*` | `Sparkline` has the same defaults |
+| `sparklinePointsAttribute` | your own helper; `Sparkline` draws the line itself |
+| the CSS classes `tgc-flow`, `tgc-flow-from` and `tgc-flow-to` | none; only `FlowComparison` used them |
 
 ## 4.0.84
 
