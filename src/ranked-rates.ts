@@ -262,6 +262,9 @@ function hoverText(row: RateRow): string {
   return parts.join(" · ");
 }
 
+/** The least room for bars beside a table, in px: the axis labels still stand apart. */
+const MIN_BARS = 96;
+
 function wide(rows: RateRow[], layout: Layout, noun: { setup: string }, o: RankedRatesOptions, width: number): string {
   const labelX = layout.ranked ? 32 : 0;
   const labelW = layout.ranked ? 200 : 232;
@@ -269,6 +272,7 @@ function wide(rows: RateRow[], layout: Layout, noun: { setup: string }, o: Ranke
   const extra = (layout.cost ? 104 : 0) + (layout.median ? 80 : 0);
   const knRight = width - extra;
   const x1 = knRight - 96;
+  if (x1 - x0 < MIN_BARS) return narrow(rows, layout, o, width);
   const costRight = knRight + 104;
   const top = 34;
   let body = "";
@@ -315,14 +319,15 @@ function wide(rows: RateRow[], layout: Layout, noun: { setup: string }, o: Ranke
   return svgRoot(width, bottom + 24, grid + head + body + axis);
 }
 
-function narrow(rows: RateRow[], layout: Layout, o: RankedRatesOptions): string {
+/** Each setup's name, then its bar, then its facts: the phone render, and any width whose table leaves the bars no room. */
+function narrow(rows: RateRow[], layout: Layout, o: RankedRatesOptions, width = NARROW): string {
   const x0 = 0;
-  const x1 = 300;
+  const x1 = width - 58;
   let body = "";
   let y = 8;
   for (const [i, row] of rows.entries()) {
     const labelX = layout.ranked ? 24 : 0;
-    const label = wrap(row.label, NARROW - labelX, 14);
+    const label = wrap(row.label, width - labelX, 14);
     let marks = "";
     if (layout.ranked) marks += text(0, y + 14, String(row.rank), { cls: "tgc-ink-muted tgc-num" });
     marks += textBlock(label.lines, labelX, y + 14, 18, `class="tgc-ink" font-size="14"`);
@@ -339,11 +344,11 @@ function narrow(rows: RateRow[], layout: Layout, o: RankedRatesOptions): string 
         : []),
       ...(layout.median ? [row.medianWallMs === null ? "run time unknown" : `${duration(row.medianWallMs)} run`] : []),
     ];
-    const factLines = fitLines(facts, NARROW, 12, "mono");
+    const factLines = fitLines(facts, width, 12, "mono");
     marks += textBlock(factLines, 0, cy + 12, 16, `class="tgc-ink-muted tgc-num" font-size="12"`);
     body += titled(hoverText(row), marks);
     y = cy + factLines.length * 16 + 4;
-    if (i < rows.length - 1) body += line(0, y + 4, NARROW, y + 4, "tgc-rule");
+    if (i < rows.length - 1) body += line(0, y + 4, width, y + 4, "tgc-rule");
     y += 12;
   }
   let axis = "";
@@ -351,5 +356,5 @@ function narrow(rows: RateRow[], layout: Layout, o: RankedRatesOptions): string 
     axis = rateAxis([0, 0.5, 1], x0, x1, y + 4);
     y += 12;
   }
-  return svgRoot(NARROW, y, body + axis);
+  return svgRoot(width, y, body + axis);
 }

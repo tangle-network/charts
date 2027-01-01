@@ -15,7 +15,7 @@
 import { intervalGap, intervalName, pts } from "./format.js";
 import { scale, ticks } from "./scale.js";
 import { type Drawing, figure, renders, type StaticSize } from "./size.js";
-import { line, NARROW, rect, svgRoot, text, titled } from "./svg.js";
+import { centred, line, NARROW, rect, svgRoot, text, titled } from "./svg.js";
 import { type Column, table } from "./table.js";
 import { capitalize, listJoin, plural, textBlock, wrap } from "./text.js";
 import type { ComparisonRow, Figure, Refusal, Setup } from "./types.js";
@@ -132,7 +132,7 @@ function comparisonIntervalsFigure(rows: ComparisonRow[], setups: Setup[], o: Co
     finding,
     lede,
     read,
-    svg: renders(o, (w) => draw(drawn, domain, w, 272, 264), () => draw(drawn, domain, NARROW, 0, 0)),
+    svg: renders(o, (w) => w < 400 ? draw(drawn, domain, w, 0, 0) : draw(drawn, domain, w, 272, 264), () => draw(drawn, domain, NARROW, 0, 0)),
     table: table(`Comparisons on ${o.measure}`, columns, tableRows),
     note: {
       method: `${capitalize(o.measure)} difference, favored minus other, in points. Intervals: ${[...names, ...exactNames].join(", ")}.`,
@@ -183,7 +183,7 @@ function draw(drawn: Drawn[], domain: [number, number], width: number, plotX: nu
   const zero = x(0);
   let axis = labelW > 0 ? line(zero, rowsTop, zero, y, "tgc-zero") : "";
   for (const t of ticks(domain, width > 400 ? 6 : 3)) {
-    axis += text(x(t), y + 16, pts(t), { cls: "tgc-ink-muted tgc-num", anchor: "middle" });
+    axis += centred(x(t), y + 16, pts(t), width);
   }
   return svgRoot(width, y + 24, axis + body);
 }

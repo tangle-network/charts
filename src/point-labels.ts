@@ -15,8 +15,9 @@ export interface LabelOptions {
   obstacles: Box[];
   /** A name's height above its baseline; it reaches `rise - 8` below. */
   rise: number;
-  /** Where the number of a point without room sits. */
+  /** Where the number of a point without room sits. It moves left to stay inside `width`, the figure's own. */
   number: readonly [dx: number, dy: number];
+  width: number;
   /** Whether something other than a box is in the way, such as a line between points. */
   blocked?: (box: Box) => boolean;
 }
@@ -35,7 +36,7 @@ export function placeLabels(points: ReadonlyArray<{ id: string; label: string; x
     }
     const mark = String(numbered.size + 1);
     numbered.set(id, mark);
-    return text(x + o.number[0], y + o.number[1], mark, { cls: "tgc-ink tgc-num" });
+    return text(Math.min(x + o.number[0], o.width - textWidth(mark, 12, "mono")), y + o.number[1], mark, { cls: "tgc-ink tgc-num" });
   }).join("");
   return { svg, numbered };
 }

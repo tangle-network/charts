@@ -73,7 +73,7 @@ function draw(rows: Array<DumbbellRow & { before: number; after: number; fmt: (v
   const atW = dated ? Math.max(...rows.map((r) => textWidth(r.at ?? "", size))) + GAP : 0;
   const nameW = Math.min(width * 0.36, Math.max(...rows.flatMap((r) => [textWidth([r.label, ...(r.tags ?? [])].join(" · "), size), textWidth(r.instrument, size)])));
   const valueW = Math.max(...rows.map((r) => textWidth(`${r.fmt(r.before)} → ${r.fmt(r.after)} ${r.unit}`, size, "mono")));
-  const x0 = atW + nameW + 2 * GAP, x1 = Math.max(x0 + 120, width - valueW - GAP), rowH = 48;
+  const x0 = atW + nameW + 2 * GAP, full = Math.max(width, x0 + 120 + valueW + GAP), x1 = full - valueW - GAP, rowH = 48;
   let body = "";
   rows.forEach((r, i) => {
     const y = 6 + i * rowH, mid = y + 16;
@@ -89,7 +89,7 @@ function draw(rows: Array<DumbbellRow & { before: number; after: number; fmt: (v
     marks += circle(px(r.before), mid, 7, "tgc-pt") + circle(px(r.after), mid, 7, "tgc-pt-front");
     marks += text(x1 + GAP, mid + 4, `${r.fmt(r.before)} → ${r.fmt(r.after)} ${r.unit}`, { cls: "tgc-ink tgc-num" });
     body += titled(`${r.label}: ${r.fmt(r.before)} to ${r.fmt(r.after)} ${r.unit}, measured by ${r.instrument}`, marks);
-    if (i < rows.length - 1) body += line(0, y + rowH - 4, width, y + rowH - 4, "tgc-rule");
+    if (i < rows.length - 1) body += line(0, y + rowH - 4, full, y + rowH - 4, "tgc-rule");
   });
-  return svgRoot(width, rows.length * rowH + 8, body);
+  return svgRoot(full, rows.length * rowH + 8, body);
 }

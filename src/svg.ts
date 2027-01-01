@@ -107,6 +107,12 @@ export function text(x: number, y: number, value: string, o: TextOptions = {}): 
   return `<text class="${o.cls ?? "tgc-ink"}" x="${r2(x)}" y="${r2(y)}" font-size="${o.size ?? 12}"${anchor}${weight}>${esc(value)}</text>`;
 }
 
+/** Muted text centred on `x`, moved only as far as it takes to stay between 0 and `width`. */
+export function centred(x: number, y: number, value: string, width: number, cls = "tgc-ink-muted tgc-num"): string {
+  const half = textWidth(value, 12, cls.includes("tgc-num") ? "mono" : "sans") / 2;
+  return text(Math.max(half, Math.min(x, width - half)), y, value, { cls, anchor: "middle" });
+}
+
 /** The tooltip width that keeps every fact on one line. */
 export function tipWidth(facts: readonly string[]): number {
   return Math.ceil(Math.max(...facts.map((fact) => textWidth(fact, 12, "mono")))) + 36;

@@ -11,7 +11,7 @@ import { scale } from "./scale.js";
 import { type Drawing, figure, fitSvg, repeats, type StaticSize, stretch } from "./size.js";
 import { circle, line, polyline, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
-import { capitalize, plural, textWidth } from "./text.js";
+import { capitalize, plural, textWidth, wrap } from "./text.js";
 import type { Figure, Refusal } from "./types.js";
 
 export interface SlopeRow {
@@ -82,7 +82,7 @@ function draw(rows: Array<SlopeRow & { before: number; after: number; on: boolea
   const nameW = Math.min(width * 0.3, Math.max(...rows.map((r) => textWidth(r.label, size))));
   const leftValueW = Math.max(...rows.map((r) => textWidth(fmt(r.before), size, "mono")));
   const rightW = Math.max(...rows.map((r) => textWidth(`${fmt(r.after)}  ${signed(r.after - r.before)}`, size, "mono")));
-  const x0 = Math.ceil(nameW + leftValueW + GAP + LEAD + 8), x1 = Math.max(x0 + 120, width - rightW - LEAD - GAP);
+  const x0 = Math.ceil(nameW + leftValueW + GAP + LEAD + 8), full = Math.max(width, x0 + 120 + rightW + LEAD + GAP), x1 = full - rightW - LEAD - GAP;
   const top = 46, plotH = Math.max(300, Math.round(rows.length * minGap * 1.6)) + extra, bottom = top + plotH;
   const y = scale(o.domain, [bottom, top]);
   // Labels keep a minimum pitch: spread the crowded ones about their lines' ends.
@@ -111,12 +111,12 @@ function draw(rows: Array<SlopeRow & { before: number; after: number; on: boolea
     // A label moved off its dot to keep its pitch stays tied to it by a leader that ends at the dot.
     const xl = x0 - LEAD, xr = x1 + LEAD;
     marks += line(xl + 4, leftY[i]!, x0, y(r.before), "tgc-leader") + line(xr - 4, rightY[i]!, x1, y(r.after), "tgc-leader");
-    marks += text(xl - leftValueW - 8, leftY[i]! + 4, r.label, { cls, anchor: "end", ...(r.on ? { weight: 600 as const } : {}) });
+    marks += text(xl - leftValueW - 8, leftY[i]! + 4, wrap(r.label, nameW + GAP, size, r.on ? "sans-semibold" : "sans", 1).lines[0]!, { cls, anchor: "end", ...(r.on ? { weight: 600 as const } : {}) });
     marks += text(xl, leftY[i]! + 4, fmt(r.before), { cls: `${cls} tgc-num`, anchor: "end" });
     marks += text(xr, rightY[i]! + 4, `${fmt(r.after)}  ${signed(r.after - r.before)}`, { cls: `${cls} tgc-num` });
     body += titled(label, marks);
   }
   for (const [x, m] of [[x0, meanBefore], [x1, meanAfter]] as const) body += line(x - 9, y(m), x + 9, y(m), "tgc-tick");
   body += text((x0 + x1) / 2, bottom + 24, `${fmt(o.domain[0])} to ${fmt(o.domain[1])} ${o.unit}, one axis`, { cls: "tgc-ink-muted", anchor: "middle" });
-  return svgRoot(width, bottom + 32, body);
+  return svgRoot(full, bottom + 32, body);
 }

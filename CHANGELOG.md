@@ -1,3 +1,10 @@
+## 4.0.84
+
+- A narrow `rankedRates` draws its bars again. With cost and run time beside the rate, a figure below about 530 px drew no bars at all, and its whiskers and percent axis ran backwards. Where the bars have less than 96 px, it now puts each setup's name, bar and facts under each other, as on a phone. That is below 624 px with cost and run time, and below 440 px without them. `comparisonIntervals` does the same below 400 px, and `taskMatrix` puts one setup on a row below 424 px, where its marks and task names ran into the next one.
+- A `slope` or `dumbbells` figure in a cell too narrow for its plot is refused with the width it needs. It used to run past the edge. Without `text` or `height` it is drawn at that width. The same now holds for `breakdown` when its columns are narrower than their counts.
+- `dotStrip` puts a row's name and counts over its marks where they leave less room than five marks. In a narrow cell the marks ran down the page one or two at a time, or over the counts.
+- No words leave a narrow figure: the axis labels of `comparisonIntervals`, `costFrontier`, `scatter` and `histogram` move inside or take a second line, and a long name in `slope` ends with an ellipsis. The full name stays in the table and on hover. In `comparisonIntervals`, the last axis label can move by a few pixels in the phone render too.
+
 ## 4.0.83
 
 - Nothing changes in what a figure shows. The static figures now share one way to refuse, size and pair their wide and phone renders, one scale for linear, log and clock axes, one routine that places names beside points, one rate bar, one whisker and one hover item. They each carried their own copy before.
