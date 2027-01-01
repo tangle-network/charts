@@ -1,3 +1,7 @@
+## 4.0.79
+
+- On an agent graph, the line from an agent to a team it started reads "Agent 0 started 3 agents" to a screen reader. It used to read "Agent 0 started Agent 0 team", which named the same agent twice and never said how many started.
+
 ## 4.0.78
 
 - `react/agent-graph.css` no longer sets anything on the page. The graph uses the page's own text sizes, corners and fonts, and Brand's where the page has none.

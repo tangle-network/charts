@@ -324,7 +324,11 @@ export function AgentGraphCanvas({
     const out: Edge[] = [];
     const seen = new Set<string>();
     const label = (id: string) => (liveNames ?? staticAgents)?.get(id)?.label ?? id;
-    const team = (id: string) => { const group = topology.groups.find(g => g.id === id); return group ? `${label(group.parentId)} team` : label(id); };
+    // A team has no name of its own, only the agents in it. Say how many started.
+    const started = (id: string) => {
+      const size = topology.groups.find(g => g.id === id)?.memberIds.length;
+      return size ? `${size} agents` : label(id);
+    };
     const routed = new Set<string>();
     if (inspectRoutes) {
       for (const { from, to } of messages) {
@@ -348,7 +352,7 @@ export function AgentGraphCanvas({
         pathOptions: { borderRadius: 14 },
         selectable: false,
         focusable: false,
-        ariaLabel: `${label(s.from)} started ${team(target)}`,
+        ariaLabel: `${label(s.from)} started ${started(target)}`,
         style: { stroke: edgeColor(undefined), strokeWidth: 1.5 },
       } as Edge);
     }
