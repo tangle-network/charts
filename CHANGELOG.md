@@ -1,6 +1,6 @@
-## 4.1.0
+## 5.0.0
 
-Three React components that no known package or app imported are gone, with a few constants. If you do import one, stay on 4.0.x. Everything else keeps its name and its output.
+Three React components are gone, with a few constants. That is the whole break: no package or app that we know of imported them, so for most users this is a plain update from 4.0.x. If you do import one, stay on 4.0.x. Everything else keeps its name and its output.
 
 | Removed from `react` | Use instead |
 | --- | --- |
