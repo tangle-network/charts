@@ -66,12 +66,12 @@ function forestRowsFigure(rows: ForestRow[], o: ForestRowsOptions): Figure | Ref
     ...(bar === undefined ? {} : { status: meets(r) ? "pass" as const : "breach" as const }),
     facts: [r.label, `Estimate: ${format(r.value)}`, `95% interval: ${range(r)}`, ...(bar === undefined ? [] : [`Bar ${format(bar)}: ${verdict(r)}${crosses(r) ? ", interval crosses it" : ""}`]), ...(r.n === undefined ? [] : [`Samples: ${count(r)}`]), ...(r.facts ?? [])],
   }));
-  // A phone keeps the estimate and its verdict beside a plot wide enough to read. The interval stays drawn, and in the table.
+  // A phone keeps the estimate and its verdict beside a plot wide enough to read. Long numbers leave out more. What is left out stays in the table and on hover.
   const draw = (width: number) => {
-    const columns: RowColumn[] = [{ head: "Estimate", strong: true, cells: rows.map((r) => format(r.value)) }];
-    if (width >= 480) columns.push({ head: "95% interval", cells: rows.map(range) });
-    if (bar !== undefined) columns.push({ head: `Bar ${format(bar)}`, cells: rows.map(verdict) });
-    if (counted && width >= 480) columns.push({ head: "n", cells: rows.map((r) => (r.n === undefined ? "–" : count(r))) });
+    const columns: RowColumn[] = [{ head: "Estimate", strong: true, drop: 4, cells: rows.map((r) => format(r.value)) }];
+    if (width >= 480) columns.push({ head: "95% interval", drop: 2, cells: rows.map(range) });
+    if (bar !== undefined) columns.push({ head: `Bar ${format(bar)}`, drop: 3, cells: rows.map(verdict) });
+    if (counted && width >= 480) columns.push({ head: "n", drop: 1, cells: rows.map((r) => (r.n === undefined ? "–" : count(r))) });
     return drawRows(plotted, { measure: o.measure, scale: "linear", min, max, format, columns, ...(bar === undefined ? {} : { threshold: bar }) }, width);
   };
   const bare = rows.filter((r) => !r.interval), open = rows.filter(crosses);

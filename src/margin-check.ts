@@ -1,4 +1,4 @@
-/** Test helper: asserts that no text in a sized figure's SVG comes within its 8 px margin of the edge. */
+/** Test helper: asserts that no text in a sized figure's SVG comes within its 8 px margin of the edge, and none in a default render passes the edge. */
 import { expect } from "vitest";
 import { textWidth } from "./text.js";
 
@@ -7,8 +7,8 @@ const unescape = (t: string) => t.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")
 /** Returns how many text boxes it checked. Text boxes are estimated from the library's own advance widths. */
 export function textBoxesInsideMargin(name: string, svg: string): number {
   const boxW = Number(/viewBox="0 0 ([\d.]+) [\d.]+"/.exec(svg)![1]);
-  const scale = Number(/data-text-scale="([\d.]+)"/.exec(svg)![1]);
-  const margin = 8 / scale;
+  const scale = /data-text-scale="([\d.]+)"/.exec(svg)?.[1];
+  const margin = scale ? 8 / Number(scale) : 0;
   let checked = 0;
   // Hover tips are hidden until pointed at, so a slide never shows them.
   const shown = svg.replace(/<g [^>]*-tip[^>]*>[\s\S]*?<\/g>/g, "");

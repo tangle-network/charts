@@ -1,3 +1,9 @@
+## 4.0.82
+
+- `runCurves` and `RunReplay` keep the newest version's score when two versions were saved at the same token count or spend. The older one took over when its score arrived later. The time of saving now decides, then the recorded order, and `RunReplay` lists the newest of them first.
+- `forestRows` and `latencyRange` no longer let long numbers push the plot aside, which could draw a larger value to the left of a smaller one. Where the numbers leave no room, columns give way, n first and the estimate (or p50) last. All of them stay in the table and on hover. A sized figure that still has no room for its plot is refused with the width it needs.
+- `sequenceRing` keeps its key inside the drawing: a track's name moves under its count where there is no room beside it, and the key sits beside the ring only where both fit. A box narrower than the ring is refused with the width it needs.
+
 ## 4.0.81
 
 - `RunReplay` (from `react/plays`) plays runs that save version after version, along time, tokens or spend. Scrub or press Play, compare every run at one moment, and open the exact version behind a dot. A score appears when it became known, so a version that is still waiting for its check never shows a later verdict. A second view places every score where its version was saved and says so. A score whose arrival was not recorded is named as such. Pass `position` and `onPositionChange` to share one playhead with a trace.

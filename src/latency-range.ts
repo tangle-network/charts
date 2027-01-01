@@ -67,9 +67,9 @@ function latencyRangeFigure(rows: LatencyRangeRow[], o: LatencyRangeOptions): Fi
     return { id: r.id, label: r.label, value: r.p50Ms, spread: r.p95Ms, facts, ...(r.p50Band ? { valueBand: r.p50Band } : {}), ...(r.p95Band ? { spreadBand: r.p95Band } : {}), ...(status ? { status } : {}) };
   });
   const layout: RowLayout = { measure: o.measure, scale: o.scale ?? "log", min, max, format: fmt, ...(o.identities ? { identities: o.identities } : {}), ...(slo === undefined ? {} : { threshold: slo }), columns: [
-    { head: "p50", mark: "value", strong: true, cells: rows.map((r) => fmt(r.p50Ms)) },
-    { head: "p95", mark: "spread", cells: rows.map((r) => (r.p95Ms === null ? "–" : fmt(r.p95Ms))) },
-    { head: "n", cells: rows.map((r) => String(r.n)) },
+    { head: "p50", mark: "value", strong: true, drop: 3, cells: rows.map((r) => fmt(r.p50Ms)) },
+    { head: "p95", mark: "spread", drop: 2, cells: rows.map((r) => (r.p95Ms === null ? "–" : fmt(r.p95Ms))) },
+    { head: "n", drop: 1, cells: rows.map((r) => String(r.n)) },
   ] };
   return {
     id,

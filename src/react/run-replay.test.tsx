@@ -44,6 +44,13 @@ it('steps through the record as it was known, and never shows a later verdict ea
   expect(relay.getAllByRole('listitem')[0]!.textContent).toBe('Version A saved at 2m: 0.9, known only at 7mOpen')
 })
 
+it('lists the version saved last first when two share an amount, and keeps its score', () => {
+  const versions = [{ id: 'older', at: { time: 1, tokens: 100 }, value: .9, known: { tokens: 300 } }, { id: 'newer', at: { time: 2, tokens: 100 }, value: .6, known: { tokens: 200 } }]
+  const { container, getAllByRole } = render(<RunReplay data={{ ...race, runs: [{ id: 'r', label: 'Relay 1', arm: 'relay', versions }] }} defaultAxis="tokens"/>)
+  expect(lead(container)).toBe('At 300 tokens, Relay 1 stands at 0.6.')
+  expect(getAllByRole('listitem').map(item => item.querySelector('b')!.textContent)).toEqual(['newer', 'older'])
+})
+
 it('hands a version to the host, and offers only the view an axis recorded', () => {
   const onOpen = vi.fn()
   const { container, getByRole, queryByRole } = render(<RunReplay data={race} defaultAxis="tokens" onOpen={onOpen}/>)

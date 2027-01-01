@@ -3,7 +3,7 @@ import { checkerClass } from "./outcomes.js";
 import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
 import { circle, line, NARROW, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
-import { capitalize, plural } from "./text.js";
+import { capitalize, plural, textWidth } from "./text.js";
 import type { Figure, Refusal } from "./types.js";
 
 export interface SequenceRingOptions extends StaticSize {
@@ -49,14 +49,19 @@ function sequenceRingFigure(values: readonly number[], o: SequenceRingOptions): 
     return marks + text(cx, cy + 4, values.length.toLocaleString("en-US"), { size: 32, weight: 600, cls: "tgc-ink tgc-num", anchor: "middle" })
       + text(cx, cy + 24, plural(values.length, "entry", "entries"), { size: 14, cls: "tgc-ink-muted", anchor: "middle" });
   }
-  function key(x: number, y: number): string {
-    return alphabet.map((symbol, i) => circle(x + 5, y + i * 24 - 5, 5, mark(symbol)) + text(x + 20, y + i * 24, `${symbol}: ${counts.get(symbol)!.toLocaleString("en-US")}`, { size: 14, cls: "tgc-ink tgc-num" })
-      + text(x + 120, y + i * 24, place(symbol), { size: 14, cls: "tgc-ink-muted" })).join("");
+  const count = (symbol: number) => `${symbol}: ${counts.get(symbol)!.toLocaleString("en-US")}`;
+  const countW = Math.max(...alphabet.map((symbol) => textWidth(count(symbol), 14, "mono"))), placeW = Math.max(...alphabet.map((symbol) => textWidth(place(symbol), 14)));
+  const column = Math.max(100, countW + 12), keyW = 20 + column + placeW;
+  /** One line per symbol, or two where the track's name has no room beside the count. */
+  function key(x: number, y: number, pitch: number): string {
+    return alphabet.map((symbol, i) => circle(x + 5, y + i * pitch - 5, 5, mark(symbol)) + text(x + 20, y + i * pitch, count(symbol), { size: 14, cls: "tgc-ink tgc-num" })
+      + (pitch > 24 ? text(x + 20, y + i * pitch + 18, place(symbol), { size: 14, cls: "tgc-ink-muted" }) : text(x + 20 + column, y + i * pitch, place(symbol), { size: 14, cls: "tgc-ink-muted" }))).join("");
   }
-  const draw = (width: number) => {
-    const keyH = alphabet.length * 24;
-    if (width < 620) return svgRoot(width, SIZE + 24 + keyH, ring(width / 2, SIZE / 2 + 4) + key(Math.max(0, width / 2 - OUTER), SIZE + 24));
-    return svgRoot(width, Math.max(SIZE + 8, keyH + 8), ring(SIZE / 2, Math.max(SIZE, keyH) / 2 + 4) + key(SIZE + 40, (Math.max(SIZE, keyH) - keyH) / 2 + 20));
+  const draw = (given: number) => {
+    // Below the ring's own width the figure states the width it needs, and `fitSvg` refuses the box.
+    const width = Math.max(given, SIZE, 20 + countW, 20 + placeW), pitch = keyW > width ? 44 : 24, keyH = alphabet.length * pitch;
+    if (width < SIZE + 40 + keyW) return svgRoot(width, SIZE + 24 + keyH, ring(width / 2, SIZE / 2 + 4) + key(Math.max(0, Math.min(width / 2 - OUTER, width - (pitch > 24 ? 20 + Math.max(countW, placeW) : keyW))), SIZE + 24, pitch));
+    return svgRoot(width, Math.max(SIZE + 8, keyH + 8), ring(SIZE / 2, Math.max(SIZE, keyH) / 2 + 4) + key(SIZE + 40, (Math.max(SIZE, keyH) - keyH) / 2 + 20, pitch));
   };
   const spoken = alphabet.map((symbol) => `${counts.get(symbol)} equal to ${symbol}`).join(", ");
   return {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { forestRows, isRefusal, sequenceRing, type Figure, type ForestRow, type Refusal } from "./index.js";
+import { textBoxesInsideMargin } from "./margin-check.js";
+import { forestRows, isRefusal, sequenceRing, type Figure, type ForestRow, type Refusal, type StaticSize } from "./index.js";
 
 function drawn(figure: Figure | Refusal): Figure {
   if (isRefusal(figure)) throw new Error(figure.refused);
@@ -39,6 +40,27 @@ describe("forestRows", () => {
     expect(Math.abs(even - loss - (gain - even))).toBeLessThan(0.5);
   });
 
+  it("keeps the larger estimate further right when long numbers leave little room, and refuses only a box that cannot hold the plot", () => {
+    const rows: ForestRow[] = [
+      { id: "aggregate", label: "Private aggregate", value: 1234567.89, interval: [1000000, 1500000], n: 30 },
+      { id: "rescue", label: "Rescue field", value: 1500000, interval: [1400000, 1600000], n: 30 },
+    ];
+    for (const unit of ["tokens", "verification operations"]) {
+      const at = (size: StaticSize) => forestRows(rows, { measure: "cost", unit, bar: 1200000, ...size });
+      for (const size of [{}, { width: 300 }, { width: 480 }, { width: 300, text: { min: 18 } }]) {
+        const figure = drawn(at(size));
+        for (const svg of [figure.svg.wide, figure.svg.narrow ?? figure.svg.wide]) {
+          const [less, more] = [...svg.matchAll(/<circle class="tgc-range-dot-pass" cx="(-?[\d.]+)"/g)].map((m) => Number(m[1])) as [number, number];
+          expect(more - less, `${unit} at ${JSON.stringify(size)}`).toBeGreaterThan(10);
+          expect(textBoxesInsideMargin(unit, svg)).toBeGreaterThan(0);
+        }
+        expect(figure.table).toContain("interval crosses the bar");
+      }
+      const box = { text: { min: 40 } }, needed = Number(/needs (\d+) px of width/.exec(String(refused(at({ ...box, width: 300 }))))![1]);
+      expect(refused(at({ ...box, width: needed }))).toBe(false);
+    }
+  });
+
   it("writes each unit its own way and draws no bar column without a bar", () => {
     const one = (value: number, unit: string) => drawn(forestRows([{ id: "a", label: "A", value }], { measure: "speed", unit })).table;
     expect(one(2.5, "x")).toContain("2.5x");
@@ -63,6 +85,22 @@ describe("sequenceRing", () => {
     expect([...figure.svg.wide.matchAll(/<title>(Entry [^<]*)<\/title>/g)].map((m) => m[1])).toEqual(["Entry 1: 1", "Entry 2: 2", "Entry 3: 1", "Entry 4: 1"]);
     expect(figure.lede).toBe("4 entries: 0 equal to 0, 3 equal to 1, 1 equal to 2.");
     expect(figure.svg.narrow).toContain('width="358"');
+  });
+
+  it("keeps the ring and its key inside the drawing, and refuses a box narrower than the ring", () => {
+    const at = (size: StaticSize) => sequenceRing([0, 1, 2, 1], { alphabet: [0, 1, 2], name: "code word", ...size });
+    for (const size of [{}, { width: 300 }, { width: 620 }, { width: 402, text: { min: 18 } }]) {
+      const { wide, narrow } = drawn(at(size)).svg;
+      for (const svg of [wide, narrow ?? wide]) {
+        expect(textBoxesInsideMargin(JSON.stringify(size), svg)).toBeGreaterThan(0);
+        const room = Number(/viewBox="0 0 ([\d.]+)/.exec(svg)![1]);
+        for (const [, cx, r] of svg.matchAll(/<circle [^>]*cx="(-?[\d.]+)"[^>]* r="([\d.]+)"/g)) {
+          expect(Number(cx) - Number(r)).toBeGreaterThanOrEqual(0);
+          expect(Number(cx) + Number(r)).toBeLessThanOrEqual(room);
+        }
+      }
+    }
+    expect(refused(at({ width: 300, height: 900, text: { min: 18 } }))).toBe("Figure size: the figure needs 402 px of width at 18 px text, and 300 px was given.");
   });
 
   it("refuses an empty sequence, an entry outside the alphabet and a repeated symbol", () => {

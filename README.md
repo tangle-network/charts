@@ -370,7 +370,7 @@ The figure is laid out in logical units whose scale is the text floor divided by
 
 ### Estimates against a bar, and an ordered sequence
 
-`forestRows(rows, { measure, unit, bar?, lowerIsBetter?, domain?, excluded? })` draws measured estimates on one axis: a dot, its recorded 95% interval and, when a bar is registered, whether the estimate meets it. Rows are `{ id, label, value, interval?, n?, facts? }`. `%`, `x`, `ms`, `usd` and `tokens` have their own format; any other unit follows its number. The estimate alone decides "meets" or "misses", and the lede names every row whose interval crosses the bar. A row without an interval draws its point and says so. Percentages use 0 to 100, every other axis includes zero, and `domain` sets it otherwise. It refuses an interval that does not hold its estimate and an axis that would cut a value.
+`forestRows(rows, { measure, unit, bar?, lowerIsBetter?, domain?, excluded? })` draws measured estimates on one axis: a dot, its recorded 95% interval and, when a bar is registered, whether the estimate meets it. Rows are `{ id, label, value, interval?, n?, facts? }`. `%`, `x`, `ms`, `usd` and `tokens` have their own format; any other unit follows its number. The estimate alone decides "meets" or "misses", and the lede names every row whose interval crosses the bar. A row without an interval draws its point and says so. Percentages use 0 to 100, every other axis includes zero, and `domain` sets it otherwise. Where long numbers would squeeze the plot, columns give way, n first and the estimate last, and stay in the table. It refuses an interval that does not hold its estimate and an axis that would cut a value.
 
 ```ts
 forestRows([
