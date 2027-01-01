@@ -1,5 +1,5 @@
 /** Rate-specific annotations for the shared vertical columns. */
-import { costText, drawable, duration, estimateNote, intervalName, kn, pct, perPass, rateIntervalGap, TIERS_BEST_FIRST, tierAtLeast } from "./format.js";
+import { costText, drawable, duration, estimateNote, intervalName, kn, pct, perPass, rateIntervalGap, TIERS_BEST_FIRST, tiersAtLeast } from "./format.js";
 import type { RankedRatesOptions } from "./ranked-rates.js";
 import { line, rect } from "./svg.js";
 import type { RateRow } from "./types.js";
@@ -28,8 +28,7 @@ export function verticalRates(rows: RateRow[], viewport: number, ranked: boolean
             cursor += segment;
           }
           if (o.passTier) {
-            const count = TIERS_BEST_FIRST.filter((tier) => tierAtLeast(tier, o.passTier!)).reduce((sum, tier) => sum + row.tiers![tier], 0);
-            const tx = x - barWidth / 2 + count / row.attempts * barWidth;
+            const tx = x - barWidth / 2 + tiersAtLeast(row.tiers, o.passTier) / row.attempts * barWidth;
             marks += line(tx, bottom + 6, tx, bottom + 17, "tgc-tick");
           }
         }

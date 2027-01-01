@@ -1,11 +1,12 @@
 /** Recorded trajectories. Explicit null observations break lines without interpolation. */
-import { categoriesGap, columnLabelFit, columnLabels, drawTargets, logValueGap, targetsTable, type XAxis, type XCategory, xAxis, xTicks, type YScale, yAxisGap, yGridlines, type YTarget, type YTick, yScale } from "./axis.js";
+import { categoriesGap, columnLabelFit, columnLabels, drawTargets, logValueGap, targetsTable, type XAxis, type XCategory, xAxis, xTicks, yAxisGap, yGridlines, type YTarget, type YTick } from "./axis.js";
 import { type ChartBand, type ChartMark, drawBands, drawGroups, drawMarks, EVENTS_READ, eventsGap, eventsTable, groupRowHeight, markLabelRows } from "./events.js";
 import { checkerClass } from "./outcomes.js";
 import { hasPointFields, placeBadges, POINT_COLUMNS, pointCells, pointFacts, type PointFields, pointFieldsGap, pointMark, stripMark, VERDICT_WORD, verdictKey } from "./points.js";
 import { domainGap, observationLabel, type Observations, scalarGap, scalarIntervalLabel, scalarLabel } from "./scalar.js";
-import { fitSvg, isSized, sized, stretch, type StaticSize } from "./size.js";
-import { circle, line, MARKER_SHAPES, type MarkerShape, markerPath, NARROW, polyline, rect, text, titled } from "./svg.js";
+import { scale, type YScale } from "./scale.js";
+import { type Drawing, figure, renders, repeats, type StaticSize, stretch } from "./size.js";
+import { circle, line, MARKER_SHAPES, type MarkerShape, markerPath, NARROW, polyline, rect, text, titled, whisker } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, esc, plural, textBlock, textWidth, wrap } from "./text.js";
 import type { Figure, Interval, Refusal } from "./types.js";
@@ -73,19 +74,18 @@ export interface TimeSeriesOptions extends StaticSize {
 }
 
 export function timeSeries(rows: TimeSeriesRow[], o: TimeSeriesOptions): Figure | Refusal {
-  return sized(o.id ?? "time-series", o, () => timeSeriesFigure(rows, o));
+  return figure(o.id ?? "time-series", o, () => timeSeriesFigure(rows, o));
 }
 
-function timeSeriesFigure(rows: TimeSeriesRow[], o: TimeSeriesOptions): Figure | Refusal {
-  const id = o.id ?? "time-series";
+function timeSeriesFigure(rows: TimeSeriesRow[], o: TimeSeriesOptions): Drawing | string {
   const gap = domainGap(o.x.domain) ?? domainGap(o.y.domain) ?? categoriesGap(o.x.categories, o.x.domain) ?? yAxisGap(o.y) ?? eventsGap(o.marks, o.bands, o.x.domain);
-  if (gap) return { id, refused: gap };
-  if (!rows.length || rows.every((row) => !row.points.length)) return { id, refused: "No trajectory observations recorded." };
-  if (new Set(rows.map((row) => row.id)).size !== rows.length) return { id, refused: "Duplicate trajectory ids." };
+  if (gap) return gap;
+  if (!rows.length || rows.every((row) => !row.points.length)) return "No trajectory observations recorded.";
+  if (repeats(rows)) return "Duplicate trajectory ids.";
   for (const row of rows) {
-    if (row.colorIndex !== undefined && (!Number.isInteger(row.colorIndex) || row.colorIndex < 0)) return { id, refused: `${row.label}: a colour index is a whole number of at least 0.` };
+    if (row.colorIndex !== undefined && (!Number.isInteger(row.colorIndex) || row.colorIndex < 0)) return `${row.label}: a colour index is a whole number of at least 0.`;
     const problem = pointsGap(row.label, row.points, o.x, o.y.domain, o.y.scale);
-    if (problem) return { id, refused: problem };
+    if (problem) return problem;
   }
   const category = new Map((o.x.categories ?? []).map((c) => [c.at, c.label]));
   const xLabel = (x: number) => o.formatX ? o.formatX(x) : category.get(x) ?? String(x);
@@ -97,8 +97,8 @@ function timeSeriesFigure(rows: TimeSeriesRow[], o: TimeSeriesOptions): Figure |
   const marks = o.marks ?? [], bands = o.bands ?? [];
   const stripName = o.y.strip?.trim() || "no value";
   // Keep 32px for the legend stroke/offset and at least 32px for its text.
-  if (axisGutter(grid) >= NARROW - 24 - 64) return { id, refused: "Formatted y-axis labels leave no room for the phone chart. Use a shorter formatter or unit." };
-  if (stripped.length && axisGutter(grid, stripName) >= NARROW - 24 - 64) return { id, refused: "The strip name leaves no room for the phone chart. Use a shorter y.strip." };
+  if (axisGutter(grid) >= NARROW - 24 - 64) return "Formatted y-axis labels leave no room for the phone chart. Use a shorter formatter or unit.";
+  if (stripped.length && axisGutter(grid, stripName) >= NARROW - 24 - 64) return "The strip name leaves no room for the phone chart. Use a shorter y.strip.";
   const valueText = (point: TimePoint) => point.y !== null ? yLabel(point.y) : point.verdict !== undefined ? `${stripName} (${VERDICT_WORD[point.verdict]})` : "not measured";
   const facts = (row: TimeSeriesRow, point: TimePoint) => [
     row.label, `${o.x.label}: ${xLabel(point.x)}`, `${o.y.label}: ${valueText(point)}`,
@@ -109,13 +109,12 @@ function timeSeriesFigure(rows: TimeSeriesRow[], o: TimeSeriesOptions): Figure |
     ...(point.annotation ? [point.annotation] : []),
   ];
   const head = [{ label: "Setup" }, { label: o.x.label, numeric: true }, { label: o.y.label, numeric: true }, { label: "Observations" }, { label: "Recorded interval" }, { label: "Recorded annotation" }, ...(recorded ? [{ label: "Label" }, ...POINT_COLUMNS] : [])];
-  const cells = (row: TimeSeriesRow, point: TimePoint) => [row.label, xLabel(point.x), point.y === null ? (point.verdict !== undefined ? `${stripName} (${VERDICT_WORD[point.verdict]})` : "not measured") : yLabel(point.y), observationLabel(point.observations), scalarIntervalLabel(point.interval, o.y.unit, o.formatY), point.annotation ?? "", ...(recorded ? [point.label ?? "", ...pointCells(point)] : [])];
+  const cells = (row: TimeSeriesRow, point: TimePoint) => [row.label, xLabel(point.x), valueText(point), observationLabel(point.observations), scalarIntervalLabel(point.interval, o.y.unit, o.formatY), point.annotation ?? "", ...(recorded ? [point.label ?? "", ...pointCells(point)] : [])];
   return {
-    id,
     finding: `${capitalize(o.y.label)} by ${o.x.label}.`,
     lede: `${flat.filter(({ point }) => point.y !== null).length} of ${flat.length} positions have a recorded value.${stripped.length ? ` ${stripped.length} recorded ${plural(stripped.length, "verdict")} without a value ${stripped.length === 1 ? "sits" : "sit"} in the strip under the plot.` : ""}`,
     read: `Points show recorded values. Lines connect adjacent measured positions; missing positions break the line. Whiskers show recorded intervals.${recorded ? " A filled mark is a pass, an outline a fail, a dashed outline undecided; * is not comparable with the goal and ? of unknown comparability; ×n counts the recorded rows a mark stands for." : ""}${stripped.length ? ` Hatched squares under the plot are verdicts recorded without a value (${stripName}).` : ""}${o.y.targets?.length ? " Shaded bands are recorded targets; dashed bands are stretch targets." : ""}${bands.some((band) => band.kind === "group") ? " Brackets above the plot group positions, such as one run's releases." : ""}${marks.length + bands.length ? ` ${EVENTS_READ}` : ""}`,
-    svg: { wide: fitSvg(o, (w, h) => stretch((extra) => plot(rows, o, w, xLabel, yLabel, grid, facts, stripName, extra), h)), narrow: isSized(o) ? null : plot(rows, o, NARROW, xLabel, yLabel, grid, facts, stripName), interactive: true },
+    svg: { ...renders(o, stretch((w, extra) => plot(rows, o, w, xLabel, yLabel, grid, facts, stripName, extra))), interactive: true },
     table: table(`${capitalize(o.y.label)} by ${o.x.label}`, head, flat.map(({ row, point }) => cells(row, point))).replace('class="tgc-table"', 'class="tgc-table tgc-scalar-table"') + targetsTable(o.y.targets ?? [], yLabel) + eventsTable(marks, bands, o.x.label, xLabel),
     note: { method: "Recorded scalar observations. Missing positions are not interpolated; no uncertainty or statistical comparison is inferred.", n: "Observation counts are recorded separately at each position.", exclusions: [
       ...flat.filter(({ point }) => point.y === null).map(({ row, point }) => `${row.label}, ${o.x.label} ${xLabel(point.x)}: ${point.verdict !== undefined ? `${VERDICT_WORD[point.verdict]}${point.count && point.count > 1 ? ` ×${point.count}` : ""}, no value` : "not measured"}.`),
@@ -124,7 +123,7 @@ function timeSeriesFigure(rows: TimeSeriesRow[], o: TimeSeriesOptions): Figure |
   };
 }
 
-function plot(rows: TimeSeriesRow[], o: TimeSeriesOptions, width: number, xLabel: (x: number) => string, yLabel: (y: number) => string, grid: YTick[], facts: (row: TimeSeriesRow, point: TimePoint) => string[], stripName: string, extra = 0): string {
+function plot(rows: TimeSeriesRow[], o: TimeSeriesOptions, width: number, xLabel: (x: number) => string, yLabel: (y: number) => string, grid: YTick[], facts: (row: TimeSeriesRow, point: TimePoint) => string[], stripName: string, extra: number): string {
   const strip = rows.some((row) => row.points.some((point) => point.y === null && point.verdict !== undefined)) ? 24 : 0;
   // Unit-bearing labels need their measured width, including monospace fallback; the strip's name sits in the same gutter.
   const left = axisGutter(grid, strip ? stripName : undefined);
@@ -134,7 +133,7 @@ function plot(rows: TimeSeriesRow[], o: TimeSeriesOptions, width: number, xLabel
   // Mark labels take rows above the plot, so they never sit on the data.
   const labelRows = markLabelRows(o.marks ?? [], px, left, right);
   const top = (o.dense ? 10 : 36) + (labelRows ? labelRows * 14 + 2 : 0) + groupRowHeight(o.bands), bottom = top + (o.dense ? 128 : 224) + extra;
-  const py = yScale(o.y.domain, o.y.scale, top, bottom);
+  const py = scale(o.y.domain, [bottom, top], o.y.scale);
   let marks = o.dense ? "" : text(left, 18, o.y.label, { cls: "tgc-ink-muted" });
   for (const [i, tick] of grid.entries()) {
     marks += line(left, py(tick.at), right, py(tick.at), i === 0 && !o.y.ticks?.length ? "tgc-axis" : "tgc-gridline") + text(left - 8, py(tick.at) + 4, tick.label, { anchor: "end", cls: "tgc-ink-muted tgc-num", size: 12 });
@@ -195,7 +194,7 @@ function plot(rows: TimeSeriesRow[], o: TimeSeriesOptions, width: number, xLabel
       const shape = point.marker ?? (ord === 0 ? "circle" : MARKER_SHAPES[ord % MARKER_SHAPES.length]!);
       // The first series keeps a circle; later series add a shape as well as a dash, so identity survives without colour.
       let dot = circle(x, y, 10, "tgc-series-hit") + (recorded ? pointMark(x, y, shape, r, point) : seriesIndex === 0 && ord === 0 ? circle(x, y, 3.5, "tgc-series-point") : `<path class="tgc-series-point" d="${markerPath(shape, x, y, 3.5)}"/>`);
-      if (point.interval) dot += line(x, py(point.interval.lower), x, py(point.interval.upper), "tgc-whisker") + line(x - 4, py(point.interval.lower), x + 4, py(point.interval.lower), "tgc-whisker") + line(x - 4, py(point.interval.upper), x + 4, py(point.interval.upper), "tgc-whisker");
+      if (point.interval) dot += whisker(x, py(point.interval.lower), py(point.interval.upper), 4, "up");
       own += `<g class="tgc-series-observation" data-point="${key}" tabindex="0" role="${o.selectable ? "button" : "img"}" aria-label="${esc(pointFacts.join(" · "))}"><title>${esc(pointFacts.join(" · "))}</title>${dot}</g>`;
       placed.push([x - r, x + r, y - r, y + r]);
       if (recorded) pending.push({ x, y, r, point });

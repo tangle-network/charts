@@ -1,3 +1,7 @@
+## 4.0.83
+
+- Nothing changes in what a figure shows. The static figures now share one way to refuse, size and pair their wide and phone renders, one scale for linear, log and clock axes, one routine that places names beside points, one rate bar, one whisker and one hover item. They each carried their own copy before.
+
 ## 4.0.82
 
 - `runCurves` and `RunReplay` keep the newest version's score when two versions were saved at the same token count or spend. The older one took over when its score arrived later. The time of saving now decides, then the recorded order, and `RunReplay` lists the newest of them first.

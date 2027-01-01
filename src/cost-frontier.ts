@@ -17,12 +17,14 @@
  * plotted rows carry `onFront: true` (it never computes dominance itself).
  */
 
-import { costText, drawable, estimateNote, intervalName, kn, pct, perPass, rateDataGap, rateIntervalGap, rateOrder, formatCost, usdTick } from "./format.js";
-import { log, logDomain, logTicks } from "./scale.js";
-import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
-import { circle, hbar, line, NARROW, polyline, svgRoot, text, titled, WIDE } from "./svg.js";
+import { costText, drawable, estimateNote, intervalName, kn, pct, perPass, rateDataGap, rateIntervalCell, rateIntervalGap, rateOrder, rateRange, rateText, formatCost, usdTick } from "./format.js";
+import { type Box, placeLabels } from "./point-labels.js";
+import { rateAxis, rateBar } from "./ranked-rates.js";
+import { logDomain, scale, ticks } from "./scale.js";
+import { type Drawing, figure, renders, type StaticSize } from "./size.js";
+import { circle, line, NARROW, polyline, svgRoot, text, titled } from "./svg.js";
 import { type Column, table } from "./table.js";
-import { capitalize, fitLines, listJoin, textBlock, textWidth, wrap } from "./text.js";
+import { capitalize, fitLines, listJoin, textBlock, wrap } from "./text.js";
 import type { Figure, RateRow, Refusal } from "./types.js";
 
 export interface CostFrontierOptions extends StaticSize {
@@ -38,14 +40,8 @@ interface Placed {
   estimated: boolean;
 }
 
-interface Box {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
-
-const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+/** Beside the point, above it, below it, then at each corner on a leader. */
+const PLACES = [[9, 4, "start"], [-9, 4, "end"], [0, -10, "middle"], [0, 18, "middle"], [26, -20, "start", true], [-26, -20, "end", true], [26, 26, "start", true], [-26, 26, "end", true]] as const;
 
 /** Whether the segment a→b crosses `box` (Liang–Barsky clipping). */
 function crosses(box: Box, a: [number, number], b: [number, number]): boolean {
@@ -81,23 +77,19 @@ function unplacedReason(row: RateRow): string {
 }
 
 export function costFrontier(rows: RateRow[], o: CostFrontierOptions): Figure | Refusal {
-  return sized(o.id ?? "cost-frontier", o, () => costFrontierFigure(rows, o));
+  return figure(o.id ?? "cost-frontier", o, () => costFrontierFigure(rows, o));
 }
 
-function costFrontierFigure(rows: RateRow[], o: CostFrontierOptions): Figure | Refusal {
-  const id = o.id ?? "cost-frontier";
+function costFrontierFigure(rows: RateRow[], o: CostFrontierOptions): Drawing | string {
   for (const row of rows) {
     const gap = rateDataGap(row);
-    if (gap) return { id, refused: `${row.label}: ${gap}.` };
+    if (gap) return `${row.label}: ${gap}.`;
   }
   const costed = rows.filter(plottable);
   const unplaced = rateOrder(rows.filter((row) => !plottable(row)));
-  if (!rows.some((row) => row.solved > 0 && perPass(row.cost) !== null)) return { id, refused: `No setup has a cost per pass, so cost is not drawn.` };
+  if (!rows.some((row) => row.solved > 0 && perPass(row.cost) !== null)) return `No setup has a cost per pass, so cost is not drawn.`;
   if (costed.length < 2) {
-    return {
-      id,
-      refused: `Fewer than two setups have both a cost per pass and enough units for a rate (${costed.length} of ${rows.length}); ${unplacedText(unplaced)}.`,
-    };
+    return `Fewer than two setups have both a cost per pass and enough units for a rate (${costed.length} of ${rows.length}); ${unplacedText(unplaced)}.`;
   }
   const front = costed.filter((row) => row.onFront === true);
   const drawLine = front.length >= 2;
@@ -151,18 +143,16 @@ function costFrontierFigure(rows: RateRow[], o: CostFrontierOptions): Figure | R
   const sorted = rateOrder(rows);
   const tableRows = sorted.map((row) => [
     row.label,
-    drawable(row.estimate) ? pct(row.rate) : estimateNote(row.estimate, row.attempts),
+    rateText(row),
     kn(row.solved, row.attempts),
-    rateIntervalGap(row) === null
-      ? `${pct(row.interval!.lower)}–${pct(row.interval!.upper)} (${intervalName(row.interval!)}, ${row.attempts} attempts)`
-      : `not drawn (${rateIntervalGap(row)})`,
+    rateIntervalCell(row),
     costText(row.cost, row.solved),
     row.cost.basis,
     row.onFront === null ? "not computed" : row.onFront ? "yes" : "no",
   ]);
 
   let numbered = new Map<string, string>();
-  const svg = fitSvg(o, (w) => { const drawn = plot(costed, unplaced, drawLine, o, w); numbered = drawn.numbered; return drawn.svg; });
+  const svg = renders(o, (w) => { const drawn = plot(costed, unplaced, drawLine, o, w); numbered = drawn.numbered; return drawn.svg; }, () => narrowList(sorted));
   const tableHtml = table(
     `${capitalize(o.measure)} and cost per pass`,
     numbered.size ? [{ label: "Setup" }, { label: "Mark", numeric: true }, ...columns.slice(1)] : columns,
@@ -172,11 +162,10 @@ function costFrontierFigure(rows: RateRow[], o: CostFrontierOptions): Figure | R
   );
 
   return {
-    id,
     finding,
     lede,
     read,
-    svg: { wide: svg, narrow: isSized(o) ? null : narrowList(sorted) },
+    svg,
     table: tableHtml,
     note: {
       method,
@@ -207,15 +196,7 @@ function narrowList(rows: RateRow[]): string {
     let cy = y + label.lines.length * 18 + 6;
     // The same rule as rankedRates: no bar over too few units, only the count.
     if (drawable(row.estimate)) {
-      let end = row.rate * x1;
-      marks += hbar(0, cy, end, 10, "tgc-bar");
-      if (rateIntervalGap(row) === null) {
-        const lo = row.interval!.lower * x1;
-        const hi = row.interval!.upper * x1;
-        marks += line(lo, cy + 5, hi, cy + 5, "tgc-whisker") + line(lo, cy + 1, lo, cy + 9, "tgc-whisker") + line(hi, cy + 1, hi, cy + 9, "tgc-whisker");
-        end = Math.max(end, hi);
-      }
-      marks += text(end + 6, cy + 9.5, pct(row.rate), { cls: "tgc-ink tgc-num" });
+      marks += rateBar(row, 0, x1, cy, 10);
       cy += 16;
     }
     const count = `${kn(row.solved, row.attempts)} passed${drawable(row.estimate) ? "" : `, ${estimateNote(row.estimate, row.attempts)}`}`;
@@ -225,22 +206,20 @@ function narrowList(rows: RateRow[]): string {
       : `${count} · ${reason}not plotted`;
     const facts = fitLines(fact.split(" · "), NARROW, 12, "mono");
     marks += textBlock(facts, 0, cy + 12, 16, `class="tgc-ink-muted tgc-num" font-size="12"`);
-    const interval = rateIntervalGap(row) === null
-      ? ` · ${intervalName(row.interval!)} interval ${pct(row.interval!.lower)}–${pct(row.interval!.upper)}, ${row.attempts} attempts`
-      : "";
-    out += titled(`${row.label} · ${fact}${interval}`, marks);
+    out += titled(`${row.label} · ${fact}${intervalFact(row)}`, marks);
     y = cy + 4 + facts.length * 16;
     if (i < rows.length - 1) out += line(0, y + 2, NARROW, y + 2, "tgc-rule");
     y += 10;
   }
   if (rows.some((r) => drawable(r.estimate))) {
-    for (const t of [0, 0.5, 1]) {
-      out += text(t * x1, y + 6, pct(t), { cls: "tgc-ink-muted tgc-num", anchor: t === 0 ? "start" : t === 1 ? "end" : "middle" });
-    }
+    out += rateAxis([0, 0.5, 1], 0, x1, y + 6);
     y += 12;
   }
   return svgRoot(NARROW, y, out);
 }
+
+/** The interval as the last fact of a hover line, or "". */
+const intervalFact = (row: RateRow): string => rateIntervalGap(row) === null ? ` · ${intervalName(row.interval!)} interval ${rateRange(row.interval!)}, ${row.attempts} attempts` : "";
 
 function unplacedText(rows: RateRow[]): string {
   return listJoin(rows.map((r) => `${r.label} (${unplacedReason(r)})`));
@@ -253,7 +232,7 @@ function plot(costed: RateRow[], unplaced: RateRow[], drawLine: boolean, o: Cost
   const bottom = 272;
   const costs = costed.map((r) => perPass(r.cost)!);
   const [lo, hi] = logDomain(Math.min(...costs), Math.max(...costs));
-  const x = log([lo, hi], [left, right].reverse() as [number, number]);
+  const x = scale([lo, hi], [right, left], "log");
   // y starts at 0 and ends at the first fifth above every rate and interval,
   // so low rates do not crowd the bottom of an empty plot.
   const highest = Math.max(
@@ -261,7 +240,7 @@ function plot(costed: RateRow[], unplaced: RateRow[], drawLine: boolean, o: Cost
   );
   const yMax = Math.min(1, Math.max(0.2, Math.ceil(highest * 5 - 1e-9) / 5));
   const yStep = yMax <= 0.4 ? 0.1 : 0.2;
-  const y = (v: number) => bottom - (v / yMax) * (bottom - top);
+  const y = scale([0, yMax], [bottom, top]);
 
   let out = text(0, 14, capitalize(o.measure), { cls: "tgc-ink-muted" });
   for (let i = 0; i <= Math.round(yMax / yStep); i++) {
@@ -269,7 +248,7 @@ function plot(costed: RateRow[], unplaced: RateRow[], drawLine: boolean, o: Cost
     out += line(left, y(v), right, y(v), v === 0 ? "tgc-axis" : "tgc-gridline");
     out += text(left - 8, y(v) + 4, pct(v), { cls: "tgc-ink-muted tgc-num", anchor: "end" });
   }
-  for (const t of logTicks(lo, hi)) {
+  for (const t of ticks([lo, hi], 3, "log")) {
     out += line(x(t), bottom, x(t), bottom + 4, "tgc-axis");
     out += text(x(t), bottom + 18, usdTick(t), { cls: "tgc-ink-muted tgc-num", anchor: "middle" });
   }
@@ -301,49 +280,19 @@ function plot(costed: RateRow[], unplaced: RateRow[], drawLine: boolean, o: Cost
       obstacles.push({ x0: p.x - 2, y0: y(p.row.interval!.upper), x1: p.x + 2, y1: y(p.row.interval!.lower) });
     }
   }
-  const bounds: Box = { x0: 0, y0: top - 8, x1: width, y1: bottom - 2 };
-  const labels: string[] = [];
-  const numbered = new Map<string, string>();
-  for (const p of placed) {
-    const w = textWidth(p.row.label, 12);
-    const near: Array<[number, number, "start" | "end" | "middle", boolean]> = [
-      [p.x + 9, p.y + 4, "start", false],
-      [p.x - 9, p.y + 4, "end", false],
-      [p.x, p.y - 10, "middle", false],
-      [p.x, p.y + 18, "middle", false],
-      [p.x + 26, p.y - 20, "start", true],
-      [p.x - 26, p.y - 20, "end", true],
-      [p.x + 26, p.y + 26, "start", true],
-      [p.x - 26, p.y + 26, "end", true],
-    ];
-    let done = false;
-    for (const [lx, ly, anchor, leader] of near) {
-      const x0 = anchor === "start" ? lx : anchor === "end" ? lx - w : lx - w / 2;
-      const box: Box = { x0, y0: ly - 11, x1: x0 + w, y1: ly + 3 };
-      const inside = box.x0 >= bounds.x0 && box.x1 <= bounds.x1 && box.y0 >= bounds.y0 && box.y1 <= bounds.y1;
-      // A label never sits on a point, an interval, another label or the frontier line.
-      const onLine = frontLine.some((a, i) => i > 0 && crosses(box, frontLine[i - 1]!, a));
-      if (!inside || onLine || obstacles.some((b) => overlaps(b, box))) continue;
-      obstacles.push(box);
-      if (leader) labels.push(line(p.x, p.y, anchor === "start" ? lx - 3 : lx + 3, ly - 4, "tgc-leader"));
-      labels.push(text(lx, ly, p.row.label, { cls: "tgc-ink", anchor }));
-      done = true;
-      break;
-    }
-    if (!done) {
-      const mark = String(numbered.size + 1);
-      numbered.set(p.row.id, mark);
-      labels.push(text(p.x + 8, p.y - 6, mark, { cls: "tgc-ink tgc-num" }));
-    }
-  }
+  const labels = placeLabels(placed.map((p) => ({ id: p.row.id, label: p.row.label, x: p.x, y: p.y })), {
+    places: PLACES, bounds: { x0: 0, y0: top - 8, x1: width, y1: bottom - 2 }, obstacles, rise: 11, number: [8, -6],
+    // A name never sits on the frontier line either.
+    blocked: (box) => frontLine.some((point, i) => i > 0 && crosses(box, frontLine[i - 1]!, point)),
+  });
   for (const p of placed) {
     const cls = p.row.onFront ? (p.estimated ? "tgc-pt-est" : "tgc-pt-front") : "tgc-pt";
     out += titled(
-      `${p.row.label} · ${pct(p.row.rate)} ${o.measure} · ${kn(p.row.solved, p.row.attempts)} passed · ${costText(p.row.cost, p.row.solved)} per pass${rateIntervalGap(p.row) === null ? ` · ${intervalName(p.row.interval!)} interval ${pct(p.row.interval!.lower)}–${pct(p.row.interval!.upper)}, ${p.row.attempts} attempts` : ""}${p.row.onFront ? " · on the frontier" : ""}`,
+      `${p.row.label} · ${pct(p.row.rate)} ${o.measure} · ${kn(p.row.solved, p.row.attempts)} passed · ${costText(p.row.cost, p.row.solved)} per pass${intervalFact(p.row)}${p.row.onFront ? " · on the frontier" : ""}`,
       circle(p.x, p.y, 4, cls),
     );
   }
-  out += labels.join("");
+  out += labels.svg;
 
   let h = bottom + 48;
   if (unplaced.length) {
@@ -353,5 +302,5 @@ function plot(costed: RateRow[], unplaced: RateRow[], drawLine: boolean, o: Cost
     }
     h += strip.lines.length * 16 + 8;
   }
-  return { svg: svgRoot(width, h, out), numbered };
+  return { svg: svgRoot(width, h, out), numbered: labels.numbered };
 }

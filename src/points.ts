@@ -3,9 +3,9 @@
  * recorded rows the mark stands for, when they were first and last recorded, whether the value is comparable with
  * the goal, a status glyph and a short direct label. The producer records every field; nothing here is inferred.
  */
-import { type MarkVerdict, MARK_VERDICTS } from "./events.js";
 import { hatch, MARKER_SHAPES, type MarkerShape, markerPath, rect, text } from "./svg.js";
 import { esc, textWidth } from "./text.js";
+import { type Verdict, VERDICTS } from "./types.js";
 
 /** A status glyph beside a mark: `check` for a solve, `cross` for a failing candidate. */
 export type PointGlyph = "check" | "cross";
@@ -16,7 +16,7 @@ export interface PointFields {
    * A recorded verdict: `pass` draws a filled mark (solved, contract held), `fail` an outline (not solved, contract
    * failed), `unknown` a dashed outline (undecided). A verdict with a null value is drawn in the strip under the plot.
    */
-  verdict?: MarkVerdict;
+  verdict?: Verdict;
   /** How many recorded rows this mark stands for. Above 1 it carries a `×n` badge. */
   count?: number;
   /** Epoch milliseconds of the first and last recorded row, shown on hover and in the table. */
@@ -33,7 +33,7 @@ export interface PointFields {
 
 /** Why a point's recorded fields cannot be drawn, or null. */
 export function pointFieldsGap(p: PointFields): string | null {
-  if (p.verdict !== undefined && !MARK_VERDICTS.includes(p.verdict)) return "A verdict is pass, fail or unknown.";
+  if (p.verdict !== undefined && !VERDICTS.includes(p.verdict)) return "A verdict is pass, fail or unknown.";
   if (p.count !== undefined && (!Number.isInteger(p.count) || p.count < 1)) return "A count is a whole number of at least 1.";
   for (const at of [p.firstAt, p.lastAt]) if (at !== undefined && !Number.isFinite(at)) return "First and last times must be finite.";
   if (p.firstAt !== undefined && p.lastAt !== undefined && p.firstAt > p.lastAt) return "The first time is after the last.";
@@ -51,7 +51,7 @@ export function hasPointFields(points: readonly PointFields[]): boolean {
 
 const utc = (ms: number) => `${new Date(ms).toISOString().slice(5, 16).replace("T", " ")}Z`;
 
-export const VERDICT_WORD: Record<MarkVerdict, string> = { pass: "pass", fail: "fail", unknown: "undecided" };
+export const VERDICT_WORD: Record<Verdict, string> = { pass: "pass", fail: "fail", unknown: "undecided" };
 
 /** The recorded fields as hover lines. */
 export function pointFacts(p: PointFields): string[] {

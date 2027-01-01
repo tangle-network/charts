@@ -1,7 +1,7 @@
 /** An ordered sequence of small integers, such as a checked code word, read clockwise from the top: one track per symbol. */
 import { checkerClass } from "./outcomes.js";
-import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
-import { circle, line, NARROW, svgRoot, text, titled } from "./svg.js";
+import { type Drawing, figure, renders, type StaticSize } from "./size.js";
+import { circle, line, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, plural, textWidth } from "./text.js";
 import type { Figure, Refusal } from "./types.js";
@@ -17,17 +17,17 @@ export interface SequenceRingOptions extends StaticSize {
 const OUTER = 140, INNER = 70, SIZE = 300, MAX_TRACKS = 12;
 
 export function sequenceRing(values: readonly number[], o: SequenceRingOptions): Figure | Refusal {
-  return sized(o.id ?? "sequence-ring", o, () => sequenceRingFigure(values, o));
+  return figure(o.id ?? "sequence-ring", o, () => sequenceRingFigure(values, o));
 }
 
-function sequenceRingFigure(values: readonly number[], o: SequenceRingOptions): Figure | Refusal {
-  const id = o.id ?? "sequence-ring", { alphabet } = o, name = o.name?.trim();
-  if (!name) return { id, refused: "A sequence needs a name." };
-  if (!values.length) return { id, refused: `The ${name} has no entries.` };
-  if (!alphabet.length || !alphabet.every(Number.isInteger) || new Set(alphabet).size !== alphabet.length) return { id, refused: "The alphabet must be distinct whole numbers." };
-  if (alphabet.length > MAX_TRACKS) return { id, refused: `An alphabet of ${alphabet.length} symbols needs more tracks than a ring can show. The most is ${MAX_TRACKS}.` };
+function sequenceRingFigure(values: readonly number[], o: SequenceRingOptions): Drawing | string {
+  const { alphabet } = o, name = o.name?.trim();
+  if (!name) return "A sequence needs a name.";
+  if (!values.length) return `The ${name} has no entries.`;
+  if (!alphabet.length || !alphabet.every(Number.isInteger) || new Set(alphabet).size !== alphabet.length) return "The alphabet must be distinct whole numbers.";
+  if (alphabet.length > MAX_TRACKS) return `An alphabet of ${alphabet.length} symbols needs more tracks than a ring can show. The most is ${MAX_TRACKS}.`;
   const stray = values.findIndex((value) => !alphabet.includes(value));
-  if (stray >= 0) return { id, refused: `Entry ${stray + 1} of the ${name} is ${values[stray]}, which its alphabet does not hold.` };
+  if (stray >= 0) return `Entry ${stray + 1} of the ${name} is ${values[stray]}, which its alphabet does not hold.`;
 
   // Zero is usually the gap in a sequence, so it takes the dashed circle between the other symbols.
   const symbols = alphabet.filter((symbol) => symbol !== 0), half = Math.ceil(symbols.length / 2);
@@ -65,11 +65,10 @@ function sequenceRingFigure(values: readonly number[], o: SequenceRingOptions): 
   };
   const spoken = alphabet.map((symbol) => `${counts.get(symbol)} equal to ${symbol}`).join(", ");
   return {
-    id,
     finding: `The ${name}, entry by entry.`,
     lede: `${values.length.toLocaleString("en-US")} ${plural(values.length, "entry", "entries")}: ${spoken}.`,
     read: `Entries run clockwise from the mark at the top. Each symbol has its own track${alphabet.includes(0) ? ", and 0 sits on the dashed circle" : ""}.`,
-    svg: { wide: fitSvg(o, draw), narrow: isSized(o) ? null : draw(NARROW) },
+    svg: renders(o, draw),
     table: table(`${capitalize(name)}: entries by symbol`, [{ label: "Symbol" }, { label: "Entries", numeric: true }, { label: "Drawn on" }], alphabet.map((symbol) => [String(symbol), String(counts.get(symbol)), place(symbol)])),
     note: { method: "Every entry of the sequence, in its recorded order.", n: `${values.length} ${plural(values.length, "entry", "entries")}.`, exclusions: [] },
   };

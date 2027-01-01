@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { textBoxesInsideMargin } from "./margin-check.js";
-import { fitSvg, sized } from "./size.js";
+import { figure, fitSvg } from "./size.js";
 import { svgRoot } from "./svg.js";
 import {
   breakdown, comparisonIntervals, costFrontier, figureFootnote, forestRows, heatmap, isRefusal, latencyRange, metricBars, palette, phaseWaterfall,
@@ -113,8 +113,8 @@ describe("static figures at a target size", () => {
 
   it("refuses a narrow width that reaches fitSvg without sizeGap, so no figure path falls back to 720 px", () => {
     let drawn = 0;
-    const figure = sized("probe", {}, () => ({ svg: { wide: fitSvg({ width: 273 }, (w) => { drawn = w; return svgRoot(w, 10, ""); }) } }));
-    expect(figure).toEqual({ id: "probe", refused: "Figure size: width 273 px is below the 300 px minimum. Draw the figure in a cell at least 300 px wide." });
+    const made = figure("probe", {}, () => fitSvg({ width: 273 }, (w) => { drawn = w; return svgRoot(w, 10, ""); }));
+    expect(made).toEqual({ id: "probe", refused: "Figure size: width 273 px is below the 300 px minimum. Draw the figure in a cell at least 300 px wide." });
     expect(drawn).toBe(0);
   });
 

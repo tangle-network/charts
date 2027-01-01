@@ -34,7 +34,8 @@ export type { TimelineViewProps } from "./timeline-view.js";
 export type { BandKind, ChartBand, ChartMark, MarkKind, MarkVerdict } from "../events.js";
 export type { TickOutcome, TimelineLane, TimelineOptions, TimelineSpan, TimelineTick } from "../timeline.js";
 export type { MarkerShape } from "../svg.js";
-export type { XCategory, YScale, YTarget, YTick } from "../axis.js";
+export type { XCategory, YTarget, YTick } from "../axis.js";
+export type { YScale } from "../scale.js";
 export type { PointFields, PointGlyph } from "../points.js";
 export type { Figure, Refusal } from "../types.js";
 

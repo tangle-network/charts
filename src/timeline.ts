@@ -5,7 +5,8 @@
 import { type ChartBand, type ChartMark, drawBands, drawGroups, prepareMarks, EVENTS_READ, eventsGap, eventsTable, groupRowHeight, markHead, markLabelRows, markName } from "./events.js";
 import { duration } from "./format.js";
 import { OUTCOME_ORDER, type TickOutcome } from "./outcomes.js";
-import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
+import { CLOCK_STEPS, scale } from "./scale.js";
+import { type Drawing, figure, renders, repeats, type StaticSize } from "./size.js";
 import { hatch, line, NARROW, rect, svgRoot, text, titled, svgPart, type SvgPart } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, esc, plural, textWidth, wrap } from "./text.js";
@@ -61,36 +62,35 @@ export interface TimelineOptions extends StaticSize {
 export const TICK_OUTCOMES: readonly TickOutcome[] = OUTCOME_ORDER;
 
 const utcClock = (ms: number) => new Date(ms).toISOString().slice(11, 16);
-const MIN = 60_000, DAY = 86_400_000;
+const MINUTE = 60_000, DAY = 86_400_000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** Axis steps: the smallest whose labels fit without overlap is used. */
-const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080].map((m) => m * MIN);
+const STEPS = CLOCK_STEPS.filter((step) => step >= MINUTE && step <= 7 * DAY);
 
 interface Row { lane: TimelineLane; depth: number; children: number; hidden: number; folded: boolean; ticks: TimelineTick[] | undefined }
 
 interface TimelinePresentation { gantt?: boolean; legacy?: boolean; span?: (start: number, end: number) => string }
 export interface TimelineViewport { em?: number; maxHeight?: number; scrollTop?: number; selectedId?: string; selectable?: boolean; colors?: Record<string, string>; bestMark?: string; header?: boolean }
 export interface TimelinePlot { parts: SvgPart[]; body: string; height: number; rowHeight: number; top: number }
-export interface PreparedTimeline { plot: (width: number, view?: TimelineViewport) => TimelinePlot; report: () => Figure; rowIds: string[] }
+export interface PreparedTimeline { plot: (width: number, view?: TimelineViewport) => TimelinePlot; report: () => Drawing; rowIds: string[] }
 
-/** Domain-size exception: one compiler closure shares validated time/tree indexes between the lazy report and live plot. */
-export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, presentation: TimelinePresentation = {}): PreparedTimeline | Refusal {
+/** The prepared timeline, or why it cannot be drawn. Domain-size exception: one compiler closure shares validated time/tree indexes between the lazy report and live plot. */
+export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, presentation: TimelinePresentation = {}): PreparedTimeline | string {
   const inputGap = presentation.gantt && (eventsGap(o.marks, o.bands) ?? (o.now !== undefined && !Number.isFinite(o.now) ? "now must be a finite time." : null));
   if (inputGap) throw new RangeError(inputGap);
-  const id = o.id ?? "timeline";
-  if (!lanes.length) return { id, refused: "No lanes recorded." };
-  if (!o.measure?.trim()) return { id, refused: "A timeline needs a measure." };
-  if (!presentation.gantt && new Set(lanes.map((lane) => lane.id)).size !== lanes.length) return { id, refused: "Duplicate lane ids." };
-  if (o.now !== undefined && !Number.isFinite(o.now)) return { id, refused: "now must be a finite time." };
+  if (!lanes.length) return "No lanes recorded.";
+  if (!o.measure?.trim()) return "A timeline needs a measure.";
+  if (!presentation.gantt && repeats(lanes)) return "Duplicate lane ids.";
+  if (o.now !== undefined && !Number.isFinite(o.now)) return "now must be a finite time.";
   const byId = new Map(lanes.map((lane) => [lane.id, lane]));
   for (const lane of presentation.gantt ? [] : lanes) {
     const seen = new Set<string>();
     for (let at: TimelineLane = lane; at.parent !== undefined; at = byId.get(at.parent)!) {
-      if (!byId.has(at.parent)) return { id, refused: `${at.label}: parent ${at.parent} is not a lane.` };
-      if (seen.has(at.id)) return { id, refused: `${lane.label}: its parent chain loops back to ${at.label}.` };
+      if (!byId.has(at.parent)) return `${at.label}: parent ${at.parent} is not a lane.`;
+      if (seen.has(at.id)) return `${lane.label}: its parent chain loops back to ${at.label}.`;
       seen.add(at.id);
     }
-    if (lane.depth !== undefined && (!Number.isInteger(lane.depth) || lane.depth < 0)) return { id, refused: `${lane.label}: depth must be a whole number of at least 0.` };
+    if (lane.depth !== undefined && (!Number.isInteger(lane.depth) || lane.depth < 0)) return `${lane.label}: depth must be a whole number of at least 0.`;
   }
   // A root sits at its stated depth (0 by default); every other lane sits one below its parent.
   const depthOf = new Map<string, number>();
@@ -98,32 +98,32 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
   for (const lane of lanes) {
     if (presentation.gantt) { depthOf.set(lane.id, 0); continue; }
     const at = depth(lane);
-    if (lane.depth !== undefined && lane.depth !== at) return { id, refused: `${lane.label}: depth ${lane.depth} is not one below its parent's ${at - 1}.` };
+    if (lane.depth !== undefined && lane.depth !== at) return `${lane.label}: depth ${lane.depth} is not one below its parent's ${at - 1}.`;
   }
   const spans = lanes.flatMap((lane) => lane.spans.map((span) => ({ lane, span })));
   for (const { lane, span } of presentation.legacy ? [] : spans) {
-    if (!presentation.gantt && (typeof span.state !== "string" || !span.state.trim())) return { id, refused: `${lane.label}: every span needs a state.` };
-    if (!Number.isFinite(span.start) || (span.end !== null && (!Number.isFinite(span.end) || span.end < span.start))) return { id, refused: `${lane.label}: span times must be finite and end at or after their start.` };
-    if (span.end === null && o.now === undefined) return { id, refused: `${lane.label}: an open span needs ${presentation.gantt ? "a now at or after its start" : "now"}.` };
-    if (span.end === null && o.now! < span.start) return { id, refused: `${lane.label}: ${presentation.gantt ? "an open span needs a now at or after its start" : "an open span starts after now"}.` };
+    if (!presentation.gantt && (typeof span.state !== "string" || !span.state.trim())) return `${lane.label}: every span needs a state.`;
+    if (!Number.isFinite(span.start) || (span.end !== null && (!Number.isFinite(span.end) || span.end < span.start))) return `${lane.label}: span times must be finite and end at or after their start.`;
+    if (span.end === null && o.now === undefined) return `${lane.label}: an open span needs ${presentation.gantt ? "a now at or after its start" : "now"}.`;
+    if (span.end === null && o.now! < span.start) return `${lane.label}: ${presentation.gantt ? "an open span needs a now at or after its start" : "an open span starts after now"}.`;
   }
   for (const lane of lanes) for (const tick of lane.ticks ?? []) {
-    if (!tick || !Number.isFinite(tick.at)) return { id, refused: `${lane.label}: every tick needs a finite time.` };
-    if (!TICK_OUTCOMES.includes(tick.outcome)) return { id, refused: `${lane.label}: tick outcome ${String(tick.outcome)} is not one of ${TICK_OUTCOMES.join(", ")}.` };
+    if (!tick || !Number.isFinite(tick.at)) return `${lane.label}: every tick needs a finite time.`;
+    if (!TICK_OUTCOMES.includes(tick.outcome)) return `${lane.label}: tick outcome ${String(tick.outcome)} is not one of ${TICK_OUTCOMES.join(", ")}.`;
   }
   const shape = presentation.gantt ? null : eventsGap(o.marks, o.bands);
-  if (shape) return { id, refused: shape };
+  if (shape) return shape;
   const marks = o.marks ?? [], bands = o.bands ?? [];
   const stray = !presentation.gantt && marks.find((mark) => mark.lane !== undefined && !byId.has(mark.lane));
-  if (stray) return { id, refused: `${stray.label}: lane ${stray.lane} is not a lane.` };
+  if (stray) return `${stray.label}: lane ${stray.lane} is not a lane.`;
   const ends = (span: TimelineSpan) => span.end ?? o.now!;
   const ticks = lanes.flatMap((lane) => lane.ticks ?? []);
   const data = [...spans.flatMap(({ span }) => [span.start, ends(span)]), ...ticks.map((tick) => tick.at), ...(o.now === undefined ? [] : [o.now])];
   const times = presentation.gantt ? [...data, ...marks.map(mark => mark.at)] : data.length ? data : [...marks.map((m) => m.at), ...bands.flatMap((b) => [b.from, b.to])];
-  if (!times.length) return { id, refused: "No spans, ticks, marks or bands recorded." };
+  if (!times.length) return "No spans, ticks, marks or bands recorded.";
   const t0 = o.start ?? Math.min(...times), t1 = o.end ?? Math.max(...times, ...(presentation.gantt ? [t0 + 60_000] : []));
-  if (!Number.isFinite(t0) || !Number.isFinite(t1) || t1 <= t0) return { id, refused: "The window needs two finite, increasing times." };
-  if (data.some((t) => t < t0 || t > t1)) return { id, refused: "A span, tick or now falls outside the recorded window." };
+  if (!Number.isFinite(t0) || !Number.isFinite(t1) || t1 <= t0) return "The window needs two finite, increasing times.";
+  if (data.some((t) => t < t0 || t > t1)) return "A span, tick or now falls outside the recorded window.";
   const fmt = o.formatTime ?? utcClock;
   const axisLabel = o.formatTime ?? ((ms: number) => ms % DAY === 0 ? `${MONTHS[new Date(ms).getUTCMonth()]} ${new Date(ms).getUTCDate()}` : utcClock(ms));
   const hatched = new Set(o.hatch ?? ["missing", "untraced"]), muted = new Set(o.muted ?? ["idle"]);
@@ -178,7 +178,7 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
     const totalOf = ({ lane }: Row) => presentation.gantt && Number.isFinite(lane.count) ? ` · ${lane.count!.toLocaleString()}` : "";
     const left = phone ? 12 : Math.max(120, Math.min(Math.round(width * 0.34), Math.ceil(Math.max(...rows.map((row) => labelX(row.depth) + textWidth(row.lane.label + totalOf(row) + tail(row), size))) + 10)));
     const right = phone ? width - 12 : width - 16 - (countWidth ? countWidth + 10 : 0);
-    const px = (t: number) => left + (t - t0) / (t1 - t0) * (right - left);
+    const px = scale([t0, t1], [left, right]);
     const labelRows = markLabelRows(wide, px, left, right, { before, after, window: [t0, t1] });
     const head = 8 + (labelRows ? labelRows * 14 + 6 : 0) + groupRowHeight(bands);
     const top = view.maxHeight ? 4 : head, rowH = presentation.gantt ? phone ? Math.max(size + 25, Math.round(2.8 * em)) : Math.round(2.2 * em) : phone ? 40 : 24;
@@ -260,7 +260,7 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
     return result();
   };
 
-  const report = (): Figure => {
+  const report = (): Drawing => {
   const svg = (width: number) => { const plot = draw(width); return svgRoot(width, plot.height, plot.body); };
   const all = counts(ticks);
   const tree = lanes.some((lane) => lane.parent !== undefined || lane.depth);
@@ -273,7 +273,6 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
       }))
     : "";
   return {
-    id,
     finding: `${capitalize(o.measure)} across ${lanes.length} ${plural(lanes.length, "lane")}, ${fmt(t0)} to ${fmt(t1)}.`,
     lede: `${spans.length} recorded ${plural(spans.length, "span")}; ${open} open${o.now === undefined ? "" : ` at ${fmt(o.now)}`}; ${noData.length} without data (${duration(noDataMs)}).${ticks.length ? ` ${ticks.length} recorded ${plural(ticks.length, "attempt")}: ${all.sentence}.` : ""}`,
     read: [
@@ -282,7 +281,7 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
       ...(hasTicks ? ["Each tick is one recorded attempt: ok ticks rise above the bar and failed ticks drop below it in their outcome's colour; the counts at the right are ok (✓) and failed (✗)."] : []),
       ...(marks.length + bands.length ? [EVENTS_READ] : []),
     ].join(" "),
-    svg: { wide: fitSvg(o, svg), narrow: isSized(o) ? null : svg(NARROW), ...(folds ? { interactive: true } : {}) },
+    svg: { ...renders(o, svg), ...(folds ? { interactive: true } : {}) },
     table: laneTable + table(`${capitalize(o.measure)} by lane`, [{ label: "Lane" }, { label: "State" }, { label: "Start", numeric: true }, { label: "End", numeric: true }, { label: "Duration", numeric: true }, { label: "Note" }],
       spans.map(({ lane, span }) => [lane.label, span.state, fmt(span.start), span.end === null ? "open" : fmt(span.end), duration(ends(span) - span.start), span.note ?? ""])) + eventsTable(marks, bands, "time", fmt),
     note: {
@@ -299,9 +298,9 @@ export function prepareTimeline(lanes: TimelineLane[], o: TimelineOptions, prese
 }
 
 export function timeline(lanes: TimelineLane[], options: TimelineOptions): Figure | Refusal {
-  return sized(options.id ?? "timeline", options, () => {
+  return figure(options.id ?? "timeline", options, () => {
     const prepared = prepareTimeline(lanes, options);
-    return 'refused' in prepared ? prepared : prepared.report();
+    return typeof prepared === "string" ? prepared : prepared.report();
   });
 }
 

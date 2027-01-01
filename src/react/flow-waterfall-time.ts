@@ -1,19 +1,15 @@
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef } from "react";
+import { CLOCK_STEPS } from "../scale.js";
 import { tokenMilliseconds } from "./agent-graph/run-ui-state.js";
 /** Time-axis geometry for the trace inspector: clock-aligned steps and the zoom window. */
 export { formatClock } from '../format.js'
 
-const STEPS = [
-  1, 2, 5, 10, 20, 50, 100, 200, 500,
-  1_000, 2_000, 5_000, 10_000, 15_000, 30_000,
-  60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000,
-  3_600_000, 7_200_000, 10_800_000, 21_600_000, 43_200_000, 86_400_000,
-]
+const DAY = 86_400_000
 
 /** The smallest clock-aligned step that keeps labels at least `minGapPx` apart. */
 export function clockStepMs(msPerPx: number, minGapPx = 72): number {
   const want = msPerPx * minGapPx
-  return STEPS.find(step => step >= want) ?? Math.ceil(want / 86_400_000) * 86_400_000
+  return want <= DAY ? CLOCK_STEPS.find(step => step >= want)! : Math.ceil(want / DAY) * DAY
 }
 
 /** Tick positions covering [startMs, endMs]. */

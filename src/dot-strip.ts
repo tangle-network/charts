@@ -5,14 +5,13 @@
  * colour. Each row names its counts directly in words. An unknown call is its own state, never a pass or a fail,
  * and a row with no calls is refused rather than drawn as an empty strip.
  */
-import { fitSvg, sized, type StaticSize } from "./size.js";
+import { type Drawing, figure, fitSvg, repeats, type StaticSize } from "./size.js";
 import { markerPath, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, plural, textWidth } from "./text.js";
-import type { Figure, Refusal } from "./types.js";
+import { type Figure, type Refusal, type Verdict, VERDICTS as STATES } from "./types.js";
 
-export type CallState = "pass" | "fail" | "unknown";
-const STATES: readonly CallState[] = ["pass", "fail", "unknown"];
+export type CallState = Verdict;
 
 export interface CallStripRow {
   id: string;
@@ -32,25 +31,23 @@ export interface CallStripOptions extends StaticSize {
 const GAP = 16, PITCH = 20, R = 7;
 
 export function dotStrip(rows: CallStripRow[], o: CallStripOptions = {}): Figure | Refusal {
-  const id = o.id ?? "dot-strip";
-  return sized(id, o, () => dotStripFigure(rows, o, id));
+  return figure(o.id ?? "dot-strip", o, () => dotStripFigure(rows, o));
 }
 
-function dotStripFigure(rows: CallStripRow[], o: CallStripOptions, id: string): Figure | Refusal {
+function dotStripFigure(rows: CallStripRow[], o: CallStripOptions): Drawing | string {
   const noun = o.noun ?? "call";
-  if (!rows.length) return { id, refused: `No ${noun}s recorded.` };
-  if (new Set(rows.map((r) => r.id)).size !== rows.length) return { id, refused: "Duplicate dot strip row ids." };
+  if (!rows.length) return `No ${noun}s recorded.`;
+  if (repeats(rows)) return "Duplicate dot strip row ids.";
   for (const row of rows) {
-    if (!row.calls.length) return { id, refused: `${row.label}: no ${noun}s recorded.` };
+    if (!row.calls.length) return `${row.label}: no ${noun}s recorded.`;
     const bad = row.calls.find((c) => !STATES.includes(c));
-    if (bad !== undefined) return { id, refused: `${row.label}: ${String(bad)} is not a state; use pass, fail or unknown.` };
+    if (bad !== undefined) return `${row.label}: ${String(bad)} is not a state; use pass, fail or unknown.`;
   }
   const name: Record<CallState, string> = { pass: "pass", fail: "fail", unknown: "unknown", ...o.states };
   const counts = rows.map((r) => Object.fromEntries(STATES.map((s) => [s, r.calls.filter((c) => c === s).length])) as Record<CallState, number>);
   const total = rows.reduce((s, r) => s + r.calls.length, 0);
   const summary = (c: Record<CallState, number>) => STATES.map((s) => `${c[s]} ${name[s]}`).join(" · ");
   return {
-    id,
     finding: `${total} ${plural(total, noun)} in ${rows.length} ${plural(rows.length, "row")}: ${summary(Object.fromEntries(STATES.map((s) => [s, counts.reduce((a, c) => a + c[s], 0)])) as Record<CallState, number>)}.`,
     lede: rows.map((r, i) => `${r.label}: ${summary(counts[i]!)}`).join("; ") + ".",
     read: `One mark per ${noun}, in the order made: a filled circle is ${name.pass}, a filled diamond ${name.fail}, an open ring ${name.unknown}.`,

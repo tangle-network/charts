@@ -5,9 +5,10 @@
  * domain, a count that is not a whole number, a count list that does not match the bins or an empty row is refused.
  * Markers (a ceiling, a target) are the producer's lines and must lie inside the domain.
  */
+import { plainValue } from "./format.js";
 import { domainGap } from "./scalar.js";
-import { fitSvg, sized, stretch, type StaticSize } from "./size.js";
-import { linear, linearTicks } from "./scale.js";
+import { scale, ticks } from "./scale.js";
+import { type Drawing, figure, fitSvg, repeats, type StaticSize, stretch } from "./size.js";
 import { line, rect, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, plural, textWidth } from "./text.js";
@@ -42,56 +43,54 @@ export interface HistogramOptions extends StaticSize {
 const GAP = 16;
 
 export function histogram(rows: HistogramRow[], o: HistogramOptions): Figure | Refusal {
-  const id = o.id ?? "histogram";
-  return sized(id, o, () => histogramFigure(rows, o, id));
+  return figure(o.id ?? "histogram", o, () => histogramFigure(rows, o));
 }
 
-function histogramFigure(rows: HistogramRow[], o: HistogramOptions, id: string): Figure | Refusal {
+function histogramFigure(rows: HistogramRow[], o: HistogramOptions): Drawing | string {
   const gap = domainGap(o.domain);
-  if (gap) return { id, refused: gap };
-  if (!o.measure?.trim() || !o.unit?.trim()) return { id, refused: "A histogram needs a measure and a unit." };
-  if (!Number.isInteger(o.bins) || o.bins < 1 || o.bins > 200) return { id, refused: "Bins must be a whole number from 1 to 200." };
-  if (!rows.length) return { id, refused: `No ${o.measure} recorded.` };
-  if (new Set(rows.map((r) => r.id)).size !== rows.length) return { id, refused: "Duplicate histogram row ids." };
+  if (gap) return gap;
+  if (!o.measure?.trim() || !o.unit?.trim()) return "A histogram needs a measure and a unit.";
+  if (!Number.isInteger(o.bins) || o.bins < 1 || o.bins > 200) return "Bins must be a whole number from 1 to 200.";
+  if (!rows.length) return `No ${o.measure} recorded.`;
+  if (repeats(rows)) return "Duplicate histogram row ids.";
   const [lo, hi] = o.domain, inside = (v: number) => Number.isFinite(v) && v >= lo && v <= hi;
-  for (const m of o.markers ?? []) if (!inside(m.at) || !m.label?.trim()) return { id, refused: `Marker ${m.label || "(unnamed)"} needs a label and a position inside the ${lo} to ${hi} axis.` };
+  for (const m of o.markers ?? []) if (!inside(m.at) || !m.label?.trim()) return `Marker ${m.label || "(unnamed)"} needs a label and a position inside the ${lo} to ${hi} axis.`;
   const binned: Array<{ row: HistogramRow; counts: number[]; n: number }> = [];
   for (const row of rows) {
-    if ((row.values === undefined) === (row.counts === undefined)) return { id, refused: `${row.label}: give either values or counts, not both and not neither.` };
+    if ((row.values === undefined) === (row.counts === undefined)) return `${row.label}: give either values or counts, not both and not neither.`;
     let counts: number[];
     if (row.values) {
       counts = new Array<number>(o.bins).fill(0);
       for (const v of row.values) {
-        if (!inside(v)) return { id, refused: `${row.label}: ${v} lies outside the ${lo} to ${hi} ${o.unit} axis.` };
+        if (!inside(v)) return `${row.label}: ${v} lies outside the ${lo} to ${hi} ${o.unit} axis.`;
         counts[Math.min(o.bins - 1, Math.floor(((v - lo) / (hi - lo)) * o.bins))]!++;
       }
     } else {
-      if (row.counts!.length !== o.bins) return { id, refused: `${row.label}: ${row.counts!.length} counts for ${o.bins} bins.` };
-      if (row.counts!.some((c) => !Number.isInteger(c) || c < 0)) return { id, refused: `${row.label}: counts must be whole numbers of at least 0.` };
+      if (row.counts!.length !== o.bins) return `${row.label}: ${row.counts!.length} counts for ${o.bins} bins.`;
+      if (row.counts!.some((c) => !Number.isInteger(c) || c < 0)) return `${row.label}: counts must be whole numbers of at least 0.`;
       counts = [...row.counts!];
     }
     const n = counts.reduce((s, c) => s + c, 0);
-    if (n === 0) return { id, refused: `${row.label}: no observations.` };
-    if (row.ceiling !== undefined && !inside(row.ceiling)) return { id, refused: `${row.label}: ceiling ${row.ceiling} lies outside the axis.` };
+    if (n === 0) return `${row.label}: no observations.`;
+    if (row.ceiling !== undefined && !inside(row.ceiling)) return `${row.label}: ceiling ${row.ceiling} lies outside the axis.`;
     binned.push({ row, counts, n });
   }
-  const fmt = o.formatValue ?? ((v: number) => String(Number(v.toPrecision(3))));
+  const fmt = o.formatValue ?? plainValue;
   const edges = (i: number) => fmt(lo + ((hi - lo) * i) / o.bins);
   const total = binned.reduce((s, b) => s + b.n, 0), tallest = Math.max(...binned.flatMap((b) => b.counts));
   return {
-    id,
     finding: `${total} ${o.measure} ${plural(total, "observation")} in ${binned.length} ${plural(binned.length, "row")}, ${o.bins} equal bins from ${fmt(lo)} to ${fmt(hi)} ${o.unit}.`,
     lede: binned.map((b) => `${b.row.label}: n=${b.n}`).join("; ") + ".",
     read: "Bar height is the count in a bin; every row shares the bins and the count scale, so heights compare across rows. Dashed lines are the producer's markers and ceilings.",
-    svg: { wide: fitSvg(o, (w, h) => stretch((extra) => draw(binned, o, w, fmt, tallest, extra), h)), narrow: null },
+    svg: { wide: fitSvg(o, stretch((w, extra) => draw(binned, o, w, fmt, tallest, extra))), narrow: null },
     table: table(`${capitalize(o.measure)} by bin`, [{ label: "Bin" }, ...binned.map((b) => ({ label: b.row.label, numeric: true }))], Array.from({ length: o.bins }, (_, i) => [`${edges(i)} to ${edges(i + 1)}`, ...binned.map((b) => String(b.counts[i]))])),
     note: { method: `Equal-width bins over ${fmt(lo)} to ${fmt(hi)} ${o.unit}; a value on a bin edge falls in the upper bin, and the top edge in the last. Every row shares one count scale (0 to ${tallest}).`, n: `${total} observations in ${binned.length} ${plural(binned.length, "row")}.`, exclusions: [] },
   };
 }
 
-function draw(rows: Array<{ row: HistogramRow; counts: number[]; n: number }>, o: HistogramOptions, width: number, fmt: (v: number) => string, tallest: number, extra = 0): string {
+function draw(rows: Array<{ row: HistogramRow; counts: number[]; n: number }>, o: HistogramOptions, width: number, fmt: (v: number) => string, tallest: number, extra: number): string {
   const size = 12, left = Math.ceil(Math.min(width * 0.22, Math.max(...rows.map((b) => textWidth(b.row.label, size))))) + GAP, right = width - GAP;
-  const x = linear(o.domain, [left, right]), bw = (right - left) / o.bins, headH = o.markers?.length ? 22 : 4, plotH = 72 + Math.floor(extra / rows.length), rowH = plotH + 26;
+  const x = scale(o.domain, [left, right]), bw = (right - left) / o.bins, headH = o.markers?.length ? 22 : 4, plotH = 72 + Math.floor(extra / rows.length), rowH = plotH + 26;
   let body = "";
   for (const m of o.markers ?? []) body += text(x(m.at), 14, m.label, { cls: "tgc-ink", anchor: x(m.at) > (left + right) / 2 ? "end" : "start" });
   rows.forEach((b, i) => {
@@ -108,7 +107,7 @@ function draw(rows: Array<{ row: HistogramRow; counts: number[]; n: number }>, o
     body += titled(`${b.row.label}: ${b.n} observations, tallest bin ${Math.max(...b.counts)}`, marks);
   });
   const axisY = headH + rows.length * rowH;
-  for (const t of linearTicks(o.domain[0], o.domain[1], Math.max(3, Math.floor((right - left) / 110)))) {
+  for (const t of ticks(o.domain, Math.max(3, Math.floor((right - left) / 110)))) {
     body += line(x(t), axisY - 22, x(t), axisY - 18, "tgc-axis") + text(x(t), axisY - 2, fmt(t), { cls: "tgc-ink-muted tgc-num", anchor: "middle" });
   }
   body += text(right, axisY + 18, `${o.unit}, ${o.bins} bins, one count scale`, { cls: "tgc-ink-muted", anchor: "end" });

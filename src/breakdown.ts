@@ -10,8 +10,8 @@
  * counting excluded attempts (they are stated in the note); hiding a zero.
  */
 
-import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
-import { rect, svgRoot, text, titled, WIDE } from "./svg.js";
+import { type Drawing, figure, fitSvg, type StaticSize } from "./size.js";
+import { rect, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, listJoin, plural, textBlock, wrap } from "./text.js";
 import type { BreakdownInput, Figure, Refusal } from "./types.js";
@@ -23,27 +23,26 @@ export interface BreakdownOptions extends StaticSize {
 }
 
 export function breakdown(input: BreakdownInput, o: BreakdownOptions): Figure | Refusal {
-  return sized(o.id ?? "breakdown", o, () => breakdownFigure(input, o));
+  return figure(o.id ?? "breakdown", o, () => breakdownFigure(input, o));
 }
 
-function breakdownFigure(input: BreakdownInput, o: BreakdownOptions): Figure | Refusal {
-  const id = o.id ?? "breakdown";
+function breakdownFigure(input: BreakdownInput, o: BreakdownOptions): Drawing | string {
   const { reasons, setups } = input;
-  if (reasons.length === 0 || setups.length === 0) return { id, refused: `No ${o.measure} to break down.` };
+  if (reasons.length === 0 || setups.length === 0) return `No ${o.measure} to break down.`;
   for (const setup of setups) {
-    if (setup.n !== null && (!Number.isInteger(setup.n) || setup.n < 0)) return { id, refused: `${setup.label}: invalid denominator.` };
+    if (setup.n !== null && (!Number.isInteger(setup.n) || setup.n < 0)) return `${setup.label}: invalid denominator.`;
   }
   const count = new Map<string, number | null>();
   for (const c of input.counts) {
     if (!reasons.includes(c.reason) || !setups.some((s) => s.id === c.setup)) {
-      return { id, refused: `A count names ${c.reason} × ${c.setup}, which is not in the reason and setup lists.` };
+      return `A count names ${c.reason} × ${c.setup}, which is not in the reason and setup lists.`;
     }
     const key = `${c.reason}\u0000${c.setup}`;
-    if (count.has(key)) return { id, refused: `Two counts for ${c.reason} × ${c.setup}.` };
-    if (c.count !== null && (!Number.isInteger(c.count) || c.count < 0)) return { id, refused: `${c.reason} × ${c.setup}: invalid count.` };
+    if (count.has(key)) return `Two counts for ${c.reason} × ${c.setup}.`;
+    if (c.count !== null && (!Number.isInteger(c.count) || c.count < 0)) return `${c.reason} × ${c.setup}: invalid count.`;
     const n = setups.find((s) => s.id === c.setup)!.n;
     if (c.count !== null && n !== null && c.count > n) {
-      return { id, refused: `${c.reason} × ${c.setup}: ${c.count} exceeds the column's ${n} attempts.` };
+      return `${c.reason} × ${c.setup}: ${c.count} exceeds the column's ${n} attempts.`;
     }
     count.set(key, c.count);
   }
@@ -81,7 +80,6 @@ function breakdownFigure(input: BreakdownInput, o: BreakdownOptions): Figure | R
   );
 
   return {
-    id,
     finding,
     lede,
     read,

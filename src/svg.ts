@@ -67,6 +67,12 @@ export function line(x1: number, y1: number, x2: number, y2: number, cls: string
   return `<line class="${cls}" x1="${r2(x1)}" y1="${r2(y1)}" x2="${r2(x2)}" y2="${r2(y2)}"${attributes ? ` ${attributes}` : ""}/>`;
 }
 
+/** A recorded interval from `from` to `to` with a cap of `cap` px to each side. */
+export function whisker(at: number, from: number, to: number, cap: number, direction: "across" | "up"): string {
+  const mark = (along0: number, side0: number, along1: number, side1: number) => direction === "across" ? line(along0, side0, along1, side1, "tgc-whisker") : line(side0, along0, side1, along1, "tgc-whisker");
+  return mark(from, at, to, at) + mark(from, at - cap, from, at + cap) + mark(to, at - cap, to, at + cap);
+}
+
 export function circle(cx: number, cy: number, r: number, cls: string): string {
   return `<circle class="${cls}" cx="${r2(cx)}" cy="${r2(cy)}" r="${r}"/>`;
 }
@@ -101,12 +107,25 @@ export function text(x: number, y: number, value: string, o: TextOptions = {}): 
   return `<text class="${o.cls ?? "tgc-ink"}" x="${r2(x)}" y="${r2(y)}" font-size="${o.size ?? 12}"${anchor}${weight}>${esc(value)}</text>`;
 }
 
-/** A hover tooltip: the first line is its title, and each `key: value` line aligns its value right. */
 /** The tooltip width that keeps every fact on one line. */
 export function tipWidth(facts: readonly string[]): number {
   return Math.ceil(Math.max(...facts.map((fact) => textWidth(fact, 12, "mono")))) + 36;
 }
 
+/**
+ * One hoverable and focusable item of a figure, its tooltip and the rule that shows it, without script. `root` names
+ * the figure's class and `item` the item's; the tooltip is `<item>-tip`.
+ */
+export function hoverItem(root: string, item: string, index: number, facts: readonly string[], marks: string, tip: { x: number; y: number; width: number }): { item: string; tip: string; rule: string } {
+  const own = `.${item}[data-column="${index}"]`, shown = `[data-tip="${index}"]`;
+  return {
+    item: `<g class="${item}" data-column="${index}" tabindex="0" role="img" aria-label="${esc(facts.join(" · "))}">${marks}</g>`,
+    tip: tipBox(facts, tip.x, tip.y, tip.width, `class="${item}-tip" data-tip="${index}"`),
+    rule: `.${root}:has(${own}:hover) ${shown},.${root}:not(:has(.${item}:hover)):has(${own}:focus-visible) ${shown}{opacity:1}`,
+  };
+}
+
+/** A hover tooltip: the first line is its title, and each `key: value` line aligns its value right. */
 export function tipBox(facts: readonly string[], x: number, y: number, width: number, attributes: string): string {
   let body = "";
   facts.forEach((fact, i) => {

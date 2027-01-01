@@ -5,8 +5,10 @@
  * mean of each side. A row without both endpoints, a value outside the domain or a unit that differs from the
  * figure's is refused, never drawn as zero.
  */
+import { plainValue } from "./format.js";
 import { domainGap } from "./scalar.js";
-import { fitSvg, sized, stretch, type StaticSize } from "./size.js";
+import { scale } from "./scale.js";
+import { type Drawing, figure, fitSvg, repeats, type StaticSize, stretch } from "./size.js";
 import { circle, line, polyline, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, plural, textWidth } from "./text.js";
@@ -40,24 +42,23 @@ const GAP = 16;
 const LEAD = 30;
 
 export function slope(rows: SlopeRow[], o: SlopeOptions): Figure | Refusal {
-  const id = o.id ?? "slope";
-  return sized(id, o, () => slopeFigure(rows, o, id));
+  return figure(o.id ?? "slope", o, () => slopeFigure(rows, o));
 }
 
-function slopeFigure(rows: SlopeRow[], o: SlopeOptions, id: string): Figure | Refusal {
+function slopeFigure(rows: SlopeRow[], o: SlopeOptions): Drawing | string {
   const gap = domainGap(o.domain);
-  if (gap) return { id, refused: gap };
-  if (!o.measure?.trim() || !o.unit?.trim()) return { id, refused: "A slope needs a measure and a unit." };
-  if (!rows.length) return { id, refused: `No ${o.measure} rows recorded.` };
-  if (new Set(rows.map((r) => r.id)).size !== rows.length) return { id, refused: "Duplicate slope row ids." };
+  if (gap) return gap;
+  if (!o.measure?.trim() || !o.unit?.trim()) return "A slope needs a measure and a unit.";
+  if (!rows.length) return `No ${o.measure} rows recorded.`;
+  if (repeats(rows)) return "Duplicate slope row ids.";
   for (const row of rows) {
-    if (row.before === null || row.after === null || !Number.isFinite(row.before) || !Number.isFinite(row.after)) return { id, refused: `${row.label}: a slope needs both a before and an after value.` };
-    if (row.unit !== undefined && row.unit !== o.unit) return { id, refused: `${row.label}: unit ${row.unit} differs from ${o.unit}; one slope axis holds one unit.` };
-    for (const value of [row.before, row.after]) if (value < o.domain[0] || value > o.domain[1]) return { id, refused: `${row.label}: ${value} lies outside the ${o.domain[0]} to ${o.domain[1]} axis.` };
+    if (row.before === null || row.after === null || !Number.isFinite(row.before) || !Number.isFinite(row.after)) return `${row.label}: a slope needs both a before and an after value.`;
+    if (row.unit !== undefined && row.unit !== o.unit) return `${row.label}: unit ${row.unit} differs from ${o.unit}; one slope axis holds one unit.`;
+    for (const value of [row.before, row.after]) if (value < o.domain[0] || value > o.domain[1]) return `${row.label}: ${value} lies outside the ${o.domain[0]} to ${o.domain[1]} axis.`;
   }
   const missing = (o.highlight ?? []).filter((h) => !rows.some((r) => r.id === h));
-  if (missing.length) return { id, refused: `Highlighted ${plural(missing.length, "row")} not recorded: ${missing.join(", ")}.` };
-  const fmt = o.formatValue ?? ((v: number) => String(Number(v.toPrecision(3))));
+  if (missing.length) return `Highlighted ${plural(missing.length, "row")} not recorded: ${missing.join(", ")}.`;
+  const fmt = o.formatValue ?? plainValue;
   const names = o.labels ?? { before: "Before", after: "After" };
   const marked = new Set(o.highlight ?? []);
   const data = rows.map((r) => ({ ...r, before: r.before!, after: r.after!, on: marked.has(r.id) }));
@@ -67,24 +68,23 @@ function slopeFigure(rows: SlopeRow[], o: SlopeOptions, id: string): Figure | Re
   const widest = data.reduce((a, r) => (r.after - r.before > a.after - a.before ? r : a), data[0]!);
   const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmt(Math.abs(v))}`;
   return {
-    id,
     finding: `Mean ${o.measure} moved from ${fmt(meanBefore)} to ${fmt(meanAfter)} ${o.unit} across ${data.length} ${plural(data.length, "row")}: ${rose} rose, ${fell} fell, ${data.length - rose - fell} unchanged.`,
     lede: `The largest rise is ${widest.label}, ${fmt(widest.before)} to ${fmt(widest.after)} ${o.unit}.`,
     read: `Each line joins one row's ${names.before.toLowerCase()} value to its ${names.after.toLowerCase()} value on one shared axis. Ticks mark each side's mean. ${marked.size ? "Accent lines are the rows the producer highlighted." : ""}`.trim(),
-    svg: { wide: fitSvg(o, (w, h) => stretch((extra) => draw(data, o, w, names, fmt, signed, meanBefore, meanAfter, extra), h)), narrow: null },
+    svg: { wide: fitSvg(o, stretch((w, extra) => draw(data, o, w, names, fmt, signed, meanBefore, meanAfter, extra))), narrow: null },
     table: table(`${capitalize(o.measure)}, ${names.before.toLowerCase()} and ${names.after.toLowerCase()}`, [{ label: "Row" }, { label: names.before, numeric: true }, { label: names.after, numeric: true }, { label: "Change", numeric: true }], data.map((r) => [r.label, fmt(r.before), fmt(r.after), signed(r.after - r.before)])),
     note: { method: `Producer-supplied ${names.before.toLowerCase()} and ${names.after.toLowerCase()} values on one ${o.unit} axis from ${fmt(o.domain[0])} to ${fmt(o.domain[1])}. Ticks are unweighted means. Highlights are the producer's; no test or interval is inferred.`, n: `${data.length} ${plural(data.length, "row")}.`, exclusions: [] },
   };
 }
 
-function draw(rows: Array<SlopeRow & { before: number; after: number; on: boolean }>, o: SlopeOptions, width: number, names: { before: string; after: string }, fmt: (v: number) => string, signed: (v: number) => string, meanBefore: number, meanAfter: number, extra = 0): string {
+function draw(rows: Array<SlopeRow & { before: number; after: number; on: boolean }>, o: SlopeOptions, width: number, names: { before: string; after: string }, fmt: (v: number) => string, signed: (v: number) => string, meanBefore: number, meanAfter: number, extra: number): string {
   const size = 12, minGap = size * 1.3;
   const nameW = Math.min(width * 0.3, Math.max(...rows.map((r) => textWidth(r.label, size))));
   const leftValueW = Math.max(...rows.map((r) => textWidth(fmt(r.before), size, "mono")));
   const rightW = Math.max(...rows.map((r) => textWidth(`${fmt(r.after)}  ${signed(r.after - r.before)}`, size, "mono")));
   const x0 = Math.ceil(nameW + leftValueW + GAP + LEAD + 8), x1 = Math.max(x0 + 120, width - rightW - LEAD - GAP);
   const top = 46, plotH = Math.max(300, Math.round(rows.length * minGap * 1.6)) + extra, bottom = top + plotH;
-  const y = (v: number) => bottom - ((v - o.domain[0]) / (o.domain[1] - o.domain[0])) * plotH;
+  const y = scale(o.domain, [bottom, top]);
   // Labels keep a minimum pitch: spread the crowded ones about their lines' ends.
   const spread = (ends: number[]) => {
     const order = ends.map((v, i) => [y(v), i] as const).sort((a, b) => a[0] - b[0]);

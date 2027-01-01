@@ -36,9 +36,16 @@ export function formatTraceCost(usd: number, basis: FlowTrace["costBasis"], boun
 export const TIERS_BEST_FIRST: Tier[] = ["S", "A", "B", "C", "F"];
 const LADDER: Tier[] = ["F", "C", "B", "A", "S"];
 
-export function tierAtLeast(tier: Tier, floor: Tier): boolean {
-  return LADDER.indexOf(tier) >= LADDER.indexOf(floor);
+/** How many grades reach `floor`. */
+export function tiersAtLeast(tiers: TierCounts, floor: Tier): number {
+  return LADDER.slice(LADDER.indexOf(floor)).reduce((sum, tier) => sum + tiers[tier], 0);
 }
+
+/** Whether every tier count is a whole number of at least 0. */
+export const countsTiers = (tiers: TierCounts): boolean => LADDER.every((tier) => Number.isInteger(tiers[tier]) && tiers[tier] >= 0);
+
+/** A value to three significant digits: the default where a caller gives no format. */
+export const plainValue = (value: number): string => String(Number(value.toPrecision(3)));
 
 export function pct(value: number): string {
   return `${Math.round(value * 100)}%`;
@@ -146,6 +153,18 @@ export function rateIntervalGap(row: Pick<RateRow, "estimate" | "interval" | "ra
     return "the rate falls outside its interval";
   }
   return null;
+}
+
+/** "45%", or why no rate is drawn. */
+export const rateText = (row: Pick<RateRow, "rate" | "estimate" | "attempts">): string => drawable(row.estimate) ? pct(row.rate) : estimateNote(row.estimate, row.attempts);
+
+/** "30%–60%" */
+export const rateRange = (interval: Interval): string => `${pct(interval.lower)}–${pct(interval.upper)}`;
+
+/** The interval's table cell. */
+export function rateIntervalCell(row: RateRow): string {
+  const gap = rateIntervalGap(row);
+  return gap === null ? `${rateRange(row.interval!)} (${intervalName(row.interval!)}, ${row.attempts} attempts)` : `not drawn (${gap})`;
 }
 
 /** Check the source arithmetic before using a rate in a finding or a mark. */

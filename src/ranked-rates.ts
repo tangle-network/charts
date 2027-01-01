@@ -17,6 +17,7 @@
 
 import {
   costText,
+  countsTiers,
   drawable,
   duration,
   estimateNote,
@@ -25,17 +26,21 @@ import {
   pct,
   perPass,
   rateDataGap,
+  rateIntervalCell,
   rateIntervalGap,
   rateOrder,
+  rateRange,
+  rateText,
   TIERS_BEST_FIRST,
-  tierAtLeast,
+  tiersAtLeast,
   tierSummary,
   tierTotal,
 } from "./format.js";
 import { verticalRates } from "./vertical-rates.js";
+import { scale } from "./scale.js";
 import { identityGap, type RateIdentity } from "./identity.js";
-import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
-import { hbar, line, NARROW, rect, svgRoot, text, titled, WIDE } from "./svg.js";
+import { type Drawing, figure, renders, type StaticSize } from "./size.js";
+import { hbar, line, NARROW, rect, svgRoot, text, titled, whisker } from "./svg.js";
 import { type Column, table } from "./table.js";
 import { capitalize, fitLines, plural, textBlock, wrap } from "./text.js";
 import type { Exclusion, Figure, RateRow, Refusal, Tier } from "./types.js";
@@ -66,31 +71,28 @@ interface Layout {
 }
 
 export function rankedRates(input: RateRow[], o: RankedRatesOptions): Figure | Refusal {
-  return sized(o.id ?? "ranked-rates", o, () => rankedRatesFigure(input, o));
+  return figure(o.id ?? "ranked-rates", o, () => rankedRatesFigure(input, o));
 }
 
-function rankedRatesFigure(input: RateRow[], o: RankedRatesOptions): Figure | Refusal {
-  const id = o.id ?? "ranked-rates";
-  if (o.orientation !== undefined && o.orientation !== "vertical") return { id, refused: "Unknown bar orientation." };
+function rankedRatesFigure(input: RateRow[], o: RankedRatesOptions): Drawing | string {
+  if (o.orientation !== undefined && o.orientation !== "vertical") return "Unknown bar orientation.";
   const identityProblem = identityGap(input, o.identities);
-  if (identityProblem) return { id, refused: identityProblem };
+  if (identityProblem) return identityProblem;
   const noun = o.nouns ?? { attempt: "attempt", setup: "setup" };
-  if (input.length === 0) return { id, refused: `No ${noun.setup} has an ${noun.attempt}.` };
-  if (o.order !== undefined && o.order !== "input") return { id, refused: "Unknown row order." };
+  if (input.length === 0) return `No ${noun.setup} has an ${noun.attempt}.`;
+  if (o.order !== undefined && o.order !== "input") return "Unknown row order.";
   if (o.order === "input" && input.some((row) => row.rank !== null)) {
-    return { id, refused: "Input order requires unranked rows." };
+    return "Input order requires unranked rows.";
   }
   for (const row of input) {
     const gap = rateDataGap(row);
-    if (gap) return { id, refused: `${row.label}: ${gap}.` };
+    if (gap) return `${row.label}: ${gap}.`;
     if (row.tiers) {
-      if (TIERS_BEST_FIRST.some((tier) => !Number.isInteger(row.tiers![tier]) || row.tiers![tier] < 0)) {
-        return { id, refused: `${row.label}: tier counts must be nonnegative whole numbers.` };
-      }
-      if (tierTotal(row.tiers) > row.attempts) return { id, refused: `${row.label}: tier counts exceed attempts.` };
+      if (!countsTiers(row.tiers)) return `${row.label}: tier counts must be nonnegative whole numbers.`;
+      if (tierTotal(row.tiers) > row.attempts) return `${row.label}: tier counts exceed attempts.`;
       if (o.passTier) {
-        const passing = TIERS_BEST_FIRST.filter((tier) => tierAtLeast(tier, o.passTier!)).reduce((sum, tier) => sum + row.tiers![tier], 0);
-        if (passing !== row.solved) return { id, refused: `${row.label}: ${row.solved} passes disagree with ${passing} grades at ${o.passTier} or better.` };
+        const passing = tiersAtLeast(row.tiers, o.passTier);
+        if (passing !== row.solved) return `${row.label}: ${row.solved} passes disagree with ${passing} grades at ${o.passTier} or better.`;
       }
     }
   }
@@ -176,10 +178,8 @@ function rankedRatesFigure(input: RateRow[], o: RankedRatesOptions): Figure | Re
       ...(ranked ? [String(row.rank)] : []),
       String(row.solved),
       String(row.attempts),
-      drawable(row.estimate) ? pct(row.rate) : estimateNote(row.estimate, row.attempts),
-      rateIntervalGap(row) === null
-        ? `${pct(row.interval!.lower)}–${pct(row.interval!.upper)} (${intervalName(row.interval!)}, ${row.attempts} attempts)`
-        : `not drawn (${rateIntervalGap(row)})`,
+      rateText(row),
+      rateIntervalCell(row),
       ...(tiered
         ? [row.tiers ? [tierSummary(row.tiers), offLadder ? `${offLadder} off the ladder` : ""].filter(Boolean).join(" · ") || "none" : "not graded"]
         : []),
@@ -191,13 +191,12 @@ function rankedRatesFigure(input: RateRow[], o: RankedRatesOptions): Figure | Re
   });
 
   return {
-    id,
     finding,
     lede,
     read,
     svg: o.orientation === "vertical"
-      ? { wide: fitSvg(o, (w) => verticalRates(rows, w, layout.ranked, o)), narrow: isSized(o) ? null : verticalRates(rows, NARROW, layout.ranked, o), interactive: true }
-      : { wide: fitSvg(o, (w) => wide(rows, layout, noun, o, w)), narrow: isSized(o) ? null : narrow(rows, layout, o) },
+      ? { ...renders(o, (w) => verticalRates(rows, w, layout.ranked, o)), interactive: true }
+      : renders(o, (w) => wide(rows, layout, noun, o, w), () => narrow(rows, layout, o)),
     table: table(`${capitalize(o.measure)} by ${noun.setup}`, columns, tableRows),
     note: {
       method,
@@ -213,20 +212,21 @@ function basisPhrase(basis: RateRow["cost"]["basis"]): string {
   return "from an unrecorded source";
 }
 
+/** A rate's bar between x0 (0%) and x1 (100%) with its interval and its label, for a row whose rate may be drawn. */
+export function rateBar(row: RateRow, x0: number, x1: number, y: number, height: number): string {
+  const x = scale([0, 1], [x0, x1]), end = x(row.rate), drawn = rateIntervalGap(row) === null ? row.interval! : null;
+  return hbar(x0, y, end - x0, height, "tgc-bar") + (drawn ? whisker(y + height / 2, x(drawn.lower), x(drawn.upper), 4, "across") : "")
+    + text(Math.max(end, drawn ? x(drawn.upper) : end) + 6, y + height / 2 + 4.5, pct(row.rate), { cls: "tgc-ink tgc-num" });
+}
+
+/** The labels of a rate axis; the first and the last stay inside it. */
+export const rateAxis = (at: readonly number[], x0: number, x1: number, y: number): string =>
+  at.map((t) => text(x0 + t * (x1 - x0), y, pct(t), { cls: "tgc-ink-muted tgc-num", anchor: t === 0 ? "start" : t === 1 ? "end" : "middle" })).join("");
+
 /** The bar, whisker, rate label and tier strip for one row between x0 and x1. */
 function barMarks(row: RateRow, x0: number, x1: number, y: number, o: RankedRatesOptions): string {
   const w = x1 - x0;
-  const at = (v: number) => x0 + Math.max(0, Math.min(1, v)) * w;
-  let out = hbar(x0, y, at(row.rate) - x0, 12, "tgc-bar");
-  let end = at(row.rate);
-  if (row.interval && rateIntervalGap(row) === null) {
-    const lo = at(row.interval.lower);
-    const hi = at(row.interval.upper);
-    out += line(lo, y + 6, hi, y + 6, "tgc-whisker");
-    out += line(lo, y + 2, lo, y + 10, "tgc-whisker") + line(hi, y + 2, hi, y + 10, "tgc-whisker");
-    end = Math.max(end, hi);
-  }
-  out += text(end + 6, y + 10.5, pct(row.rate), { cls: "tgc-ink tgc-num" });
+  let out = rateBar(row, x0, x1, y, 12);
   if (row.tiers && row.attempts > 0) {
     const sy = y + 16;
     let cursor = x0;
@@ -241,8 +241,7 @@ function barMarks(row: RateRow, x0: number, x1: number, y: number, o: RankedRate
       cursor += segment;
     }
     if (o.passTier) {
-      const passing = TIERS_BEST_FIRST.filter((t) => tierAtLeast(t, o.passTier!)).reduce((s, t) => s + row.tiers![t], 0);
-      const tx = x0 + (passing / row.attempts) * w;
+      const tx = x0 + (tiersAtLeast(row.tiers, o.passTier) / row.attempts) * w;
       out += line(tx, sy - 3, tx, sy + 9, "tgc-tick");
     }
   }
@@ -253,10 +252,10 @@ function hoverText(row: RateRow): string {
   const parts = [
     row.label,
     `${kn(row.solved, row.attempts)} passed`,
-    drawable(row.estimate) ? pct(row.rate) : estimateNote(row.estimate, row.attempts),
+    rateText(row),
   ];
   if (row.interval && rateIntervalGap(row) === null) {
-    parts.push(`${intervalName(row.interval)} ${pct(row.interval.lower)}–${pct(row.interval.upper)}`);
+    parts.push(`${intervalName(row.interval)} ${rateRange(row.interval)}`);
   }
   if (row.tiers) parts.push(tierSummary(row.tiers));
   if (perPass(row.cost) !== null) parts.push(`${costText(row.cost, row.solved)} per pass`);
@@ -312,15 +311,7 @@ function wide(rows: RateRow[], layout: Layout, noun: { setup: string }, o: Ranke
   if (layout.cost) head += text(costRight, 16, "Per pass", { cls: "tgc-ink-muted", anchor: "end" });
   if (layout.median) head += text(width, 16, "Median run", { cls: "tgc-ink-muted", anchor: "end" });
   head += line(0, 26, width, 26, "tgc-rule");
-  let axis = "";
-  if (rows.some((r) => drawable(r.estimate))) {
-    for (const t of TICKS) {
-      axis += text(x0 + t * (x1 - x0), bottom + 16, pct(t), {
-        cls: "tgc-ink-muted tgc-num",
-        anchor: t === 0 ? "start" : t === 1 ? "end" : "middle",
-      });
-    }
-  }
+  const axis = rows.some((r) => drawable(r.estimate)) ? rateAxis(TICKS, x0, x1, bottom + 16) : "";
   return svgRoot(width, bottom + 24, grid + head + body + axis);
 }
 
@@ -357,12 +348,7 @@ function narrow(rows: RateRow[], layout: Layout, o: RankedRatesOptions): string 
   }
   let axis = "";
   if (rows.some((row) => drawable(row.estimate))) {
-    for (const t of [0, 0.5, 1]) {
-      axis += text(x0 + t * (x1 - x0), y + 4, pct(t), {
-        cls: "tgc-ink-muted tgc-num",
-        anchor: t === 0 ? "start" : t === 1 ? "end" : "middle",
-      });
-    }
+    axis = rateAxis([0, 0.5, 1], x0, x1, y + 4);
     y += 12;
   }
   return svgRoot(NARROW, y, body + axis);

@@ -1,6 +1,6 @@
 /** Static cumulative timing from ordered, disjoint producer phases. */
-import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
-import { hatch, line, NARROW, rect, svgRoot, text, titled, WIDE } from "./svg.js";
+import { type Drawing, figure, renders, repeats, type StaticSize } from "./size.js";
+import { hatch, line, rect, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, plural, textWidth, wrap } from "./text.js";
 import type { Figure, Refusal } from "./types.js";
@@ -17,25 +17,24 @@ export interface PhaseWaterfallOptions extends StaticSize {
 }
 
 export function phaseWaterfall(phases: WaterfallPhase[], o: PhaseWaterfallOptions): Figure | Refusal {
-  return sized(o.id ?? "phase-waterfall", o, () => phaseWaterfallFigure(phases, o));
+  return figure(o.id ?? "phase-waterfall", o, () => phaseWaterfallFigure(phases, o));
 }
 
-function phaseWaterfallFigure(phases: WaterfallPhase[], o: PhaseWaterfallOptions): Figure | Refusal {
-  const id = o.id ?? "phase-waterfall";
-  if (!phases.length) return { id, refused: "No phases recorded." };
-  if (!o.measure?.trim() || !Number.isFinite(o.totalMs) || o.totalMs <= 0) return { id, refused: "A waterfall needs a measure and positive total time." };
-  if (new Set(phases.map(p => p.id)).size !== phases.length) return { id, refused: "Duplicate phase ids." };
-  if (phases.some(p => p.id === "__unaccounted")) return { id, refused: "Phase id __unaccounted is reserved." };
+function phaseWaterfallFigure(phases: WaterfallPhase[], o: PhaseWaterfallOptions): Drawing | string {
+  if (!phases.length) return "No phases recorded.";
+  if (!o.measure?.trim() || !Number.isFinite(o.totalMs) || o.totalMs <= 0) return "A waterfall needs a measure and positive total time.";
+  if (repeats(phases)) return "Duplicate phase ids.";
+  if (phases.some(p => p.id === "__unaccounted")) return "Phase id __unaccounted is reserved.";
   for (const phase of phases) {
-    if (!Number.isFinite(phase.ms) || phase.ms < 0) return { id, refused: `${phase.label}: invalid duration.` };
-    if (phase.kind !== undefined && phase.kind !== "measured" && phase.kind !== "unaccounted") return { id, refused: `${phase.label}: unknown phase kind.` };
+    if (!Number.isFinite(phase.ms) || phase.ms < 0) return `${phase.label}: invalid duration.`;
+    if (phase.kind !== undefined && phase.kind !== "measured" && phase.kind !== "unaccounted") return `${phase.label}: unknown phase kind.`;
   }
   const known = new Set(phases.map(p => p.id));
   const unknownHighlight = (o.highlight ?? []).filter(h => !known.has(h));
-  if (unknownHighlight.length) return { id, refused: `Highlighted phases not recorded: ${unknownHighlight.join(", ")}.` };
-  if (o.highlight?.length && new Set(o.highlight).size !== o.highlight.length) return { id, refused: "Duplicate highlighted phase ids." };
+  if (unknownHighlight.length) return `Highlighted phases not recorded: ${unknownHighlight.join(", ")}.`;
+  if (o.highlight?.length && new Set(o.highlight).size !== o.highlight.length) return "Duplicate highlighted phase ids.";
   const accounted = phases.reduce((s, p) => s + p.ms, 0);
-  if (accounted > o.totalMs + 0.001) return { id, refused: `Phase durations ${accounted} ms exceed the reported total ${o.totalMs} ms; phases may overlap.` };
+  if (accounted > o.totalMs + 0.001) return `Phase durations ${accounted} ms exceed the reported total ${o.totalMs} ms; phases may overlap.`;
   const unassigned = Math.max(0, o.totalMs - accounted);
   const namedUnaccounted = phases.filter(p => p.kind === "unaccounted").reduce((s, p) => s + p.ms, 0);
   const fmt = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
@@ -49,13 +48,12 @@ function phaseWaterfallFigure(phases: WaterfallPhase[], o: PhaseWaterfallOptions
   let cumulative = 0;
   const rows = all.map(p => { const start = cumulative; cumulative += p.ms; return { ...p, start }; });
   return {
-    id,
     finding: largest.kind === "unaccounted"
       ? `${capitalize(largest.label)} is the largest leaf, but its work is unaccounted: ${fmt(largest.ms)} of ${fmt(o.totalMs)}.`
       : `${capitalize(largest.label)} takes the longest recorded phase: ${fmt(largest.ms)} of ${fmt(o.totalMs)}.`,
     lede: `${fmt(accounted)} in ${phases.length} ordered ${plural(phases.length, "leaf")}; ${fmt(namedUnaccounted)} producer-labelled unaccounted and ${fmt(unassigned)} unassigned remainder.${highlight ? ` ${shareLabel}: ${fmt(share)} of ${fmt(o.totalMs)} (${Number((share / o.totalMs * 100).toPrecision(2))}%).` : ""}`,
     read: "Each bar begins where the previous phase ends. Hatched bars are producer-labelled unaccounted leaves or the unassigned remainder; zero phases remain listed without a positive bar.",
-    svg: { wide: fitSvg(o, (w) => draw(rows, o.totalMs, w, short, highlight)), narrow: isSized(o) ? null : draw(rows, o.totalMs, NARROW, short, highlight) },
+    svg: renders(o, (w) => draw(rows, o.totalMs, w, short, highlight)),
     table: table(`${capitalize(o.measure)} by phase`, [{ label: "Phase" }, { label: "Duration", numeric: true }, { label: "Cumulative", numeric: true }, { label: "Kind" }], rows.map(p => [p.label, short(p.ms), fmt(p.start + p.ms), p.kind === "unaccounted" ? "unaccounted" : "measured"])),
     note: { method: "Ordered disjoint leaf durations as supplied by the producer; no overlap or critical-path inference. Hatching marks producer-labelled unaccounted leaves and the calculated remainder; the table names which is which.", n: `${phases.length} phases, ${fmt(o.totalMs)} reported total.`, exclusions: [] },
   };

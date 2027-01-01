@@ -1,6 +1,7 @@
 /** Shared column geometry. Values and recorded annotations arrive from a figure adapter. */
 import type { RateIdentity } from "./identity.js";
-import { line, rect, text, tipBox, tipWidth, WIDE } from "./svg.js";
+import { share } from "./scale.js";
+import { hoverItem, rect, text, tipWidth, whisker, WIDE } from "./svg.js";
 import { esc, textBlock, textWidth, wrap } from "./text.js";
 
 export interface VerticalColumn {
@@ -28,7 +29,7 @@ export function verticalColumns(rows: VerticalColumn[], viewport: number, measur
   const left = 48;
   const top = 42;
   const bottom = compact ? 196 : 302;
-  const band = bottom - top;
+  const band = bottom - top, along = share(domain);
   const barWidth = Math.min(viewport < WIDE ? 44 : 64, slot * 0.55);
   const name = compact ? 12 : 14, nameLine = compact ? 15 : 18, valueSize = compact ? 12 : 15;
   const shown = (row: VerticalColumn) => row.identity?.model?.label ?? row.label;
@@ -55,18 +56,15 @@ export function verticalColumns(rows: VerticalColumn[], viewport: number, measur
   let rules = "";
   for (const [i, row] of rows.entries()) {
     const x = left + slot * (i + 0.5);
-    const y = bottom - ((row.value ?? domain[0]) - domain[0]) / (domain[1] - domain[0]) * band;
+    const y = bottom - along(row.value ?? domain[0]) * band;
     const identity = row.identity;
-    const facts = row.facts;
     let labelY = y;
     let marks = rect(x - slot / 2 + 3, top - 24, slot - 6, height - top + 12, "tgc-column-hit", 'rx="6"');
     if (row.value !== null) {
-      marks += rect(x - barWidth / 2, y, barWidth, (row.value - domain[0]) / (domain[1] - domain[0]) * band, "tgc-vertical-bar", 'rx="5"');
+      marks += rect(x - barWidth / 2, y, barWidth, along(row.value) * band, "tgc-vertical-bar", 'rx="5"');
       if (row.interval) {
-        const lo = bottom - (row.interval.lower - domain[0]) / (domain[1] - domain[0]) * band;
-        const hi = bottom - (row.interval.upper - domain[0]) / (domain[1] - domain[0]) * band;
-        marks += line(x, lo, x, hi, "tgc-whisker");
-        marks += line(x - 5, lo, x + 5, lo, "tgc-whisker") + line(x - 5, hi, x + 5, hi, "tgc-whisker");
+        const hi = bottom - along(row.interval.upper) * band;
+        marks += whisker(x, bottom - along(row.interval.lower) * band, hi, 5, "up");
         labelY = hi;
       }
       // Values remain above short bars; no minimum bar height can turn zero into a positive rate.
@@ -92,10 +90,11 @@ export function verticalColumns(rows: VerticalColumn[], viewport: number, measur
     }
     if (row.detail) marks += text(x, height - 8, wrap(row.detail, slot - 4, 12, "mono", 1).lines[0]!, { size: 12, anchor: "middle", cls: "tgc-ink tgc-num" });
     if (row.rankLabel) marks += text(x, 33, row.rankLabel, { anchor: "middle", cls: "tgc-ink-muted tgc-num" });
-    columns += `<g class="tgc-column" data-column="${i}" tabindex="0" role="img" aria-label="${esc(facts.join(" · "))}">${marks}</g>`;
-    const tipW = Math.min(tipWidth(facts), width - 12);
-    tips += tipBox(facts, Math.max(6, Math.min(width - tipW - 6, x - tipW / 2)), top, tipW, `class="tgc-column-tip" data-tip="${i}"`);
-    rules += `.tgc-vertical:has(.tgc-column[data-column="${i}"]:hover) [data-tip="${i}"],.tgc-vertical:not(:has(.tgc-column:hover)):has(.tgc-column[data-column="${i}"]:focus-visible) [data-tip="${i}"]{opacity:1}`;
+    const tipW = Math.min(tipWidth(row.facts), width - 12);
+    const hover = hoverItem("tgc-vertical", "tgc-column", i, row.facts, marks, { x: Math.max(6, Math.min(width - tipW - 6, x - tipW / 2)), y: top, width: tipW });
+    columns += hover.item;
+    tips += hover.tip;
+    rules += hover.rule;
   }
   return `<svg class="tgc-svg tgc-vertical" xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" ${compact ? `viewBox="0 0 ${width} ${height}" style="height:auto${width > viewport ? `;min-width:${width}px` : ""}"` : `style="height:${height}px;min-width:${64 + rows.length * 112}px"`} role="group" aria-label="${esc(measure)} by setup"><style>${rules}</style>${grid}${columns}${tips}</svg>`;
 }

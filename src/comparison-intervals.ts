@@ -13,9 +13,9 @@
  */
 
 import { intervalGap, intervalName, pts } from "./format.js";
-import { linear, linearTicks } from "./scale.js";
-import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
-import { line, NARROW, rect, svgRoot, text, titled, WIDE } from "./svg.js";
+import { scale, ticks } from "./scale.js";
+import { type Drawing, figure, renders, type StaticSize } from "./size.js";
+import { line, NARROW, rect, svgRoot, text, titled } from "./svg.js";
 import { type Column, table } from "./table.js";
 import { capitalize, listJoin, plural, textBlock, wrap } from "./text.js";
 import type { ComparisonRow, Figure, Refusal, Setup } from "./types.js";
@@ -51,14 +51,13 @@ export function comparisonIntervals(
   setups: Setup[],
   o: ComparisonIntervalsOptions,
 ): Figure | Refusal {
-  return sized(o.id ?? "comparison-intervals", o, () => comparisonIntervalsFigure(rows, setups, o));
+  return figure(o.id ?? "comparison-intervals", o, () => comparisonIntervalsFigure(rows, setups, o));
 }
 
-function comparisonIntervalsFigure(rows: ComparisonRow[], setups: Setup[], o: ComparisonIntervalsOptions): Figure | Refusal {
-  const id = o.id ?? "comparison-intervals";
+function comparisonIntervalsFigure(rows: ComparisonRow[], setups: Setup[], o: ComparisonIntervalsOptions): Drawing | string {
   const name = (setupId: string) => setups.find((s) => s.id === setupId)?.label ?? setupId;
   const title = (row: ComparisonRow) => `${name(row.favored)} − ${name(row.other)}`;
-  if (rows.length === 0) return { id, refused: "No comparison was registered." };
+  if (rows.length === 0) return "No comparison was registered.";
   const drawn: Drawn[] = [];
   const refused: string[] = [];
   for (const row of rows) {
@@ -67,12 +66,9 @@ function comparisonIntervalsFigure(rows: ComparisonRow[], setups: Setup[], o: Co
     else drawn.push({ row, title: title(row) });
   }
   if (drawn.length === 0) {
-    return {
-      id,
-      refused: rows.every((r) => r.interval === null)
+    return rows.every((r) => r.interval === null)
         ? `${rows.length} ${plural(rows.length, "comparison")} listed; none carries an interval.`
-        : `No comparison can be drawn. ${refused.join("; ")}.`,
-    };
+        : `No comparison can be drawn. ${refused.join("; ")}.`;
   }
 
   // A comparison is supported only when every interval drawn for it clears the minimum effect.
@@ -133,11 +129,10 @@ function comparisonIntervalsFigure(rows: ComparisonRow[], setups: Setup[], o: Co
   const domain: [number, number] = [Math.min(...values) - span * 0.08, Math.max(...values) + span * 0.08];
 
   return {
-    id,
     finding,
     lede,
     read,
-    svg: { wide: fitSvg(o, (w) => draw(drawn, domain, w, 272, 264)), narrow: isSized(o) ? null : draw(drawn, domain, NARROW, 0, 0) },
+    svg: renders(o, (w) => draw(drawn, domain, w, 272, 264), () => draw(drawn, domain, NARROW, 0, 0)),
     table: table(`Comparisons on ${o.measure}`, columns, tableRows),
     note: {
       method: `${capitalize(o.measure)} difference, favored minus other, in points. Intervals: ${[...names, ...exactNames].join(", ")}.`,
@@ -149,7 +144,7 @@ function comparisonIntervalsFigure(rows: ComparisonRow[], setups: Setup[], o: Co
 
 /** labelW 0 stacks the label above the bar (phone). */
 function draw(drawn: Drawn[], domain: [number, number], width: number, plotX: number, labelW: number): string {
-  const x = linear(domain, [plotX, width - 8]);
+  const x = scale(domain, [plotX, width - 8]);
   let body = "";
   let y = 8;
   const rowsTop = y;
@@ -187,7 +182,7 @@ function draw(drawn: Drawn[], domain: [number, number], width: number, plotX: nu
   }
   const zero = x(0);
   let axis = labelW > 0 ? line(zero, rowsTop, zero, y, "tgc-zero") : "";
-  for (const t of linearTicks(domain[0], domain[1], width > 400 ? 6 : 3)) {
+  for (const t of ticks(domain, width > 400 ? 6 : 3)) {
     axis += text(x(t), y + 16, pts(t), { cls: "tgc-ink-muted tgc-num", anchor: "middle" });
   }
   return svgRoot(width, y + 24, axis + body);

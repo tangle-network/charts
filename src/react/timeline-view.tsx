@@ -53,8 +53,8 @@ export function Gantt({ rows, lanes: laneInput, colors, axis, span, marks = NO_M
   const model = useMemo(() => {
     const lanes: TimelineLane[] = laneInput ?? (rows ?? []).map((row, i) => ({ id: `${row.label}-${i}`, label: row.label, spans: [{ start: row.start, end: row.end, state: row.state, note: row.note }] }))
     const prepared = prepareTimeline(lanes, { measure: 'Agent activity', formatTime: axis, now, hatch, marks }, { gantt: true, legacy: !laneInput, span })
-    if ('refused' in prepared) {
-      if (laneInput && lanes.some(lane => lane.spans.length)) throw new RangeError(prepared.refused)
+    if (typeof prepared === 'string') {
+      if (laneInput && lanes.some(lane => lane.spans.length)) throw new RangeError(prepared)
       return null
     }
     return { ...prepared, lanes }

@@ -1,29 +1,23 @@
-/** Scales and ticks. Pixel coordinates follow SVG: +y points down. */
+/** Scales and ticks, one implementation for every figure. Pixel coordinates follow SVG: +y points down. */
 
-export interface Scale {
-  (value: number): number;
-  domain: [number, number];
-  range: [number, number];
+export type Bounds = readonly [number, number];
+export type YScale = "linear" | "log";
+
+/** How far along `domain` a value lies, 0 to 1. A log domain must be positive. */
+export function share([from, to]: Bounds, type: YScale = "linear"): (value: number) => number {
+  if (type === "log") { const span = Math.log(to / from) || 1; return (value) => Math.log(value / from) / span; }
+  const span = to - from || 1;
+  return (value) => (value - from) / span;
 }
 
-export function linear(domain: [number, number], range: [number, number]): Scale {
-  const [d0, d1] = domain;
-  const [r0, r1] = range;
-  const slope = (r1 - r0) / (d1 - d0 || 1);
-  const scale = ((value: number) => r0 + (value - d0) * slope) as Scale;
-  scale.domain = domain;
-  scale.range = range;
-  return scale;
+/** A value's pixel. Pass a reversed range to put small values right, or at the bottom. */
+export function scale(domain: Bounds, [start, end]: Bounds, type?: YScale): (value: number) => number {
+  const along = share(domain, type);
+  return (value) => start + along(value) * (end - start);
 }
 
-/** A log10 scale; `domain` must be positive. Pass a reversed range to put small values right. */
-export function log(domain: [number, number], range: [number, number]): Scale {
-  const inner = linear([Math.log10(domain[0]), Math.log10(domain[1])], range);
-  const scale = ((value: number) => inner(Math.log10(value))) as Scale;
-  scale.domain = domain;
-  scale.range = range;
-  return scale;
-}
+/** Round values to label inside `domain`: about `count` on a linear axis, 1, 2 and 5 times powers of ten on a log one. */
+export const ticks = ([from, to]: Bounds, count: number, type?: YScale): number[] => type === "log" ? logTicks(from, to) : linearTicks(from, to, count);
 
 /** Evenly spaced ticks at 1, 2 or 5 × 10^k, about `count` of them. */
 export function linearTicks(min: number, max: number, count: number): number[] {
@@ -40,12 +34,17 @@ export function linearTicks(min: number, max: number, count: number): number[] {
   return out;
 }
 
-const SECONDS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800, 1209600, 2592000];
+const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+/** Steps a clock axis may take, in ms. */
+export const CLOCK_STEPS: readonly number[] = [
+  1, 2, 5, 10, 20, 50, 100, 200, 500, ...[1, 2, 5, 10, 15, 30].map((n) => n * SECOND), ...[1, 2, 5, 10, 15, 30].map((n) => n * MINUTE),
+  ...[1, 2, 3, 6, 12].map((n) => n * HOUR), ...[1, 2, 7, 14, 30].map((n) => n * DAY),
+];
 
 /** Ticks from zero on whole seconds, minutes, hours or days, at most `count` steps of them; under ten seconds they are decimal. */
 export function durationTicks(maxMs: number, count: number): number[] {
-  const step = 1000 * (SECONDS.find((seconds) => maxMs / (seconds * 1000) <= count) ?? 0);
-  if (!step || maxMs < 10_000) return linearTicks(0, maxMs, count);
+  const step = CLOCK_STEPS.find((ms) => ms >= SECOND && maxMs / ms <= count);
+  if (!step || maxMs < 10 * SECOND) return linearTicks(0, maxMs, count);
   return Array.from({ length: Math.floor(maxMs / step) + 1 }, (_, i) => i * step);
 }
 
