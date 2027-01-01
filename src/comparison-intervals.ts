@@ -132,7 +132,7 @@ function comparisonIntervalsFigure(rows: ComparisonRow[], setups: Setup[], o: Co
     finding,
     lede,
     read,
-    svg: renders(o, (w) => draw(drawn, domain, w, 272, 264), () => draw(drawn, domain, NARROW, 0, 0)),
+    svg: renders(o, (w) => w < 400 ? draw(drawn, domain, w, 0, 0) : draw(drawn, domain, w, 272, 264), () => draw(drawn, domain, NARROW, 0, 0)),
     table: table(`Comparisons on ${o.measure}`, columns, tableRows),
     note: {
       method: `${capitalize(o.measure)} difference, favored minus other, in points. Intervals: ${[...names, ...exactNames].join(", ")}.`,

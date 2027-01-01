@@ -3,8 +3,8 @@ import { textBoxesInsideMargin } from "./margin-check.js";
 import { figure, fitSvg } from "./size.js";
 import { svgRoot } from "./svg.js";
 import {
-  breakdown, comparisonIntervals, costFrontier, figureFootnote, forestRows, heatmap, isRefusal, latencyRange, metricBars, palette, phaseWaterfall,
-  rankedRates, renderFigure, runCurves, sequenceRing, smallMultiples, taskMatrix, timeSeries, timeline,
+  breakdown, comparisonIntervals, costFrontier, dumbbells, figureFootnote, forestRows, heatmap, isRefusal, latencyRange, metricBars, palette, phaseWaterfall,
+  rankedRates, renderFigure, runCurves, sequenceRing, slope, smallMultiples, taskMatrix, timeSeries, timeline,
   type DeckColours, type Figure, type RateRow, type Refusal, type StaticSize,
 } from "./index.js";
 
@@ -116,6 +116,34 @@ describe("static figures at a target size", () => {
     const made = figure("probe", {}, () => fitSvg({ width: 273 }, (w) => { drawn = w; return svgRoot(w, 10, ""); }));
     expect(made).toEqual({ id: "probe", refused: "Figure size: width 273 px is below the 300 px minimum. Draw the figure in a cell at least 300 px wide." });
     expect(drawn).toBe(0);
+  });
+
+  it("draws every mark inside its own box at every width, or refuses with the size it needs", () => {
+    const rows = [{ id: "a", label: "Setup with a long name", before: 0.4, after: 0.7, unit: "share", instrument: "Nightly suite", domain: [0, 1] as [number, number] }];
+    const all: Record<string, (size: StaticSize) => Figure | Refusal> = {
+      ...figures,
+      slope: (size) => slope(rows, { measure: "solve rate", unit: "share", domain: [0, 1], ...size }),
+      dumbbells: (size) => dumbbells(rows, { measure: "solve rate", ...size }),
+    };
+    for (const [name, draw] of Object.entries(all)) for (const width of [300, 411, 530, 640]) for (const text of [undefined, { min: 18 }]) {
+      const figure = draw(text ? { width, text } : { width });
+      if (isRefusal(figure)) { expect(figure.refused, name).toMatch(/needs \d+ px/); continue; }
+      const svg = figure.svg.wide, box = Number(/viewBox="0 0 ([\d.]+)/.exec(svg)?.[1] ?? /^<svg[^>]* width="([\d.]+)"/.exec(svg)![1]);
+      for (const [mark] of svg.matchAll(/<(?:line|rect|circle)\b[^>]*>/g)) for (const [, x] of mark.matchAll(/ (?:x|x1|x2|cx)="(-?[\d.]+)"/g)) {
+        expect(Number(x), `${name} at ${width} px: ${mark}`).toBeGreaterThanOrEqual(-1.5);
+        expect(Number(x), `${name} at ${width} px: ${mark}`).toBeLessThanOrEqual(box + 1.5);
+      }
+    }
+  });
+
+  it("draws a longer bar for a higher rate in a narrow cell", () => {
+    for (const size of [{ width: 300 }, { width: 530 }, { width: 640, text: { min: 18 } }]) {
+      const figure = figures.rankedRates!(size);
+      if (isRefusal(figure)) throw new Error(figure.refused);
+      const bars = [...figure.svg.wide.matchAll(/class="tgc-bar" d="M[\d.]+ [\d.]+h([\d.]+)/g)].map((bar) => Number(bar[1]));
+      expect(bars).toHaveLength(3);
+      expect(bars[0]! > bars[1]! && bars[1]! > bars[2]!).toBe(true);
+    }
   });
 
   it("keeps the render for the minimum width, a fractional width and no width", () => {

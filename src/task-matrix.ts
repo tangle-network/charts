@@ -272,7 +272,7 @@ function taskMatrixFigure(tasks: string[], setupsIn: Setup[], cells: MatrixCell[
     finding,
     lede,
     read,
-    svg: renders(o, (w) => wideMatrix(tasks, setups, at, means, legendKinds, o, scaleMax, w), () => blocks(tasks, setups, at, means, legendKinds, o, scaleMax, NARROW, 1)),
+    svg: renders(o, (w) => wideMatrix(tasks, setups, at, means, legendKinds, o, scaleMax, w), () => blocks(tasks, setups, at, means, legendKinds, o, scaleMax, NARROW)),
     table: tableHtml,
     note: {
       method,
@@ -337,6 +337,8 @@ function legend(kinds: TileKind[], width: number, y: number, o: TaskMatrixOption
 const MIN_COL = 76;
 const GRID_X0 = 208;
 const BLOCK_GAP = 24;
+/** Narrowest setup block beside another: its tiles and count, and some of each task's name. */
+const MIN_BLOCK = 200;
 
 /**
  * The wide render. Setups are columns while each column fits its tiles and
@@ -344,7 +346,7 @@ const BLOCK_GAP = 24;
  * setup, as the phone view does, two blocks to a row.
  */
 function wideMatrix(tasks: string[], setups: Setup[], at: At, means: boolean, kinds: TileKind[], o: TaskMatrixOptions, scaleMax: number, available: number): string {
-  if ((available - GRID_X0) / setups.length < MIN_COL) return blocks(tasks, setups, at, means, kinds, o, scaleMax, available, 2);
+  if ((available - GRID_X0) / setups.length < MIN_COL) return blocks(tasks, setups, at, means, kinds, o, scaleMax, available);
   const labelW = 196;
   const x0 = GRID_X0;
   const colW = (available - x0) / setups.length;
@@ -397,9 +399,9 @@ function setupBlock(tasks: string[], s: Setup, at: At, means: boolean, width: nu
   return { svg, h: y };
 }
 
-/** Setup blocks `columns` to a row, in the given order: left to right, then down. */
-function blocks(tasks: string[], setups: Setup[], at: At, means: boolean, kinds: TileKind[], o: TaskMatrixOptions, scaleMax: number, available: number, columns: number): string {
-  const width = (available - BLOCK_GAP * (columns - 1)) / columns;
+/** Setup blocks, two to a row where both fit, in the given order: left to right, then down. */
+function blocks(tasks: string[], setups: Setup[], at: At, means: boolean, kinds: TileKind[], o: TaskMatrixOptions, scaleMax: number, available: number): string {
+  const columns = available < 2 * MIN_BLOCK + BLOCK_GAP ? 1 : 2, width = (available - BLOCK_GAP * (columns - 1)) / columns;
   let body = "";
   let y = 0;
   for (let i = 0; i < setups.length; i += columns) {

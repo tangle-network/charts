@@ -1,3 +1,8 @@
+## 4.0.84
+
+- A narrow `rankedRates` draws its bars again. With cost and run time beside the rate, a figure below about 530 px drew no bars at all, and its whiskers and percent axis ran backwards. Where the bars have less than 96 px, it now puts each setup's name, bar and facts under each other, as on a phone. `comparisonIntervals` does the same below 400 px, and `taskMatrix` puts one setup on a row below 424 px, where its marks and task names ran into the next one.
+- A `slope` or `dumbbells` figure in a cell too narrow for its plot is refused with the width it needs. It used to run past the edge. Without `text` or `height` it is drawn at that width.
+
 ## 4.0.83
 
 - Nothing changes in what a figure shows. The static figures now share one way to refuse, size and pair their wide and phone renders, one scale for linear, log and clock axes, one routine that places names beside points, one rate bar, one whisker and one hover item. They each carried their own copy before.
