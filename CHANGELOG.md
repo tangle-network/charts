@@ -3,6 +3,7 @@
 - `runCurves` and `RunReplay` keep the newest version's score when two versions were saved at the same token count or spend. The older one took over when its score arrived later. The time of saving now decides, then the recorded order, and `RunReplay` lists the newest of them first.
 - `forestRows` and `latencyRange` no longer let long numbers push the plot aside, which could draw a larger value to the left of a smaller one. Where the numbers leave no room, columns give way, n first and the estimate (or p50) last. All of them stay in the table and on hover. A sized figure that still has no room for its plot is refused with the width it needs.
 - `sequenceRing` keeps its key inside the drawing: a track's name moves under its count where there is no room beside it, and the key sits beside the ring only where both fit. A box narrower than the ring is refused with the width it needs.
+- The details of an agent show the words of each recent call in full. A long task or answer was cut off at the edge of the window.
 
 ## 4.0.81
 
