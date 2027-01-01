@@ -2,7 +2,7 @@ import { HoverCard } from "@tangle-network/ui/primitives/hover-card";
 /** The hub presents agent and tool calls on a stable canvas or a readable list. */
 
 import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { AgentGraphEdge, AgentGraphNode } from "./agent-graph-layout";
+import type { AgentGraphEdge, AgentGraphEdgeKind, AgentGraphNode } from "./agent-graph-layout";
 import { useWallClock } from "../wall-clock.js";
 import { latestAction, recordedWork, useAgentHighlight } from "./agent-graph-parts";
 import { useAgentInspector } from "./agent-inspector";
@@ -13,7 +13,7 @@ import { AGENT_HUB_CSS } from "./agent-hub-css";
 import {
   type AgentGraphCall, type AgentGraphTool, hubFrame, layoutHub, orthogonalPath, YOU_ID,
 } from "./agent-hub-layout";
-import { CALL_COLOR, CALL_LABEL, type HubEntity, HubNode, HubPopover } from "./agent-hub-parts";
+import { CALL_COLOR, CALL_LABEL, EDGE_COLOR, EDGE_LABEL, type HubEntity, HubNode, HubPopover } from "./agent-hub-parts";
 import { agentQuietActivity, tokenMilliseconds, useMotionAllowed } from "./run-ui-state";
 import { useRunNow } from "@tangle-network/ui/hooks/use-live-time";
 import { RunStatusIcon, statusMeta } from "@tangle-network/ui/run/status-meta";
@@ -234,7 +234,15 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   const availableTools = tools.filter(tool => !visibleCalls.some(call => call.from === tool.id || call.to === tool.id));
   const lastMinute = visibleCalls.filter((c) => now - c.startedAt <= 60_000).length;
   const messages = calls.length > 0 && calls.every(call => call.kind === "message");
-  const legend: AgentGraphCall["kind"][] = [...(calls.some(call => call.kind === "message") ? ["message" as const] : []), ...(messages ? [] : ["call", "answer", "needs-you", "failed"] as const)];
+  // Explain only what is drawn: what a plain line records, then each kind of call made by now.
+  const legend = useMemo(() => {
+    const plain = (Object.keys(EDGE_LABEL) as AgentGraphEdgeKind[]).filter(kind =>
+      edges.some(edge => edge.kind === kind && !edge.planned && edge.from !== edge.to && entities.has(edge.from) && entities.has(edge.to)));
+    return [...(plain.length ? [{ color: EDGE_COLOR, label: plain.map(kind => EDGE_LABEL[kind]).join(", ") }] : []),
+      ...(Object.keys(CALL_LABEL) as AgentGraphCall["kind"][])
+        .filter(kind => visibleCalls.some(call => call.kind === kind && entities.has(call.from) && entities.has(call.to)))
+        .map(kind => ({ color: CALL_COLOR[kind], label: CALL_LABEL[kind] }))];
+  }, [edges, entities, visibleCalls]);
   const basis = nodes[0]?.costBasis;
   const comparable = nodes.every(n => n.costBasis === basis && n.costUsd != null && Number.isFinite(n.costUsd) && n.costUsd >= 0);
   const cost = comparable ? nodes.reduce((sum, n) => sum + n.costUsd!, 0) : undefined;
@@ -286,8 +294,7 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
   // The details open in the canvas corner across from the node, never over it or the agents around it.
   const place = useMemo(() => invoker ? cornerAnchor(invoker, list ? null : wrap.current) : undefined, [invoker, list]);
   const popover = openEntity && (() => {
-    const summary = openEntity.kind === "you" ? (typeof you === "object" ? you.summary : undefined)
-      : openEntity.agent?.turn ?? openEntity.sub ?? undefined;
+    const summary = openEntity.kind === "you" ? (typeof you === "object" ? you.summary : undefined) : openEntity.agent?.turn ?? undefined;
     return <HubPopover key={openEntity.id} entity={openEntity} entities={entities} calls={props.calls === undefined ? undefined : visibleCalls} now={now} container={wrap.current} place={place} summary={summary}
       onClose={() => setSelection(null)} />;
   })();
@@ -362,8 +369,8 @@ export function AgentHubCanvas(props: AgentHubCanvasProps) {
         {popover}
         {inspector}
       </div>
-      {!list && visibleCalls.length > 0 && <ul className="ag-legend" aria-label="Edge colours">
-        {legend.map((k) => <li key={k}><span className="ag-legend-line" style={{ background: CALL_COLOR[k] }} />{CALL_LABEL[k]}</li>)}
+      {!list && legend.length > 0 && <ul className="ag-legend" aria-label="What the lines mean">
+        {legend.map(({ label, color }) => <li key={label}><span className="ag-legend-line" style={{ background: color }} />{label}</li>)}
       </ul>}
     </section></HoverCard>
   );

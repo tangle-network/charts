@@ -86,6 +86,7 @@ export const AGENT_HUB_CSS = `
 .ag-close { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ag-muted); cursor: pointer; }
 .ag-close:hover { background: var(--bg-hover); color: var(--ag-fg); }
 .ag-pop-summary { overflow-wrap: anywhere; margin: 8px 0 0; font-size: 14px; line-height: 20px; }
+.ag-pop-summary[data-activity] { color: var(--ag-muted); }
 .ag-pop-calls { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--ag-border); display: grid; gap: 6px; }
 .ag-pop-calls li { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ag-pop-dir, .ag-pop-time { color: var(--ag-muted); flex-shrink: 0; }
