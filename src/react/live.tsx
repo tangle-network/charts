@@ -193,51 +193,6 @@ export function HBars({ rows, signedDomain, format = signedDomain ? String : for
   )
 }
 
-/** A histogram of counts per bin; each bar's tooltip names its range and count. */
-export function Histogram({ bins, format = formatCompact, color = LIVE_SERIES[0], unit, rows = 12 }: { bins: { lo: number; hi: number; n: number }[]; format?: (v: number) => string; color?: string; unit: string; rows?: number }) {
-  const [ref, width, em] = useWidth<HTMLDivElement>()
-  const height = Math.round(rows * em)
-  const [tip, setTip] = useState<Tip | null>(null)
-  // Trim empty bins at both ends so the shape fills the plot.
-  const first = bins.findIndex((b) => b.n > 0)
-  const last = bins.length - 1 - [...bins].reverse().findIndex((b) => b.n > 0)
-  const shown = first < 0 ? [] : bins.slice(first, last + 1)
-  const { top, ticks } = ticksFor(Math.max(...shown.map((b) => b.n), 1))
-  const left = Math.round(3 * em)
-  const bottom = Math.round(1.8 * em)
-  const plotW = Math.max(0, width - left - 8)
-  const plotH = height - bottom - 8
-  const slot = shown.length ? plotW / shown.length : 0
-  const y = (v: number) => 8 + plotH - (v / top) * plotH
-  if (!shown.length) return <p className="ov-empty">Nothing recorded.</p>
-  return (
-    <div ref={ref} className="ov-plot" onMouseLeave={() => setTip(null)}>
-      {width > 0 && (
-        <svg width={width} height={height} role="img" aria-label={`Distribution of ${unit}`}>
-          <Grid ticks={ticks.map(value => ({ value, label: formatCompact(value) }))} left={left} right={width - 8} em={em} y={y} />
-          {shown.map((bin, i) => (
-            <g key={i}>
-              <rect x={left + i * slot + 2} y={y(bin.n)} width={Math.max(3, slot - 4)} height={Math.max(bin.n ? 2 : 0, 8 + plotH - y(bin.n))} rx={2} fill={color} />
-              {(i % Math.max(1, Math.ceil(shown.length / 6)) === 0 || i === shown.length - 1) && (
-                <text x={left + i * slot + slot / 2} y={height - em * 0.35} className="ov-axis" textAnchor="middle">{format(bin.lo)}</text>
-              )}
-              <rect
-                x={left + i * slot}
-                y={8}
-                width={slot}
-                height={plotH}
-                fill="transparent"
-                onMouseEnter={() => setTip({ x: Math.min(left + i * slot + slot + 6, width - em * 14), y: 8, title: `${format(bin.lo)} to ${format(bin.hi)} ${unit}`, lines: [{ label: 'count', value: String(bin.n) }] })}
-              />
-            </g>
-          ))}
-        </svg>
-      )}
-      <Tooltip tip={tip} />
-    </div>
-  )
-}
-
 /** Recorded values and unscored observations share a time axis. Missing values occupy a labelled strip, never zero. */
 export function Lines({ series, format = formatCompact, rows = 13, axis, marks = [], bands = [], ticks: namedTicks, strip }: {
   series: LineSeries[]; format?: (v: number) => string; rows?: number; axis?: (t: number) => string

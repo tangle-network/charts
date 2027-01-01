@@ -1,10 +1,5 @@
 // Optional React entrypoint. Never re-export this module from ../index.ts.
-export {
-  Sparkline, sparklineGeometry, sparklineReadings, sparklineLabel,
-  sparklinePointsAttribute, formatSparklineValue,
-  DEFAULT_SPARKLINE_WIDTH, DEFAULT_SPARKLINE_HEIGHT, DEFAULT_SPARKLINE_LABEL,
-  DEFAULT_SPARKLINE_EMPTY_LABEL, DEFAULT_SPARKLINE_UNAVAILABLE_LABEL,
-} from "./sparkline.js";
+export { Sparkline, sparklineGeometry, sparklineReadings, sparklineLabel, formatSparklineValue } from "./sparkline.js";
 export type {
   SparklineProps, SparklineValues, SparklineDirection, SparklinePoint,
   SparklineGeometry, SparklineGeometryOptions, SparklineLabelOptions,
@@ -13,7 +8,7 @@ export { StackedBarChart } from "./stacked-bar-chart.js";
 export type {
   StackedBarChartProps, StackedBarBucket, StackedBarSegment, StackedBarSeries,
 } from "./stacked-bar-chart.js";
-export { DayBars, Events, HBars, Histogram, Lines, Meter, Spark, Gantt, LIVE_SERIES, formatCompact } from "./live.js";
+export { DayBars, Events, HBars, Lines, Meter, Spark, Gantt, LIVE_SERIES, formatCompact } from "./live.js";
 export { Gap } from "./gap.js";
 export type { GapBand, GapProps } from "./gap.js";
 export type { LineSeries, MeterSegment } from "./live.js";
@@ -50,9 +45,3 @@ export { toolGlyph } from './flow-waterfall-icons.js'
 
 export { VersionGraph, layoutVersionGraph } from './version-graph.js'
 export type { VersionGraphModel, VersionGraphNode, VersionGraphLane, VersionGraphChip, VersionGraphTone } from './version-graph.js'
-
-export { FlowComparison } from './flow-comparison.js'
-export type { FlowComparisonProps, FlowComparisonGroup, FlowComparisonLink } from './flow-comparison.js'
-
-export { BenchmarkComparison } from './benchmark-comparison.js'
-export type { BenchmarkComparisonProps, BenchmarkRow } from './benchmark-comparison.js'

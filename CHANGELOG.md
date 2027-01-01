@@ -1,3 +1,14 @@
+## 5.0.0
+
+Three React components that no known package or app imported are gone, with a few constants. Everything else keeps its name and its output.
+
+| Removed from `react` | Use instead |
+| --- | --- |
+| `BenchmarkComparison`, `BenchmarkComparisonProps`, `BenchmarkRow` | `timeSeries` in a `FigureView` for the curves, `costFrontier` or `scatter` for score against cost |
+| `FlowComparison`, `FlowComparisonProps`, `FlowComparisonGroup`, `FlowComparisonLink` | `dumbbells` or `slope` for before and after; stay on 4.x for the bands |
+| `Histogram` | `histogram(rows, { counts … })` in a `FigureView` |
+| `DEFAULT_SPARKLINE_*`, `sparklinePointsAttribute` | `Sparkline` has the same defaults |
+
 ## 4.0.84
 
 - A narrow `rankedRates` draws its bars again. With cost and run time beside the rate, a figure below about 530 px drew no bars at all, and its whiskers and percent axis ran backwards. Where the bars have less than 96 px, it now puts each setup's name, bar and facts under each other, as on a phone. That is below 624 px with cost and run time, and below 440 px without them. `comparisonIntervals` does the same below 400 px, and `taskMatrix` puts one setup on a row below 424 px, where its marks and task names ran into the next one.
