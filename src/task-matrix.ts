@@ -14,9 +14,9 @@
  * but the given rank.
  */
 
-import { kn, TIERS_BEST_FIRST, tierAtLeast, tierSummary, tierTotal, formatCost } from "./format.js";
-import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
-import { circle, hbar, line, NARROW, rect, svgRoot, text, titled, WIDE } from "./svg.js";
+import { countsTiers, kn, TIERS_BEST_FIRST, tiersAtLeast, tierSummary, tierTotal, formatCost } from "./format.js";
+import { type Drawing, figure, renders, type StaticSize } from "./size.js";
+import { circle, hbar, line, NARROW, rect, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, listJoin, plural, textBlock, textWidth, wrap } from "./text.js";
 import type { Exclusion, Figure, MatrixCell, Refusal, Setup, Tier, TierCounts } from "./types.js";
@@ -39,42 +39,30 @@ type TileKind = "S" | "A" | "B" | "C" | "F" | "flagged" | "unmeasured" | "ungrad
 const TILE = 12;
 const STEP = 14;
 
+/** What each tile means, in the order the legend lists them. */
 const KIND_LABEL: Record<TileKind, string> = {
   S: "S",
   A: "A",
   B: "B",
   C: "C",
+  solved: "passed",
   F: "F",
+  open: "did not pass",
   flagged: "flagged",
   unmeasured: "U, not measured",
   ungraded: "not graded",
-  solved: "passed",
-  open: "did not pass",
 };
 
 function tilesOf(cell: MatrixCell): TileKind[] {
-  const attempts = cell.attempts ?? 0;
+  const of = (kind: TileKind, count: number) => Array<TileKind>(count).fill(kind);
+  const attempts = cell.attempts ?? 0, flagged = cell.flagged ?? 0, unmeasured = cell.unmeasured ?? 0;
+  const held = [...of("flagged", flagged), ...of("unmeasured", unmeasured)];
   if (cell.tiers) {
-    const out: TileKind[] = [];
-    for (const tier of TIERS_BEST_FIRST) for (let i = 0; i < cell.tiers[tier]; i++) out.push(tier);
-    for (let i = 0; i < (cell.flagged ?? 0); i++) out.push("flagged");
-    for (let i = 0; i < (cell.unmeasured ?? 0); i++) out.push("unmeasured");
-    while (out.length < attempts) out.push("ungraded");
-    return out;
+    const graded = TIERS_BEST_FIRST.flatMap((tier) => of(tier, cell.tiers![tier]));
+    return [...graded, ...held, ...of("ungraded", Math.max(0, attempts - graded.length - held.length))];
   }
-  if (cell.solved !== null) {
-    return [
-      ...Array(cell.solved).fill("solved"),
-      ...Array(attempts - cell.solved - (cell.flagged ?? 0) - (cell.unmeasured ?? 0)).fill("open"),
-      ...Array(cell.flagged ?? 0).fill("flagged"),
-      ...Array(cell.unmeasured ?? 0).fill("unmeasured"),
-    ];
-  }
-  return [
-    ...Array(attempts - (cell.flagged ?? 0) - (cell.unmeasured ?? 0)).fill("ungraded"),
-    ...Array(cell.flagged ?? 0).fill("flagged"),
-    ...Array(cell.unmeasured ?? 0).fill("unmeasured"),
-  ];
+  const rest = attempts - held.length;
+  return cell.solved === null ? [...of("ungraded", rest), ...held] : [...of("solved", cell.solved), ...of("open", rest - cell.solved), ...held];
 }
 
 function tile(kind: TileKind, x: number, y: number): string {
@@ -133,42 +121,41 @@ export function taskMatrix(
   cells: MatrixCell[],
   o: TaskMatrixOptions = {},
 ): Figure | Refusal {
-  return sized(o.id ?? "task-matrix", o, () => taskMatrixFigure(tasks, setupsIn, cells, o));
+  return figure(o.id ?? "task-matrix", o, () => taskMatrixFigure(tasks, setupsIn, cells, o));
 }
 
-function taskMatrixFigure(tasks: string[], setupsIn: Setup[], cells: MatrixCell[], o: TaskMatrixOptions): Figure | Refusal {
-  const id = o.id ?? "task-matrix";
+function taskMatrixFigure(tasks: string[], setupsIn: Setup[], cells: MatrixCell[], o: TaskMatrixOptions): Drawing | string {
   const means = o.show === "means";
   const noun = { task: "task", setup: "setup", attempt: "attempt", ...o.nouns };
-  if (tasks.length === 0 || setupsIn.length === 0) return { id, refused: `No ${noun.task} or no ${noun.setup} to draw.` };
+  if (tasks.length === 0 || setupsIn.length === 0) return `No ${noun.task} or no ${noun.setup} to draw.`;
   const setups = setupsIn.every((s) => s.rank !== null) ? [...setupsIn].sort((a, b) => a.rank! - b.rank!) : setupsIn;
 
   const byKey = new Map<string, MatrixCell>();
   for (const cell of cells) {
     const key = `${cell.task}\u0000${cell.setup}`;
     if (!tasks.includes(cell.task) || !setups.some((s) => s.id === cell.setup)) {
-      return { id, refused: `A cell names ${cell.task} × ${cell.setup}, which is not in the ${noun.task} and ${noun.setup} lists.` };
+      return `A cell names ${cell.task} × ${cell.setup}, which is not in the ${noun.task} and ${noun.setup} lists.`;
     }
-    if (byKey.has(key)) return { id, refused: `Two cells for ${cell.task} × ${cell.setup}.` };
+    if (byKey.has(key)) return `Two cells for ${cell.task} × ${cell.setup}.`;
     const counts = [cell.attempts, cell.solved, cell.unmeasured, cell.flagged];
     if (counts.some((n) => n !== null && n !== undefined && (!Number.isInteger(n) || n < 0))) {
-      return { id, refused: `${cell.task} × ${cell.setup}: counts must be nonnegative whole numbers.` };
+      return `${cell.task} × ${cell.setup}: counts must be nonnegative whole numbers.`;
     }
-    if (cell.tiers && TIERS_BEST_FIRST.some((tier) => !Number.isInteger(cell.tiers![tier]) || cell.tiers![tier] < 0)) {
-      return { id, refused: `${cell.task} × ${cell.setup}: tier counts must be nonnegative whole numbers.` };
+    if (cell.tiers && !countsTiers(cell.tiers)) {
+      return `${cell.task} × ${cell.setup}: tier counts must be nonnegative whole numbers.`;
     }
-    if (cell.mean !== null && !Number.isFinite(cell.mean)) return { id, refused: `${cell.task} × ${cell.setup}: mean is not finite.` };
+    if (cell.mean !== null && !Number.isFinite(cell.mean)) return `${cell.task} × ${cell.setup}: mean is not finite.`;
     if (cell.costUsd !== null && (!Number.isFinite(cell.costUsd) || cell.costUsd < 0)) {
-      return { id, refused: `${cell.task} × ${cell.setup}: cost is invalid.` };
+      return `${cell.task} × ${cell.setup}: cost is invalid.`;
     }
     if (!means && cell.attempts !== null) {
       const graded = tierTotal(cell.tiers) + (cell.flagged ?? 0) + (cell.unmeasured ?? 0);
       if (graded > cell.attempts || (cell.solved !== null && cell.solved + (cell.flagged ?? 0) + (cell.unmeasured ?? 0) > cell.attempts)) {
-        return { id, refused: `${cell.task} × ${cell.setup}: grades or passes exceed its ${cell.attempts} attempts.` };
+        return `${cell.task} × ${cell.setup}: grades or passes exceed its ${cell.attempts} attempts.`;
       }
       if (o.passTier && cell.tiers && cell.solved !== null) {
-        const passing = TIERS_BEST_FIRST.filter((tier) => tierAtLeast(tier, o.passTier!)).reduce((sum, tier) => sum + cell.tiers![tier], 0);
-        if (passing !== cell.solved) return { id, refused: `${cell.task} × ${cell.setup}: ${cell.solved} passes disagree with ${passing} grades at ${o.passTier} or better.` };
+        const passing = tiersAtLeast(cell.tiers, o.passTier);
+        if (passing !== cell.solved) return `${cell.task} × ${cell.setup}: ${cell.solved} passes disagree with ${passing} grades at ${o.passTier} or better.`;
       }
     }
     byKey.set(key, cell);
@@ -279,21 +266,13 @@ function taskMatrixFigure(tasks: string[], setupsIn: Setup[], cells: MatrixCell[
 
   // Means share one scale from 0 to the larger of 1 and the largest mean.
   const scaleMax = Math.max(1, ...cells.map((c) => c.mean ?? 0));
-  const legendKinds = [...kinds].sort(
-    (a, b) =>
-      ["S", "A", "B", "C", "solved", "F", "open", "flagged", "unmeasured", "ungraded"].indexOf(a) -
-      ["S", "A", "B", "C", "solved", "F", "open", "flagged", "unmeasured", "ungraded"].indexOf(b),
-  );
+  const legendKinds = (Object.keys(KIND_LABEL) as TileKind[]).filter((kind) => kinds.has(kind));
 
   return {
-    id,
     finding,
     lede,
     read,
-    svg: {
-      wide: fitSvg(o, (w) => wideMatrix(tasks, setups, at, means, legendKinds, o, scaleMax, w)),
-      narrow: isSized(o) ? null : narrowMatrix(tasks, setups, at, means, legendKinds, o, scaleMax),
-    },
+    svg: renders(o, (w) => wideMatrix(tasks, setups, at, means, legendKinds, o, scaleMax, w), () => blocks(tasks, setups, at, means, legendKinds, o, scaleMax, NARROW, 1)),
     table: tableHtml,
     note: {
       method,
@@ -365,7 +344,7 @@ const BLOCK_GAP = 24;
  * setup, as the phone view does, two blocks to a row.
  */
 function wideMatrix(tasks: string[], setups: Setup[], at: At, means: boolean, kinds: TileKind[], o: TaskMatrixOptions, scaleMax: number, available: number): string {
-  if ((available - GRID_X0) / setups.length < MIN_COL) return blockColumns(tasks, setups, at, means, kinds, o, scaleMax, available);
+  if ((available - GRID_X0) / setups.length < MIN_COL) return blocks(tasks, setups, at, means, kinds, o, scaleMax, available, 2);
   const labelW = 196;
   const x0 = GRID_X0;
   const colW = (available - x0) / setups.length;
@@ -418,31 +397,16 @@ function setupBlock(tasks: string[], s: Setup, at: At, means: boolean, width: nu
   return { svg, h: y };
 }
 
-/** Setup blocks two to a row, in the given order: left then right, top to bottom. */
-function blockColumns(tasks: string[], setups: Setup[], at: At, means: boolean, kinds: TileKind[], o: TaskMatrixOptions, scaleMax: number, available: number): string {
-  const width = (available - BLOCK_GAP) / 2;
-  const blocks = setups.map((s) => setupBlock(tasks, s, at, means, width, scaleMax));
+/** Setup blocks `columns` to a row, in the given order: left to right, then down. */
+function blocks(tasks: string[], setups: Setup[], at: At, means: boolean, kinds: TileKind[], o: TaskMatrixOptions, scaleMax: number, available: number, columns: number): string {
+  const width = (available - BLOCK_GAP * (columns - 1)) / columns;
   let body = "";
   let y = 0;
-  for (let i = 0; i < blocks.length; i += 2) {
-    const pair = blocks.slice(i, i + 2);
-    pair.forEach((b, j) => {
-      body += `<g transform="translate(${j * (width + BLOCK_GAP)} ${y})">${b.svg}</g>`;
-    });
-    y += Math.max(...pair.map((b) => b.h)) + 16;
+  for (let i = 0; i < setups.length; i += columns) {
+    const row = setups.slice(i, i + columns).map((s) => setupBlock(tasks, s, at, means, width, scaleMax));
+    body += row.map((b, j) => `<g transform="translate(${j * (width + BLOCK_GAP)} ${y})">${b.svg}</g>`).join("");
+    y += Math.max(...row.map((b) => b.h)) + 16;
   }
   const lg = legend(kinds, available, y, o);
   return svgRoot(available, y + lg.h + 4, body + lg.svg);
-}
-
-function narrowMatrix(tasks: string[], setups: Setup[], at: At, means: boolean, kinds: TileKind[], o: TaskMatrixOptions, scaleMax: number): string {
-  let y = 0;
-  let body = "";
-  for (const s of setups) {
-    const b = setupBlock(tasks, s, at, means, NARROW, scaleMax);
-    body += `<g transform="translate(0 ${y})">${b.svg}</g>`;
-    y += b.h + 16;
-  }
-  const lg = legend(kinds, NARROW, y, o);
-  return svgRoot(NARROW, y + lg.h + 4, body + lg.svg);
 }

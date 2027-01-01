@@ -5,8 +5,10 @@
  * implied. A row names its instrument; a row without one, an endpoint that is missing or outside the row's
  * domain, or a missing unit is refused.
  */
+import { plainValue } from "./format.js";
 import { domainGap } from "./scalar.js";
-import { fitSvg, sized, type StaticSize } from "./size.js";
+import { scale } from "./scale.js";
+import { type Drawing, figure, fitSvg, repeats, type StaticSize } from "./size.js";
 import { circle, line, polyline, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, plural, textWidth, wrap } from "./text.js";
@@ -36,29 +38,26 @@ export interface DumbbellsOptions extends StaticSize {
 }
 
 const GAP = 16;
-const plain = (v: number) => String(Number(v.toPrecision(3)));
 
 export function dumbbells(rows: DumbbellRow[], o: DumbbellsOptions): Figure | Refusal {
-  const id = o.id ?? "dumbbells";
-  return sized(id, o, () => dumbbellsFigure(rows, o, id));
+  return figure(o.id ?? "dumbbells", o, () => dumbbellsFigure(rows, o));
 }
 
-function dumbbellsFigure(rows: DumbbellRow[], o: DumbbellsOptions, id: string): Figure | Refusal {
-  if (!o.measure?.trim()) return { id, refused: "Dumbbells need a measure." };
-  if (!rows.length) return { id, refused: `No ${o.measure} recorded.` };
-  if (new Set(rows.map((r) => r.id)).size !== rows.length) return { id, refused: "Duplicate dumbbell row ids." };
+function dumbbellsFigure(rows: DumbbellRow[], o: DumbbellsOptions): Drawing | string {
+  if (!o.measure?.trim()) return "Dumbbells need a measure.";
+  if (!rows.length) return `No ${o.measure} recorded.`;
+  if (repeats(rows)) return "Duplicate dumbbell row ids.";
   for (const row of rows) {
-    if (!row.instrument?.trim()) return { id, refused: `${row.label}: no instrument is named; a before and after pair without one is not drawn.` };
-    if (!row.unit?.trim()) return { id, refused: `${row.label}: no unit is recorded.` };
+    if (!row.instrument?.trim()) return `${row.label}: no instrument is named; a before and after pair without one is not drawn.`;
+    if (!row.unit?.trim()) return `${row.label}: no unit is recorded.`;
     const gap = Array.isArray(row.domain) ? domainGap(row.domain) : "The axis needs two finite, increasing bounds.";
-    if (gap) return { id, refused: `${row.label}: ${gap}` };
-    if (row.before === null || row.after === null || !Number.isFinite(row.before) || !Number.isFinite(row.after)) return { id, refused: `${row.label}: both the before and the after value are required.` };
-    for (const value of [row.before, row.after]) if (value < row.domain[0] || value > row.domain[1]) return { id, refused: `${row.label}: ${value} lies outside its ${row.domain[0]} to ${row.domain[1]} ${row.unit} axis.` };
+    if (gap) return `${row.label}: ${gap}`;
+    if (row.before === null || row.after === null || !Number.isFinite(row.before) || !Number.isFinite(row.after)) return `${row.label}: both the before and the after value are required.`;
+    for (const value of [row.before, row.after]) if (value < row.domain[0] || value > row.domain[1]) return `${row.label}: ${value} lies outside its ${row.domain[0]} to ${row.domain[1]} ${row.unit} axis.`;
   }
-  const data = rows.map((r) => ({ ...r, before: r.before!, after: r.after!, fmt: r.formatValue ?? plain }));
+  const data = rows.map((r) => ({ ...r, before: r.before!, after: r.after!, fmt: r.formatValue ?? plainValue }));
   const rose = data.filter((r) => r.after > r.before).length, fell = data.filter((r) => r.after < r.before).length;
   return {
-    id,
     finding: `${data.length} ${o.measure}: ${rose} rose, ${fell} fell, ${data.length - rose - fell} unchanged, each on its own scale.`,
     lede: `Every row names its instrument; values are not comparable across rows.`,
     read: "An open ring is the before value and a filled dot the after value, joined by a line on that row's own axis, whose bounds are printed at its ends.",
@@ -78,7 +77,7 @@ function draw(rows: Array<DumbbellRow & { before: number; after: number; fmt: (v
   let body = "";
   rows.forEach((r, i) => {
     const y = 6 + i * rowH, mid = y + 16;
-    const px = (v: number) => x0 + ((v - r.domain[0]) / (r.domain[1] - r.domain[0])) * (x1 - x0);
+    const px = scale(r.domain, [x0, x1]);
     const name = wrap([r.label, ...(r.tags ?? [])].join(" · "), nameW, size, "sans", 1).lines[0]!;
     const instrument = wrap(r.instrument, nameW, size, "sans", 1).lines[0]!;
     let marks = "";

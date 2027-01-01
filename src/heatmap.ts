@@ -1,6 +1,6 @@
 /** Recorded values and producer-supplied states in a complete matrix. */
-import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
-import { NARROW, rect, svgRoot, text, titled, WIDE } from "./svg.js";
+import { type Drawing, figure, renders, repeats, type StaticSize } from "./size.js";
+import { NARROW, rect, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, plural, wrap, textBlock } from "./text.js";
 import type { Figure, Refusal } from "./types.js";
@@ -19,20 +19,19 @@ export interface HeatmapOptions extends StaticSize {
 }
 
 export function heatmap(columns: HeatmapColumn[], rows: HeatmapRow[], o: HeatmapOptions): Figure | Refusal {
-  return sized(o.id ?? "heatmap", o, () => heatmapFigure(columns, rows, o));
+  return figure(o.id ?? "heatmap", o, () => heatmapFigure(columns, rows, o));
 }
 
-function heatmapFigure(columns: HeatmapColumn[], rows: HeatmapRow[], o: HeatmapOptions): Figure | Refusal {
-  const id = o.id ?? "heatmap";
-  if (!columns.length || !rows.length) return { id, refused: "A heatmap needs rows and columns." };
-  if (!o.measure?.trim() || !o.unit?.trim() || !o.statusRule?.trim()) return { id, refused: "A heatmap needs a measure, unit and status rule." };
-  if (new Set(columns.map(c => c.id)).size !== columns.length || new Set(rows.map(r => r.id)).size !== rows.length) return { id, refused: "Duplicate heatmap row or column ids." };
+function heatmapFigure(columns: HeatmapColumn[], rows: HeatmapRow[], o: HeatmapOptions): Drawing | string {
+  if (!columns.length || !rows.length) return "A heatmap needs rows and columns.";
+  if (!o.measure?.trim() || !o.unit?.trim() || !o.statusRule?.trim()) return "A heatmap needs a measure, unit and status rule.";
+  if (repeats(columns) || repeats(rows)) return "Duplicate heatmap row or column ids.";
   for (const row of rows) {
-    if (row.cells.length !== columns.length) return { id, refused: `${row.label}: expected ${columns.length} cells, got ${row.cells.length}.` };
+    if (row.cells.length !== columns.length) return `${row.label}: expected ${columns.length} cells, got ${row.cells.length}.`;
     for (const [i, cell] of row.cells.entries()) {
-      if (!["pass", "breach", "no-data"].includes(cell.status)) return { id, refused: `${row.label} × ${columns[i]!.label}: unknown status.` };
+      if (!["pass", "breach", "no-data"].includes(cell.status)) return `${row.label} × ${columns[i]!.label}: unknown status.`;
       if (cell.status === "no-data" ? cell.value !== null : cell.value === null || !Number.isFinite(cell.value) || cell.value < 0) {
-        return { id, refused: `${row.label} × ${columns[i]!.label}: status and value disagree.` };
+        return `${row.label} × ${columns[i]!.label}: status and value disagree.`;
       }
     }
   }
@@ -44,9 +43,9 @@ function heatmapFigure(columns: HeatmapColumn[], rows: HeatmapRow[], o: HeatmapO
   const cellLabel = (cell: HeatmapCell) => cell.value === null ? "No data" : `${fmt(cell.value)} ${o.unit} · ${cell.status}`;
   const tableHtml = table(`${capitalize(o.measure)} by row and column`, [{ label: "Row" }, ...columns.map(c => ({ label: c.label, numeric: true }))], rows.map(r => [r.label, ...r.cells.map(cellLabel)]));
   return {
-    id, finding, lede,
+    finding, lede,
     read: `Every cell shows its recorded ${o.measure}; colour shows the producer's pass or breach status. A dash means no data.`,
-    svg: { wide: fitSvg(o, (w) => drawWide(columns, rows, fmt, w)), narrow: isSized(o) ? null : drawNarrow(columns, rows, fmt) },
+    svg: renders(o, (w) => drawWide(columns, rows, fmt, w), () => drawNarrow(columns, rows, fmt)),
     table: tableHtml,
     note: { method: `Producer-supplied status. ${o.statusRule}. Values are ${o.unit}; no data is never zero.`, n: `${measured} measured of ${rows.length * columns.length} cells.`, exclusions: [`${counts["no-data"]} cells have no data.`] },
   };

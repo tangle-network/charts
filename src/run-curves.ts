@@ -6,9 +6,9 @@
  */
 import { formatCompact, formatUnit } from "./format.js";
 import { checkerClass } from "./outcomes.js";
-import { durationTicks, linear, linearTicks } from "./scale.js";
-import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
-import { circle, line, markerPath, NARROW, svgRoot, text } from "./svg.js";
+import { durationTicks, linearTicks, scale, ticks } from "./scale.js";
+import { figure, renders, type StaticSize } from "./size.js";
+import { circle, line, markerPath, svgRoot, text } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, esc, listJoin, plural, textWidth } from "./text.js";
 import type { Figure, Refusal } from "./types.js";
@@ -297,10 +297,10 @@ const cross = (x: number, y: number, r: number) => `M${r1(x - r)} ${r1(y - r)}l$
 /** The geometry of every run at one width. It does not depend on the playhead, so a replay only moves a clip. */
 export function drawRuns(model: RunModel, o: { width: number; size: number; head: number; plot: number }): RunDrawing {
   const { width, size, head } = o, dense = model.runs.length > 60;
-  const yTicks = linearTicks(model.domain[0], model.domain[1], 4);
+  const yTicks = ticks(model.domain, 4);
   const gutter = Math.ceil(Math.max(0, ...yTicks.map((tick) => textWidth(model.score(tick), size, "mono")))) + 10;
   const top = head + size, bottom = top + o.plot, right = width - 8;
-  const x = linear([0, model.max], [gutter, right]), y = linear(model.domain, [bottom, top]);
+  const x = scale([0, model.max], [gutter, right]), y = scale(model.domain, [bottom, top]);
   const arms = model.data.arms.map((_, index) => index).filter((index) => model.view === "known" && model.runs.some((run) => run.arm === index));
   const strip = arms.length ? bottom + 8 : bottom, foot = strip + arms.length * 9 + (arms.length ? 2 : 0);
 
@@ -356,13 +356,13 @@ export function drawRuns(model: RunModel, o: { width: number; size: number; head
 /** Repeated runs of several arms on one resource axis, drawn as steps with their waiting scores, events and ends. */
 export function runCurves(data: RunCurvesData, o: RunCurvesOptions = {}): Figure | Refusal {
   const id = o.id ?? "run-curves";
-  return sized(id, o, (): Figure | Refusal => {
+  return figure(id, o, () => {
     const gap = runCurvesGap(data);
-    if (gap) return { id, refused: gap };
-    if (o.axis !== undefined && !data.axes.some((axis) => axis.id === o.axis)) return { id, refused: `There is no ${o.axis} axis.` };
-    if (o.at !== undefined && !amount(o.at)) return { id, refused: "The moment to draw must be zero or more." };
+    if (gap) return gap;
+    if (o.axis !== undefined && !data.axes.some((axis) => axis.id === o.axis)) return `There is no ${o.axis} axis.`;
+    if (o.at !== undefined && !amount(o.at)) return "The moment to draw must be zero or more.";
     const model = placeRuns(data, o), at = Math.min(o.at ?? model.max, model.max);
-    if (!model.runs.some((run) => run.versions.length)) return { id, refused: `No version has a recorded ${model.axis.label.toLowerCase()}.` };
+    if (!model.runs.some((run) => run.versions.length)) return `No version has a recorded ${model.axis.label.toLowerCase()}.`;
     const standings = runStandings(model, at), unknown = standings.some((item) => item.undated), named = data.arms.map((arm, index) => ({ arm, index, runs: model.runs.filter((run) => run.arm === index).length })).filter((item) => item.runs);
     const clip = `tgc-clip-${id.replace(/[^\w-]/g, "-")}`;
     const draw = (width: number, height?: number) => {
@@ -378,13 +378,11 @@ export function runCurves(data: RunCurvesData, o: RunCurvesOptions = {}): Figure
       const own = `${clip}-${Math.round(width)}`, lines = model.runs.map((_, index) => plot.marks(index)).join("");
       return svgRoot(width, plot.height, `<defs><clipPath id="${esc(own)}"><rect x="0" y="0" width="${r1(at >= model.max ? width : plot.x(at))}" height="${plot.height}"/></clipPath></defs>${legend}${plot.frame}<g clip-path="url(#${esc(own)})"><g class="tgc-runs"${plot.averages ? ' data-faint=""' : ""}>${lines}</g>${plot.averages}</g>`);
     };
-    const wide = fitSvg(o, draw);
     return {
-      id,
       finding: runAnswer(model, at, standings),
       lede: `${data.runs.length} ${plural(data.runs.length, "run")} of ${listJoin(named.map((item) => item.arm.label))}, by ${model.axis.label.toLowerCase()}.`,
       read: runRead(model),
-      svg: { wide, narrow: isSized(o) ? null : draw(NARROW) },
+      svg: renders(o, draw),
       table: table(`${capitalize(data.measure.label)} at ${model.amount(at)}`, [{ label: "Run" }, { label: "Arm" }, { label: capitalize(data.measure.label), numeric: true }, { label: "Version" }, { label: "Saved at", numeric: true }, { label: "Without a score", numeric: true }, ...(unknown ? [{ label: "Score not dated", numeric: true }] : []), { label: "State" }],
         standings.map(({ run, standing, waiting, undated: count, ended }) => [run.run.label, data.arms[run.arm]!.label, standing ? model.score(standing.version.value!) : "no score", standing ? standing.version.label ?? standing.version.id : "–", standing ? model.amount(standing.at) : "–", String(waiting), ...(unknown ? [String(count)] : []), endWords(run, ended)])),
       note: { method: "Recorded versions and scores. Nothing is estimated between them: a line holds the last score until the next one.", n: `${data.runs.length} ${plural(data.runs.length, "run")}, ${data.runs.reduce((sum, run) => sum + run.versions.length, 0)} versions.`, exclusions: model.unplaced ? [`${model.unplaced} ${plural(model.unplaced, "version")} without a recorded ${model.axis.label.toLowerCase()}.`] : [] },

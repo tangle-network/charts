@@ -10,8 +10,8 @@
  * room than the box is refused, never clipped or shrunk below the floor.
  */
 
-import { MIN_WIDTH, WIDE } from "./svg.js";
-import type { Refusal } from "./types.js";
+import { MIN_WIDTH, NARROW, WIDE } from "./svg.js";
+import type { Figure, Refusal } from "./types.js";
 
 /** The box a static figure draws into. Without `text` or `height` a figure keeps its default render. */
 export interface StaticSize {
@@ -23,7 +23,7 @@ export interface StaticSize {
   text?: { min: number };
 }
 
-/** Thrown inside a draw to refuse a figure; `sized` turns it into a `Refusal`. */
+/** Thrown inside a draw to refuse a figure; `figure` turns it into a `Refusal`. */
 class SizeRefusal extends Error {}
 
 const LIMIT = "Figure size";
@@ -74,23 +74,23 @@ export const MARGIN = 8;
 const rootHeight = (svg: string): number => Number(attribute(ROOT.exec(svg)?.[1] ?? "", "height"));
 
 /**
- * Lets a figure whose plot can grow use spare height. `draw(extra)` returns the figure's `<svg>` with `extra`
- * logical px added to its plot; `avail` is the height the box leaves (logical px), or undefined when none is set.
- * The figure keeps its natural height when that already fills or passes `avail`.
+ * Lets a figure whose plot can grow use spare height. `draw(width, extra)` returns the figure's `<svg>` with `extra`
+ * logical px added to its plot; the result takes the height the box leaves (logical px), or undefined when none is set.
+ * The figure keeps its natural height when that already fills or passes it.
  */
-export function stretch(draw: (extra: number) => string, avail: number | undefined): string {
-  const natural = draw(0);
+export const stretch = (draw: (width: number, extra: number) => string) => (width: number, avail?: number): string => {
+  const natural = draw(width, 0);
   if (avail === undefined) return natural;
   const height = rootHeight(natural);
-  return height < avail ? draw(Math.floor(avail - height)) : natural;
-}
+  return height < avail ? draw(width, Math.floor(avail - height)) : natural;
+};
 
 /**
  * The wide SVG for `o`. `draw` takes a width in logical px and the height left for it (logical px, undefined
  * when the box sets none) and returns the figure's `<svg>`. Unsized, that is the figure's default render at
  * `o.width` in whole px (or 720). Sized, `draw` runs at the box width less the margin to find its smallest text, then
  * again at the scaled width until the text floor settles. The result is the figure's natural height, never padded to
- * the box (read it from `svg.size`); a width below the minimum or a content overflow throws a refusal that `sized`
+ * the box (read it from `svg.size`); a width below the minimum or a content overflow throws a refusal that `figure`
  * turns into a `Refusal`.
  */
 export function fitSvg(o: StaticSize, draw: (width: number, height?: number) => string): string {
@@ -130,21 +130,29 @@ export function fitSvg(o: StaticSize, draw: (width: number, height?: number) => 
   return `<svg${kept} width="${width}" height="${outerHeight}" viewBox="0 0 ${round(width / scale)} ${round(outerHeight / scale)}" data-text-scale="${Math.round(scale * 1000) / 1000}"><g transform="translate(${margin} ${margin})">${body}</g></svg>`;
 }
 
-/** Runs a figure body that calls `fitSvg`: an unusable size or a content overflow is a `Refusal`, never a thrown error. */
-export function sized<T>(id: string, o: StaticSize, body: () => T): T | Refusal {
-  const gap = sizeGap(o);
-  if (gap) return { id, refused: gap };
+/** What a figure draws: everything but its id. A body returns this, or the sentence that says why it cannot draw. */
+export type Drawing = Omit<Figure, "id">;
+
+/** The one way a figure is made: an unusable size, a refused input or a content overflow is a `Refusal`, never a thrown error. */
+export function figure(id: string, o: StaticSize, body: () => Drawing | string): Figure | Refusal {
   try {
-    const made = body();
+    const made = sizeGap(o) ?? body();
+    if (typeof made === "string") return { id, refused: made };
     // A sized figure reports the box it used, so a slide layout can centre or align it.
-    const wide = (made as { svg?: { wide?: string; size?: { width: number; height: number } } }).svg;
-    if (isSized(o) && wide?.wide) {
-      const tag = ROOT.exec(wide.wide)?.[1] ?? "";
-      wide.size = { width: Number(attribute(tag, "width")), height: Number(attribute(tag, "height")) };
+    if (isSized(o)) {
+      const tag = ROOT.exec(made.svg.wide)?.[1] ?? "";
+      made.svg.size = { width: Number(attribute(tag, "width")), height: Number(attribute(tag, "height")) };
     }
-    return made;
+    return { id, ...made };
   } catch (error) {
     if (error instanceof SizeRefusal) return { id, refused: error.message };
     throw error;
   }
 }
+
+/** The wide and the phone render of one drawing. A sized figure has no phone render. */
+export const renders = (o: StaticSize, draw: (width: number, height?: number) => string, phone = () => draw(NARROW)): { wide: string; narrow: string | null } =>
+  ({ wide: fitSvg(o, draw), narrow: isSized(o) ? null : phone() });
+
+/** Whether two rows share an id, so neither could be told from the other. */
+export const repeats = (rows: readonly { id: string }[]): boolean => new Set(rows.map((row) => row.id)).size !== rows.length;

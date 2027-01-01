@@ -3,12 +3,12 @@
  * hatched "no data: <reason>" panel, never a zero line; a panel that stopped
  * early ends at its recorded end mark.
  */
-import { categoriesGap, columnLabelFit, columnLabels, drawTargets, targetKey, targetsTable, type XCategory, xAxis, type YScale, yAxisGap, type YTarget, yScale } from "./axis.js";
+import { categoriesGap, columnLabelFit, columnLabels, drawTargets, targetKey, targetsTable, type XCategory, xAxis, yAxisGap, type YTarget } from "./axis.js";
 import { type ChartMark, drawMarks, eventsGap, eventsTable, type MarkKind } from "./events.js";
 import { hasPointFields, placeBadges, POINT_COLUMNS, pointCells, pointFacts, pointMark, verdictKey } from "./points.js";
 import { domainGap, observationLabel, scalarLabel } from "./scalar.js";
-import { logTicks } from "./scale.js";
-import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
+import { logTicks, scale, type YScale } from "./scale.js";
+import { type Drawing, figure, renders, repeats, type StaticSize } from "./size.js";
 import { circle, hatch, line, type MarkerShape, NARROW, polyline, svgRoot, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize, esc, plural, textBlock, textWidth, wrap } from "./text.js";
@@ -59,43 +59,42 @@ export interface SmallMultiplesOptions extends StaticSize {
 }
 
 export function smallMultiples(panels: MultiplePanel[], o: SmallMultiplesOptions): Figure | Refusal {
-  return sized(o.id ?? "small-multiples", o, () => smallMultiplesFigure(panels, o));
+  return figure(o.id ?? "small-multiples", o, () => smallMultiplesFigure(panels, o));
 }
 
-function smallMultiplesFigure(panels: MultiplePanel[], o: SmallMultiplesOptions): Figure | Refusal {
-  const id = o.id ?? "small-multiples";
-  if (o.shared !== "both" && o.shared !== "x") return { id, refused: "Small multiples need shared axes: both or x." };
+function smallMultiplesFigure(panels: MultiplePanel[], o: SmallMultiplesOptions): Drawing | string {
+  if (o.shared !== "both" && o.shared !== "x") return "Small multiples need shared axes: both or x.";
   const axis = domainGap(o.x.domain) ?? domainGap(o.y.domain) ?? categoriesGap(o.x.categories, o.x.domain);
-  if (axis) return { id, refused: axis };
-  if (o.columns !== undefined && (!Number.isInteger(o.columns) || o.columns < 1)) return { id, refused: "Columns must be a whole number of at least 1." };
-  if (!panels.length) return { id, refused: "No panels recorded." };
-  if (new Set(panels.map((p) => p.id)).size !== panels.length) return { id, refused: "Duplicate panel ids." };
+  if (axis) return axis;
+  if (o.columns !== undefined && (!Number.isInteger(o.columns) || o.columns < 1)) return "Columns must be a whole number of at least 1.";
+  if (!panels.length) return "No panels recorded.";
+  if (repeats(panels)) return "Duplicate panel ids.";
   const ownUnits = o.shared === "x";
-  if (!o.y.unit?.trim() && !(ownUnits && panels.every((p) => p.unit?.trim()))) return { id, refused: "Small multiples need a y unit." };
+  if (!o.y.unit?.trim() && !(ownUnits && panels.every((p) => p.unit?.trim()))) return "Small multiples need a y unit.";
   for (const panel of panels) {
-    if (!ownUnits && panel.unit !== undefined && panel.unit !== o.y.unit) return { id, refused: `Mixed units: ${panel.label} records ${panel.unit}, the figure draws ${o.y.unit}.` };
-    if (ownUnits && panel.unit !== undefined && !panel.unit.trim()) return { id, refused: `${panel.label}: a panel unit needs text.` };
-    if (panel.format !== undefined && !ownUnits) return { id, refused: `${panel.label}: a panel format needs shared: "x"; panels on a shared y axis use formatY.` };
-    if (panel.format !== undefined && typeof panel.format !== "function") return { id, refused: `${panel.label}: a panel format is a function.` };
+    if (!ownUnits && panel.unit !== undefined && panel.unit !== o.y.unit) return `Mixed units: ${panel.label} records ${panel.unit}, the figure draws ${o.y.unit}.`;
+    if (ownUnits && panel.unit !== undefined && !panel.unit.trim()) return `${panel.label}: a panel unit needs text.`;
+    if (panel.format !== undefined && !ownUnits) return `${panel.label}: a panel format needs shared: "x"; panels on a shared y axis use formatY.`;
+    if (panel.format !== undefined && typeof panel.format !== "function") return `${panel.label}: a panel format is a function.`;
     if (panel.missing) {
-      if (!panel.missing.why?.trim()) return { id, refused: `${panel.label}: a missing panel needs its reason.` };
-      if (panel.points?.length || panel.end) return { id, refused: `${panel.label}: a missing panel cannot also carry points or an end.` };
+      if (!panel.missing.why?.trim()) return `${panel.label}: a missing panel needs its reason.`;
+      if (panel.points?.length || panel.end) return `${panel.label}: a missing panel cannot also carry points or an end.`;
       continue;
     }
-    if (!panel.points?.length) return { id, refused: `${panel.label}: a panel needs points or a missing reason.` };
+    if (!panel.points?.length) return `${panel.label}: a panel needs points or a missing reason.`;
     const domain = domainOf(panel, o);
-    if (!domain) return { id, refused: `${panel.label}: an x-only shared figure needs each panel's y domain.` };
+    if (!domain) return `${panel.label}: an x-only shared figure needs each panel's y domain.`;
     const own = domainGap(domain) ?? yAxisGap({ domain, scale: panel.scale, targets: panel.targets }, panel.label);
-    if (own) return { id, refused: `${panel.label}: ${own}` };
+    if (own) return `${panel.label}: ${own}`;
     const problem = pointsGap(panel.label, panel.points, o.x, domain, panel.scale);
-    if (problem) return { id, refused: problem };
+    if (problem) return problem;
     if (panel.end) {
       const endGap = eventsGap([{ at: panel.end.at, kind: panel.end.kind, label: panel.end.label ?? panel.end.kind }], [], o.x.domain);
-      if (endGap) return { id, refused: `${panel.label}: ${endGap}` };
-      if (panel.points.at(-1)!.x > panel.end.at) return { id, refused: `${panel.label}: points are recorded after the panel's end.` };
+      if (endGap) return `${panel.label}: ${endGap}`;
+      if (panel.points.at(-1)!.x > panel.end.at) return `${panel.label}: points are recorded after the panel's end.`;
     }
     const markGap = eventsGap(panel.marks, [], o.x.domain);
-    if (markGap) return { id, refused: `${panel.label}: ${markGap}` };
+    if (markGap) return `${panel.label}: ${markGap}`;
   }
   const noun = o.noun?.trim() || "panel";
   const category = new Map((o.x.categories ?? []).map((c) => [c.at, c.label]));
@@ -111,11 +110,10 @@ function smallMultiplesFigure(panels: MultiplePanel[], o: SmallMultiplesOptions)
     : p.points!.map((pt) => [p.label, xLabel(pt.x), pt.y === null ? "not measured" : yLabelOf(p)(pt.y), observationLabel(pt.observations), ...(recorded ? [pt.label ?? "", ...pointCells(pt), pt.annotation ?? ""] : [])]));
   const events = panels.flatMap((p) => marksOf(p).map((m) => ({ ...m, label: `${p.label}: ${m.label}` })));
   return {
-    id,
     finding: `${capitalize(o.y.label)} by ${o.x.label}, one panel per ${noun}, on ${o.shared === "both" ? "shared axes" : "a shared x axis"}.`,
     lede: `${withData.length} of ${panels.length} ${plural(panels.length, noun)} have data${ended.length ? `; ${ended.length} ended before the window closed` : ""}.`,
     read: `Each panel is one ${noun} on ${o.shared === "both" ? "the same x and y axes" : "the same x axis; y axes differ per panel"}. Hatched panels have no data and name the reason. A vertical rule with a cross marks where a line ended.${recorded ? " A filled mark is a pass, an outline a fail; * is not comparable with the goal and ? of unknown comparability; ✓ marks a solve and ✕ a failing candidate." : ""}${targets.length ? " Shaded bands are recorded targets; dashed bands are stretch targets." : ""}${panels.some((p) => p.scale === "log") ? " Log-scale panels say so in their y labels." : ""}`,
-    svg: { wide: fitSvg(o, (w) => draw(panels, o, w, xLabel, yLabelOf, marksOf)), narrow: isSized(o) ? null : draw(panels, o, NARROW, xLabel, yLabelOf, marksOf) },
+    svg: renders(o, (w) => draw(panels, o, w, xLabel, yLabelOf, marksOf)),
     table: table(`${capitalize(o.y.label)} by ${o.x.label} and ${noun}`, [{ label: capitalize(noun) }, { label: o.x.label, numeric: true }, { label: o.y.label, numeric: true }, { label: "Observations or detail" }, ...(recorded ? [{ label: "Label" }, ...POINT_COLUMNS, { label: "Recorded annotation" }] : [])], rows) + targets.map((p) => targetsTable(p.targets!, yLabelOf(p)).replace("<caption>Recorded targets</caption>", `<caption>${esc(p.label)}: recorded targets</caption>`)).join("") + eventsTable(events, [], o.x.label, xLabel),
     note: {
       method: "Recorded values per panel on explicit axis domains. Missing panels and positions are not interpolated or drawn as zero; no ranking is made.",
@@ -160,7 +158,7 @@ function draw(panels: MultiplePanel[], o: SmallMultiplesOptions, width: number, 
     const top = oy + 40, bottom = oy + panelH - 24 - labelFit.extra;
     const axis = xAxis(o.x.domain, o.x.categories, left, right);
     const px = axis.px;
-    const py = yScale(domain, panel.scale, top, bottom);
+    const py = scale(domain, [bottom, top], panel.scale);
     const name = wrap(panel.label, panelW - 4 - (log ? 52 : 0), 12, "sans-semibold", 1);
     body += titled(panel.label, text(ox + 2, oy + 14, name.lines[0]!, { size: 12, weight: 600 }));
     if (log) body += text(right, oy + 14, "log scale", { size: 12, anchor: "end", cls: "tgc-ink-muted" });

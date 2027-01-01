@@ -3,7 +3,7 @@
  * run) or a continuous one, and a linear or log y with caller-named gridlines and target bands. Validation lives
  * here so `timeSeries` and `smallMultiples` refuse the same inputs with the same sentences.
  */
-import { logTicks } from "./scale.js";
+import { logTicks, scale, type YScale } from "./scale.js";
 import { line, rect, text, titled } from "./svg.js";
 import { table } from "./table.js";
 import { esc, textWidth } from "./text.js";
@@ -14,7 +14,6 @@ export interface XCategory { at: number; label: string; weight?: number }
 export interface YTarget { from: number; to: number; label: string; kind: "target" | "stretch" }
 /** A caller-named gridline, such as a check stage. */
 export interface YTick { at: number; label: string }
-export type YScale = "linear" | "log";
 
 export const TARGET_KINDS: readonly YTarget["kind"][] = ["target", "stretch"];
 
@@ -50,8 +49,8 @@ export function yAxisGap(y: { domain: [number, number]; scale?: YScale; ticks?: 
 }
 
 /** Why a value cannot sit on this y scale, beyond the domain check. */
-export function logValueGap(value: number | null, scale: YScale | undefined): string | null {
-  return scale === "log" && value !== null && !(value > 0) ? "A log axis cannot place zero or a negative value." : null;
+export function logValueGap(value: number | null, type: YScale | undefined): string | null {
+  return type === "log" && value !== null && !(value > 0) ? "A log axis cannot place zero or a negative value." : null;
 }
 
 export interface XAxis {
@@ -68,7 +67,7 @@ export interface XAxis {
 /** A continuous x, or an ordinal x whose columns divide [left, right] by weight; values between categories interpolate. */
 export function xAxis(domain: readonly [number, number], categories: readonly XCategory[] | undefined, left: number, right: number): XAxis {
   if (!categories?.length) {
-    const px = (x: number) => left + (x - domain[0]) / (domain[1] - domain[0]) * (right - left);
+    const px = scale(domain, [left, right]);
     return { px, extent: (from, to) => [px(from), px(to)], column: () => null, category: () => undefined, ats: null };
   }
   const total = categories.reduce((sum, c) => sum + (c.weight ?? 1), 0);
@@ -95,21 +94,12 @@ export function xAxis(domain: readonly [number, number], categories: readonly XC
   };
 }
 
-/** A linear or log10 y between `bottom` (domain start) and `top`. */
-export function yScale(domain: readonly [number, number], scale: YScale | undefined, top: number, bottom: number): (y: number) => number {
-  if (scale === "log") {
-    const [a, b] = [Math.log10(domain[0]), Math.log10(domain[1])];
-    return (y) => bottom - (Math.log10(y) - a) / (b - a) * (bottom - top);
-  }
-  return (y) => bottom - (y - domain[0]) / (domain[1] - domain[0]) * (bottom - top);
-}
-
 /** The y gridlines: the caller's, else log ticks (1, 2, 5 × 10^k) or `count` even steps. */
 export function yGridlines(y: { domain: [number, number]; scale?: YScale; ticks?: readonly YTick[] }, label: (v: number) => string, count = 5): YTick[] {
   if (y.ticks?.length) return [...y.ticks];
   if (y.scale === "log") {
-    const ticks = logTicks(y.domain[0], y.domain[1]);
-    return (ticks.length ? ticks : [y.domain[0], y.domain[1]]).map((at) => ({ at, label: label(at) }));
+    const logged = logTicks(y.domain[0], y.domain[1]);
+    return (logged.length ? logged : y.domain).map((at) => ({ at, label: label(at) }));
   }
   return Array.from({ length: count }, (_, i) => y.domain[0] + i / (count - 1) * (y.domain[1] - y.domain[0])).map((at) => ({ at, label: label(at) }));
 }

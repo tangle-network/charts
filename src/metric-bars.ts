@@ -1,7 +1,7 @@
 /** Scalar bars preserve input order and draw only producer-recorded values and intervals. */
 import { identityGap, type RateIdentity } from "./identity.js";
 import { domainGap, observationLabel, type Observations, scalarGap, scalarIntervalLabel, scalarLabel } from "./scalar.js";
-import { fitSvg, isSized, sized, type StaticSize } from "./size.js";
+import { type Drawing, figure, isSized, renders, repeats, type StaticSize } from "./size.js";
 import { NARROW, WIDE } from "./svg.js";
 import { table } from "./table.js";
 import { capitalize } from "./text.js";
@@ -31,21 +31,20 @@ export interface MetricBarsOptions extends StaticSize {
 }
 
 export function metricBars(rows: MetricRow[], o: MetricBarsOptions): Figure | Refusal {
-  return sized(o.id ?? "metric-bars", o, () => metricBarsFigure(rows, o));
+  return figure(o.id ?? "metric-bars", o, () => metricBarsFigure(rows, o));
 }
 
-function metricBarsFigure(rows: MetricRow[], o: MetricBarsOptions): Figure | Refusal {
-  const id = o.id ?? "metric-bars";
+function metricBarsFigure(rows: MetricRow[], o: MetricBarsOptions): Drawing | string {
   const gap = domainGap(o.domain);
-  if (gap) return { id, refused: gap };
-  if (o.domain[0] !== 0) return { id, refused: "Bars require a zero baseline." };
-  if (!rows.length) return { id, refused: `No ${o.measure} recorded.` };
-  if (new Set(rows.map((row) => row.id)).size !== rows.length) return { id, refused: "Duplicate scalar row ids." };
+  if (gap) return gap;
+  if (o.domain[0] !== 0) return "Bars require a zero baseline.";
+  if (!rows.length) return `No ${o.measure} recorded.`;
+  if (repeats(rows)) return "Duplicate scalar row ids.";
   const identityProblem = identityGap(rows, o.identities);
-  if (identityProblem) return { id, refused: identityProblem };
+  if (identityProblem) return identityProblem;
   for (const row of rows) {
     const problem = scalarGap(row.value, row.interval, row.observations, o.domain);
-    if (problem) return { id, refused: `${row.label}: ${problem}` };
+    if (problem) return `${row.label}: ${problem}`;
   }
   const label = (value: number) => scalarLabel(value, o.unit, o.formatValue);
   const columns = rows.map((row) => ({
@@ -58,13 +57,13 @@ function metricBarsFigure(rows: MetricRow[], o: MetricBarsOptions): Figure | Ref
     ...(row.detail ? { detail: row.detail } : {}),
     facts: [row.label, `${o.measure}: ${row.value === null ? "not measured" : label(row.value)}`, observationLabel(row.observations), ...(row.interval ? [`Interval: ${scalarIntervalLabel(row.interval, o.unit, o.formatValue)}`] : []), ...(row.facts ?? [])],
   }));
+  const draw = (width: number) => verticalColumns(columns, width, o.measure, o.domain, (value) => scalarLabel(value, "", o.formatValue), true, o.width !== undefined && !isSized(o));
   const measured = rows.filter((row) => row.value !== null);
   return {
-    id,
     finding: `${capitalize(o.measure)} by setup.`,
     lede: `${measured.length} of ${rows.length} recorded values.`,
     read: "Bars start at zero. Missing values have no bar; whiskers show recorded intervals. Input order is preserved.",
-    svg: { wide: fitSvg(o, (w) => verticalColumns(columns, o.width === undefined ? WIDE : w, o.measure, o.domain, (value) => scalarLabel(value, "", o.formatValue), true, o.width !== undefined && !isSized(o))), narrow: isSized(o) ? null : verticalColumns(columns, NARROW, o.measure, o.domain, (value) => scalarLabel(value, "", o.formatValue), true, o.width !== undefined), interactive: true },
+    svg: { ...renders(o, (w) => draw(o.width === undefined ? WIDE : w), () => draw(NARROW)), interactive: true },
     table: table(`${capitalize(o.measure)} by setup`, [{ label: "Setup" }, { label: o.measure, numeric: true }, { label: "Observations" }, { label: "Recorded interval" }], rows.map((row) => [row.label, row.value === null ? "not measured" : label(row.value), observationLabel(row.observations), scalarIntervalLabel(row.interval, o.unit, o.formatValue)])).replace('class="tgc-table"', 'class="tgc-table tgc-scalar-table"'),
     note: { method: "Recorded scalar values, in input order. No rank, interval or statistical comparison is inferred.", n: rows.map((row) => `${row.label}: ${observationLabel(row.observations)}`).join("; "), exclusions: rows.filter((row) => row.value === null).map((row) => `${row.label}: not measured.`) },
   };

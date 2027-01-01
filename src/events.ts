@@ -8,6 +8,7 @@ import { duration } from "./format.js";
 import { hatch, line, markerPath, type MarkerShape, rect, text, titled, svgPart, type SvgPart } from "./svg.js";
 import { table } from "./table.js";
 import { esc, textWidth, wrap } from "./text.js";
+import { type Verdict, VERDICTS } from "./types.js";
 
 /**
  * `pass` is solid, `deadline` dashed, `died` ends in a cross and `event` is dotted. `release`, `steer`, `ruling` and
@@ -16,7 +17,7 @@ import { esc, textWidth, wrap } from "./text.js";
  */
 export type MarkKind = "pass" | "deadline" | "died" | "event" | "release" | "steer" | "ruling" | "wake" | "candidate";
 /** A recorded verdict, such as a release tag's check: pass and fail take the status tones, unknown the muted tone. */
-export type MarkVerdict = "pass" | "fail" | "unknown";
+export type MarkVerdict = Verdict;
 export interface ChartMark {
   at: number;
   label: string;
@@ -39,7 +40,6 @@ export type BandKind = "after-pass" | "idle" | "missing" | "blocked" | "group";
 export interface ChartBand { from: number; to: number; label: string; kind: BandKind }
 
 export const MARK_KINDS: readonly MarkKind[] = ["pass", "deadline", "died", "event", "release", "steer", "ruling", "wake", "candidate"];
-export const MARK_VERDICTS: readonly MarkVerdict[] = ["pass", "fail", "unknown"];
 export const BAND_KINDS: readonly BandKind[] = ["after-pass", "idle", "missing", "blocked", "group"];
 /** The head shape of each kind that has one, shared with the React marks. */
 export const MARK_HEADS: Partial<Record<MarkKind, MarkerShape>> = { release: "diamond", steer: "triangle", ruling: "square", wake: "circle", candidate: "diamond" };
@@ -50,7 +50,7 @@ export function eventsGap(marks: readonly ChartMark[] = [], bands: readonly Char
   for (const mark of marks) {
     if (!mark || typeof mark.label !== "string" || !mark.label.trim()) return "Every mark needs a label.";
     if (!MARK_KINDS.includes(mark.kind)) return `${mark.label}: unknown mark kind.`;
-    if (mark.verdict !== undefined && !MARK_VERDICTS.includes(mark.verdict)) return `${mark.label}: a verdict is pass, fail or unknown.`;
+    if (mark.verdict !== undefined && !VERDICTS.includes(mark.verdict)) return `${mark.label}: a verdict is pass, fail or unknown.`;
     if (mark.source !== undefined && (typeof mark.source !== "string" || !mark.source.trim())) return `${mark.label}: a source needs a name.`;
     if (mark.age !== undefined && (mark.kind !== "candidate" || typeof mark.age !== "string" || !mark.age.trim())) return `${mark.label}: an age names how long a candidate has waited.`;
     if (!Number.isFinite(mark.at) || !inside(mark.at)) return `${mark.label}: mark position must be finite and inside the axis domain.`;

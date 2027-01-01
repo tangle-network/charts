@@ -28,6 +28,10 @@ export interface Interval {
 export type Tier = "F" | "C" | "B" | "A" | "S";
 export type TierCounts = Record<Tier, number>;
 
+/** What a check said of one observation. `unknown` is its own outcome, never a pass or a fail. */
+export type Verdict = "pass" | "fail" | "unknown";
+export const VERDICTS: readonly Verdict[] = ["pass", "fail", "unknown"];
+
 /** Where a cost comes from. Only `receipts` is billed spend. */
 export type CostBasis = "receipts" | "estimated" | "unknown";
 
