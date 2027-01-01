@@ -46,7 +46,7 @@ export function HandlePlot({ label, min, max, value, text, spoken, x, foot, widt
   onMove: (x: number) => void
   /** A press or tap that stayed in one place, after its `onMove`. */
   onPick?: (point: { x: number; y: number }, touch: boolean) => void
-  /** Keys: 1 and 10 steps, or either end. */
+  /** Keys: one step, a page (10), or either end. */
   onStep: (steps: number) => void
   onHover: (point: { x: number; y: number } | null) => void
   children: ReactNode

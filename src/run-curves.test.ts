@@ -29,6 +29,20 @@ describe("runCurves", () => {
     expect(scores(drawn(runCurves(data([run("1", [version("a", 10, 0.2), version("b", 20, null)])]))))).toEqual(["Run 1: no score"]);
   });
 
+  it("says when a score's arrival was not recorded instead of calling the version unscored", () => {
+    const partly = data([run("1", [version("a", 60, 0.2, 120), version("b", 180, 0.9)], { end: { at: { time: 600_000 }, state: "finished" } })]);
+    const known = drawn(runCurves(partly));
+    expect(known.finding).toBe("At 10m, Run 1 stands at 0.2. 1 version from Run 1 has a score, but not when it became known.");
+    expect(known.read).toContain("drawn only in the view with later scores");
+    expect(known.table).toContain("Score not dated");
+    // One bar, for the version that did wait. Nothing says that the other one waited.
+    expect(/class="tgc-run-wait" d="([^"]*)"/.exec(known.svg.wide)![1]!.match(/M/g)).toHaveLength(1);
+    expect(drawn(runCurves(partly, { view: "scored" })).finding).toBe("At 10m, counting scores that arrived later, Run 1 stands at 0.9.");
+    const unscored = drawn(runCurves(data([run("1", [version("a", 60, 0.2, 120), version("b", 180, null)])])));
+    expect(unscored.finding).toContain("1 version from Run 1 is waiting for a score.");
+    expect(unscored.table).not.toContain("Score not dated");
+  });
+
   it("does not care in which order versions arrive", () => {
     const ordered = [version("a", 10, 0.2, 15), version("b", 20, 0.5, 30), version("c", 40, 0.4, 41)];
     expect(drawn(runCurves(data([run("1", ordered)]))).svg.wide).toBe(drawn(runCurves(data([run("1", [ordered[2]!, ordered[0]!, ordered[1]!])]))).svg.wide);

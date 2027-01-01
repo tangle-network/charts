@@ -208,14 +208,17 @@ export function placeRuns(data: RunCurvesData, o: Pick<RunCurvesOptions, "axis" 
 
 const shownAverages = (data: RunCurvesData, axis: string, by: RunLine, view: RunView) => (view === "scored" ? data.averages ?? [] : []).filter((average) => average.axis === axis && average.line === by);
 
+/** A recorded score that does not say when it became known. The `known` view can neither draw it nor call it waiting. */
+export const undated = (model: RunModel, placed: PlacedVersion) => model.view === "known" && placed.version.value !== null && placed.known === null;
+
 /** Where one run stands at `at`. A version whose score is not known yet counts as waiting, whether or not one arrives later. */
 export function runAt(model: RunModel, run: PlacedRun, at: number) {
   let low = 0, high = run.steps.length;
   while (low < high) { const middle = (low + high) >> 1; if (run.steps[middle]!.x <= at) low = middle + 1; else high = middle; }
   const standing = low ? run.steps[low - 1]!.placed : null;
-  let waiting = 0;
-  for (const placed of run.versions) if (placed.at <= at && !scoreKnown(model, placed, at)) waiting++;
-  return { standing, waiting, ended: run.end && run.end.at <= at ? run.end.state : null };
+  let waiting = 0, unknown = 0;
+  for (const placed of run.versions) if (placed.at <= at && !scoreKnown(model, placed, at)) { if (undated(model, placed)) unknown++; else waiting++; }
+  return { standing, waiting, undated: unknown, ended: run.end && run.end.at <= at ? run.end.state : null };
 }
 /** Whether a version's score may be shown at `at` in this view. */
 export const scoreKnown = (model: RunModel, placed: PlacedVersion, at: number) => placed.version.value !== null && (model.view === "scored" ? placed.at <= at : placed.known !== null && placed.known <= at);
@@ -230,7 +233,10 @@ export function runStandings(model: RunModel, at: number) {
 /** The picture at one moment, in words. */
 export function runAnswer(model: RunModel, at: number, standings = runStandings(model, at)): string {
   const scored = standings.filter((item) => item.standing), when = at ? `At ${model.amount(at)}` : "At the start";
-  const waiting = standings.filter((item) => item.waiting), count = waiting.reduce((sum, item) => sum + item.waiting, 0);
+  const counted = (pick: "waiting" | "undated", one: string, many: string) => {
+    const runs = standings.filter((item) => item[pick]), count = runs.reduce((sum, item) => sum + item[pick], 0);
+    return count ? ` ${count} ${plural(count, "version")} ${runs.length > 3 ? `in ${runs.length} runs` : `from ${listJoin(runs.map((item) => item.run.run.label))}`} ${count === 1 ? one : many}.` : "";
+  };
   const later = model.dated && model.view === "scored" ? ", counting scores that arrived later" : "";
   let lead = `${when}${later}, no version has a score.`;
   if (scored.length) {
@@ -238,9 +244,8 @@ export function runAnswer(model: RunModel, at: number, standings = runStandings(
     const names = level.length > 3 ? `${level.length} runs` : listJoin(level.map((item) => item.run.run.label));
     lead = `${when}${later}, ${names} ${level.length > 1 ? "are level at" : standings.length > 1 ? "is ahead with" : "stands at"} ${model.score(top)}.`;
   }
-  if (!count) return lead;
-  const whose = waiting.length > 3 ? `in ${waiting.length} runs` : `from ${listJoin(waiting.map((item) => item.run.run.label))}`;
-  return `${lead} ${count} ${plural(count, "version")} ${whose} ${model.view === "known" ? `${count === 1 ? "is" : "are"} waiting for a score` : `${count === 1 ? "has" : "have"} no score`}.`;
+  return lead + (model.view === "known" ? counted("waiting", "is waiting for a score", "are waiting for a score") : counted("waiting", "has no score", "have no score"))
+    + counted("undated", "has a score, but not when it became known", "have scores, but not when they became known");
 }
 
 const END_WORDS: Record<RunEndState, string> = { finished: "finished", failed: "failed", budget: "used its whole budget", unknown: "ended, reason unknown" };
@@ -256,6 +261,7 @@ export function runRead(model: RunModel): string {
     !model.dated ? "When each score became known was not recorded, so a score sits where its version was saved."
       : model.view === "known" ? "A score appears when it became known. The bars under the plot run from saving a version to its score."
         : "A score sits where its version was saved, also when it arrived later.",
+    model.runs.some((run) => run.versions.some((placed) => undated(model, placed))) ? "A score that does not say when it became known is drawn only in the view with later scores." : "",
     ends.length ? `At the end of a line, ${listJoin(ends)}.` : "",
     model.runs.some((run) => !run.run.end) ? "A line with no end mark is still running." : "",
     events.some((kind) => kind !== "failure") ? "A diamond is a recorded event." : "",
@@ -321,7 +327,7 @@ export function drawRuns(model: RunModel, o: { width: number; size: number; head
       path += `${joined ? "V" : `M${r1(from)} `}${r1(level)}H${r1(x(run.steps[i + 1]?.x ?? Math.max(step.x, run.last)))}`;
     });
     const dots = shown(run).map((placed) => `M${r1(placeX(placed))} ${r1(y(placed.version.value!))}h0`).join("");
-    const waits = arms.length ? run.versions.map((placed) => { const from = r1(x(placed.at)), lane = strip + arms.indexOf(run.arm) * 9 + 5; return `M${from} ${lane}H${Math.max(from + 2, r1(x(placed.known ?? Math.max(run.last, placed.at))))}`; }).join("") : "";
+    const waits = arms.length ? run.versions.filter((placed) => !undated(model, placed)).map((placed) => { const from = r1(x(placed.at)), lane = strip + arms.indexOf(run.arm) * 9 + 5; return `M${from} ${lane}H${Math.max(from + 2, r1(x(placed.known ?? Math.max(run.last, placed.at))))}`; }).join("") : "";
     const diamonds = run.events.filter((item) => item.event.kind !== "failure").map((item) => markerPath("diamond", x(item.at), heightAt(run, item.at), 4)).join("");
     const failures = run.events.filter((item) => item.event.kind === "failure").map((item) => cross(x(item.at), heightAt(run, item.at), 3)).join("");
     let end = "";
@@ -354,7 +360,7 @@ export function runCurves(data: RunCurvesData, o: RunCurvesOptions = {}): Figure
     if (o.at !== undefined && !amount(o.at)) return { id, refused: "The moment to draw must be zero or more." };
     const model = placeRuns(data, o), at = Math.min(o.at ?? model.max, model.max);
     if (!model.runs.some((run) => run.versions.length)) return { id, refused: `No version has a recorded ${model.axis.label.toLowerCase()}.` };
-    const standings = runStandings(model, at), named = data.arms.map((arm, index) => ({ arm, index, runs: model.runs.filter((run) => run.arm === index).length })).filter((item) => item.runs);
+    const standings = runStandings(model, at), unknown = standings.some((item) => item.undated), named = data.arms.map((arm, index) => ({ arm, index, runs: model.runs.filter((run) => run.arm === index).length })).filter((item) => item.runs);
     const clip = `tgc-clip-${id.replace(/[^\w-]/g, "-")}`;
     const draw = (width: number, height?: number) => {
       const size = 12;
@@ -376,8 +382,8 @@ export function runCurves(data: RunCurvesData, o: RunCurvesOptions = {}): Figure
       lede: `${data.runs.length} ${plural(data.runs.length, "run")} of ${listJoin(named.map((item) => item.arm.label))}, by ${model.axis.label.toLowerCase()}.`,
       read: runRead(model),
       svg: { wide, narrow: isSized(o) ? null : draw(NARROW) },
-      table: table(`${capitalize(data.measure.label)} at ${model.amount(at)}`, [{ label: "Run" }, { label: "Arm" }, { label: capitalize(data.measure.label), numeric: true }, { label: "Version" }, { label: "Saved at", numeric: true }, { label: "Without a score", numeric: true }, { label: "State" }],
-        standings.map(({ run, standing, waiting, ended }) => [run.run.label, data.arms[run.arm]!.label, standing ? model.score(standing.version.value!) : "no score", standing ? standing.version.label ?? standing.version.id : "–", standing ? model.amount(standing.at) : "–", String(waiting), endWords(run, ended)])),
+      table: table(`${capitalize(data.measure.label)} at ${model.amount(at)}`, [{ label: "Run" }, { label: "Arm" }, { label: capitalize(data.measure.label), numeric: true }, { label: "Version" }, { label: "Saved at", numeric: true }, { label: "Without a score", numeric: true }, ...(unknown ? [{ label: "Score not dated", numeric: true }] : []), { label: "State" }],
+        standings.map(({ run, standing, waiting, undated: count, ended }) => [run.run.label, data.arms[run.arm]!.label, standing ? model.score(standing.version.value!) : "no score", standing ? standing.version.label ?? standing.version.id : "–", standing ? model.amount(standing.at) : "–", String(waiting), ...(unknown ? [String(count)] : []), endWords(run, ended)])),
       note: { method: "Recorded versions and scores. Nothing is estimated between them: a line holds the last score until the next one.", n: `${data.runs.length} ${plural(data.runs.length, "run")}, ${data.runs.reduce((sum, run) => sum + run.versions.length, 0)} versions.`, exclusions: model.unplaced ? [`${model.unplaced} ${plural(model.unplaced, "version")} without a recorded ${model.axis.label.toLowerCase()}.`] : [] },
     };
   });

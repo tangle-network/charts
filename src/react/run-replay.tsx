@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { checkerClass } from '../outcomes.js'
-import { drawRuns, endWords, hasKnownTimes, placeRuns, type PlacedVersion, runAnswer, runAt, runCurvesGap, type RunCurvesData, type RunEvent, type RunLine, type RunMark, type RunModel, runRead, runStandings, type RunVersion, type RunView, scoreKnown, type CurveRun } from '../run-curves.js'
+import { drawRuns, endWords, hasKnownTimes, placeRuns, type PlacedVersion, runAnswer, runAt, runCurvesGap, type RunCurvesData, type RunEvent, type RunLine, type RunMark, type RunModel, runRead, runStandings, type RunVersion, type RunView, scoreKnown, type CurveRun, undated } from '../run-curves.js'
 import { capitalize, plural } from '../text.js'
+import { useHostable, usePlayback } from './flow-waterfall-clock.js'
 import { type Tip, Tooltip, useWidth } from './live-presentation.js'
 import { clamp, HandlePlot, PlayAnswer } from './play-handle.js'
 
@@ -12,6 +13,10 @@ export interface RunReplayProps {
   defaultAxis?: string
   defaultLine?: RunLine
   defaultView?: RunView
+  /** The amount on `defaultAxis` that the runs are drawn at, to share one playhead with another view; null follows the newest
+   * record. While the host holds it the reader cannot change the axis. */
+  position?: number | null
+  onPositionChange?: (position: number | null) => void
   /** Opens a version or an event in the host's own reader. Without it an item with an `href` is a link. */
   onOpen?: (run: CurveRun, item: RunVersion | RunEvent) => void
   /** Below the picture: where the runs come from. */
@@ -28,14 +33,15 @@ export function RunReplay(props: RunReplayProps) {
   return gap ? <p className="ov-refusal" role="note">{gap}</p> : <Replay {...props}/>
 }
 
-function Replay({ data, defaultAxis, defaultLine = 'latest', defaultView = 'known', onOpen, note }: RunReplayProps) {
+function Replay({ data, defaultAxis, defaultLine = 'latest', defaultView = 'known', position, onPositionChange, onOpen, note }: RunReplayProps) {
   const [ref, width, em] = useWidth<HTMLDivElement>(), clip = `ov-run-${useId().replace(/\W/g, '')}`
   const [chosen, setAxis] = useState(defaultAxis), [line, setLine] = useState(defaultLine), [view, setView] = useState(defaultView)
   // Null follows the newest record, so a live page keeps moving until the reader picks a moment.
-  const [picked, setMoment] = useState<number | null>(null), [playing, setPlaying] = useState(false)
+  const [picked, setMoment] = useHostable<number | null>(position, onPositionChange, null)
+  const playback = usePlayback(picked, setMoment, 0), { playing } = playback, held = position !== undefined
   const [focus, setFocus] = useState<{ arm?: string; run?: string; version?: string }>({})
   const [tip, setTip] = useState<Tip | null>(null), [every, setEvery] = useState(false), [table, setTable] = useState(false)
-  const axis = data.axes.some(item => item.id === chosen) ? chosen! : data.axes[0]!.id
+  const wanted = held ? defaultAxis : chosen, axis = data.axes.some(item => item.id === wanted) ? wanted! : data.axes[0]!.id
   const model = useMemo(() => placeRuns(data, { axis, line, view }), [data, axis, line, view])
   const drawing = useMemo(() => width ? drawRuns(model, { width, size: em, head: 44, plot: width < 480 ? 220 : 300 }) : null, [model, width, em])
   const html = useMemo(() => drawing && {
@@ -44,6 +50,7 @@ function Replay({ data, defaultAxis, defaultLine = 'latest', defaultView = 'know
   }, [drawing, model])
   const chosenRuns = useMemo(() => model.runs.flatMap((run, index) => (focus.run ? run.run.id === focus.run : run.run.arm === focus.arm) ? [index] : []), [model, focus.run, focus.arm])
   const front = useMemo(() => drawing && { __html: chosenRuns.map(index => drawing.marks(index)).join('') }, [drawing, chosenRuns])
+  // The recorded moments, in order. Keys visit every one, so a dense record never hides a handoff or a failure between two steps.
   const stops = useMemo(() => {
     const at = new Set([0, model.max])
     for (const run of model.runs) {
@@ -51,10 +58,10 @@ function Replay({ data, defaultAxis, defaultLine = 'latest', defaultView = 'know
       for (const event of run.events) at.add(event.at)
       if (run.end) at.add(run.end.at)
     }
-    return at.size > 400 ? Array.from({ length: 201 }, (_, i) => model.max * i / 200) : [...at].sort((a, b) => a - b)
+    return [...at].sort((a, b) => a - b)
   }, [model])
 
-  const moment = Math.min(picked ?? model.max, model.max)
+  const moment = clamp(picked ?? model.max, 0, model.max)
   const standings = useMemo(() => runStandings(model, moment), [model, moment]), answer = runAnswer(model, moment, standings)
   const now = useRef(moment)
   now.current = moment
@@ -67,7 +74,7 @@ function Replay({ data, defaultAxis, defaultLine = 'latest', defaultView = 'know
     const step = (time: number) => {
       began ??= time
       const done = from + (time - began) / (REPLAY_SECONDS * 1000)
-      if (done >= 1) { setMoment(null); setPlaying(false); return }
+      if (done >= 1) return playback.follow()
       setMoment(Math.max(from, calm ? Math.floor(done * 12) / 12 : done) * model.max)
       frame = requestAnimationFrame(step)
     }
@@ -75,12 +82,13 @@ function Replay({ data, defaultAxis, defaultLine = 'latest', defaultView = 'know
     return () => cancelAnimationFrame(frame)
   }, [playing, model])
 
-  const go = (at: number) => { setPlaying(false); setMoment(at >= model.max ? null : Math.max(0, at)) }
+  const go = (at: number) => at >= model.max ? playback.follow() : playback.scrub(Math.max(0, at), model.max)
   const by = (steps: number) => {
     const last = stops.length - 1
     if (!Number.isFinite(steps)) return go(steps > 0 ? model.max : 0)
     const here = steps > 0 ? stops.filter(stop => stop <= moment).length - 1 : stops.findIndex(stop => stop >= moment)
-    go(stops[clamp(here + steps, 0, last)]!)
+    // A page is ten moments, or a twentieth of a long record.
+    go(stops[clamp(here + (Math.abs(steps) > 1 ? Math.sign(steps) * Math.max(10, Math.ceil(last / 20)) : steps), 0, last)]!)
   }
   const near = (point: { x: number; y: number }, reach: number) => {
     let best: RunMark | null = null, far = reach
@@ -101,9 +109,9 @@ function Replay({ data, defaultAxis, defaultLine = 'latest', defaultView = 'know
   return <section className="ov-plays ov-run-replay" aria-label={`${capitalize(data.measure.label)} by ${model.axis.label.toLowerCase()}`}>
     <PlayAnswer width={width}><p className="ov-play-lead">{answer}</p></PlayAnswer>
     <div className="ov-run-controls">
-      <button type="button" className="ov-run-play" onClick={() => { if (!playing && moment >= model.max) setMoment(0); setPlaying(!playing) }}>
+      <button type="button" className="ov-run-play" onClick={() => playback.toggle(moment, model.max)}>
         {playing ? 'Pause' : 'Play'}</button>
-      {data.axes.length > 1 && <Choice label="Along" value={axis} onChange={next => { setPlaying(false); setMoment(null); setAxis(next) }} options={data.axes.map(item => [item.id, item.label])}/>}
+      {data.axes.length > 1 && !held && <Choice label="Along" value={axis} onChange={next => { playback.follow(); setAxis(next) }} options={data.axes.map(item => [item.id, item.label])}/>}
       <Choice label="Line" value={line} onChange={next => setLine(next as RunLine)} options={[['latest', 'Newest score'], ['best', 'Best so far']]}/>
       {hasKnownTimes(data, axis) && <Choice label="Scores" value={view} onChange={next => setView(next as RunView)} options={[['known', 'As known then'], ['scored', 'With later scores']]}/>}
     </div>
@@ -138,10 +146,10 @@ function Replay({ data, defaultAxis, defaultLine = 'latest', defaultView = 'know
       <Tooltip tip={tip}/>
     </HandlePlot>}</div>
     {(reading || !many) && <Reading key={(reading ?? model.runs[0]!).run.id} model={model} run={reading ?? model.runs[0]!} at={moment} version={focus.version} onOpen={onOpen}/>}
-    {many && <ol className="ov-run-rows" aria-label="Runs at this moment, best first">{rows.map(({ run, standing, waiting, ended }) =>
+    {many && <ol className="ov-run-rows" aria-label="Runs at this moment, best first">{rows.map(({ run, standing, waiting, undated: unknown, ended }) =>
       <li key={run.run.id}><button type="button" aria-pressed={focus.run === run.run.id} onClick={() => setFocus(focus.run === run.run.id ? {} : { run: run.run.id })}>
         <Chip arm={run.arm}/><span>{run.run.label}</span><b>{standing ? model.score(standing.version.value!) : 'No score'}</b>
-        <small>{[waiting ? `${waiting} ${model.view === 'known' ? 'waiting' : 'without a score'}` : '', endWords(run, ended)].filter(Boolean).join(', ')}</small></button></li>)}</ol>}
+        <small>{[waiting ? `${waiting} ${model.view === 'known' ? 'waiting' : 'without a score'}` : '', unknown ? `${unknown} with an undated score` : '', endWords(run, ended)].filter(Boolean).join(', ')}</small></button></li>)}</ol>}
     {inFocus.length > ROWS && !playing && <button type="button" className="ov-route-button" onClick={() => setEvery(!every)}>{every ? 'Show fewer runs' : `Show all ${inFocus.length} runs`}</button>}
     <p className="ov-play-note">{runRead(model)}{note && <> {note}</>}</p>
     <details className="ov-run-table" onToggle={event => setTable(event.currentTarget.open)}><summary>Every recorded version</summary>
@@ -163,6 +171,7 @@ function Reading({ model, run, at, version: chosen, onOpen }: { model: RunModel;
   const [every, setEvery] = useState(false), { ended } = runAt(model, run, at)
   const score = (placed: PlacedVersion) => {
     const value = placed.version.value
+    if (undated(model, placed)) return 'has a score, but not when it became known'
     if (!scoreKnown(model, placed, at)) return model.view === 'known' ? 'waiting for a score' : 'no score'
     if (placed.known === null) return model.score(value!)
     return placed.known > at ? `${model.score(value!)}, known only at ${model.amount(placed.known)}` : `${model.score(value!)}, known at ${model.amount(placed.known)}`

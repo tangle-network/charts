@@ -485,13 +485,14 @@ import '@tangle-network/charts/react/plays.css'
 }}/>
 ```
 
-- **When a score counts.** `at` is what the run had used when it saved a version, `known` when its score arrived. The default view, `known`, places a score where it became known and shows a bar while a version waits. Above, Persistent is ahead at 6 minutes and Relay's version is waiting. The `scored` view places scores where the versions were saved, and its text says that it counts scores that arrived later. Without any `known` on an axis there is only the second view, and the text says why.
-- **Lines.** `latest` follows the newest scored version, also downwards. `best` holds the best score so far. Lines are steps: nothing is drawn between two scores. A version with `value: null` breaks the newest line.
+- **When a score counts.** `at` is what the run had used when it saved a version, `known` when its score arrived. The default view, `known`, places a score where it became known and shows a bar while a version waits. A score that arrived without a `known` is counted in the text as such and drawn only in the other view. Above, Persistent is ahead at 6 minutes and Relay's version is waiting. The `scored` view places scores where the versions were saved, and its text says that it counts scores that arrived later. Without any `known` on an axis there is only the second view, and the text says why.
+- **Lines.** `latest` follows the newest scored version, also downwards. `best` holds the best score so far. Lines are steps: nothing is drawn between two scores. In the `scored` view a version with `value: null` breaks the newest line; in the `known` view it counts as waiting.
 - **Ends.** `finished`, `failed`, `budget` and `unknown` each have their own mark. A run without an `end` is still running, and `seen` says how far it was last read.
 - **Events.** `{ at, kind, label, href? }` marks a handoff, a compaction, a restart or a `failure` on the run's line.
 - **Averages.** Pass `averages` with their bands for one axis and one line. Charts never computes them, and draws them only in the `scored` view because they count every score.
 - **Missing amounts.** A version without an amount on the chosen axis is left out of that axis and counted in the text.
-- **Reading.** Drag the handle, press Play or use the arrow keys, which step through the recorded moments. Press a dot, or a run in the ranked list, to see what that run had by then. Each version opens its `href`, or calls `onOpen(run, item)`.
+- **Reading.** Drag the handle, press Play or use the arrow keys, which visit every recorded moment. PageUp and PageDown move ten of them, or a twentieth of a long record. Press a dot, or a run in the ranked list, to see what that run had by then. Each version opens its `href`, or calls `onOpen(run, item)`.
+- **One playhead for two views.** Pass `position` and `onPositionChange` to share the moment with a `FlowWaterfall`, which takes `position` and `onTimeChange`. `position` is an amount on `defaultAxis`, and `null` follows the newest record. The reader cannot change the axis while you hold the position.
 
 Arms beyond the fourth share one muted colour. Links may be `http(s)`, root-relative or fragments; anything else is refused. The data is the producer's: leave out an `href` that a reader may not open.
 

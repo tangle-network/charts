@@ -74,6 +74,41 @@ it('plays from the start to the newest record, and follows new records until a m
   spy.mockRestore()
 })
 
+it('steps through every recorded moment of a long record, from an end that is not a round number', () => {
+  // 500 versions, and a spend whose two-hundredths do not add up to it again.
+  const spend = 6.815099999999999, versions = Array.from({ length: 500 }, (_, i) => ({ id: `v${i}`, at: { usd: spend * i / 500 }, value: i / 500 }))
+  const long: RunCurvesData = { measure: race.measure, axes: [{ id: 'usd', label: 'Spend', unit: 'usd' }], arms: race.arms,
+    runs: [{ id: 'r', label: 'Relay 1', arm: 'relay', versions, end: { at: { usd: spend }, state: 'finished' } }] }
+  const { getByRole } = render(<RunReplay data={long}/>)
+  const handle = getByRole('slider', { name: 'Spend' }), now = () => Number(handle.getAttribute('aria-valuenow'))
+  fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+  expect(now()).toBeCloseTo(spend * 499 / 500, 3)
+  fireEvent.keyDown(handle, { key: 'PageUp' })
+  expect(now()).toBeCloseTo(spend, 3)
+  fireEvent.keyDown(handle, { key: 'PageDown' })
+  expect(now()).toBeCloseTo(spend * 475 / 500, 3)
+})
+
+it('shares one playhead with its host, and keeps the axis that the playhead belongs to', () => {
+  const moved = vi.fn()
+  const { container, getByRole, queryByRole, rerender } = render(<RunReplay data={race} position={6 * minute} onPositionChange={moved}/>)
+  expect(lead(container)).toContain('At 6m, Persistent 1 is ahead')
+  expect(queryByRole('combobox', { name: 'Along' })).toBeNull()
+  fireEvent.keyDown(getByRole('slider', { name: 'Elapsed time' }), { key: 'ArrowRight' })
+  expect(moved).toHaveBeenLastCalledWith(7 * minute)
+  expect(lead(container)).toContain('At 6m')
+  rerender(<RunReplay data={race} position={null} onPositionChange={moved}/>)
+  expect(lead(container)).toBe('At 8m, Relay 1 is ahead with 0.9.')
+})
+
+it('says that a version has a score when only its arrival is missing', () => {
+  const [relay, persistent] = race.runs
+  const { container, getByRole } = render(<RunReplay data={{ ...race, runs: [{ ...relay!, versions: [{ ...relay!.versions[0]!, known: undefined }] }, persistent!] }}/>)
+  expect(lead(container)).toBe('At 8m, Persistent 1 is ahead with 0.8. 1 version from Relay 1 has a score, but not when it became known.')
+  fireEvent.click(getByRole('button', { name: /^Relay 1.*1 with an undated score/ }))
+  expect(within(getByRole('group', { name: 'Relay 1' })).getAllByRole('listitem')[0]!.textContent).toBe('Version A saved at 2m: has a score, but not when it became knownOpen')
+})
+
 it('says why it cannot draw', () => {
   const { getByRole } = render(<RunReplay data={{ ...race, arms: [] }}/>)
   expect(getByRole('note').textContent).toContain('arm relay is not in the list')
