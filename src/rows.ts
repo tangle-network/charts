@@ -1,4 +1,4 @@
-/** Forest rows: each row draws p50 and p95 with their confidence bands, prints both and n, and hovers as one target. */
+/** Rows of a value with its band, and for a quantile pair its spread. Each row prints its adapter's columns and hovers as one target. */
 import type { RateIdentity } from "./identity.js";
 import { linearTicks, logTicks } from "./scale.js";
 import { circle, line, NARROW, rect, text, tipBox, tipWidth } from "./svg.js";
@@ -15,10 +15,17 @@ export interface PlotRow {
   /** The p95; null draws no diamond. */
   spread: number | null;
   spreadBand?: Band;
-  n: number;
   /** Hover lines; the first is the row's name and a `key: value` line aligns. */
   facts: string[];
   status?: "pass" | "breach";
+}
+
+/** A printed number at the end of every row, in reading order. `mark` draws the row's own mark beside the head. */
+export interface RowColumn {
+  head: string;
+  mark?: "value" | "spread";
+  strong?: boolean;
+  cells: string[];
 }
 
 export interface RowLayout {
@@ -29,6 +36,7 @@ export interface RowLayout {
   format: (value: number) => string;
   identities?: Readonly<Record<string, RateIdentity>>;
   threshold?: number;
+  columns: RowColumn[];
 }
 
 const SIZE = 12;
@@ -36,12 +44,8 @@ const SIZE = 12;
 export function drawRows(rows: PlotRow[], o: RowLayout, width: number): string {
   const linear = o.scale === "linear", rowH = width === NARROW ? 28 : 24, top = 22, bottom = top + rows.length * rowH;
   let right = width - 6;
-  const columns = [
-    { head: "n", key: "", value: (r: PlotRow) => String(r.n) },
-    { head: "p95", key: "p95", value: (r: PlotRow) => (r.spread === null ? "–" : o.format(r.spread)) },
-    { head: "p50", key: "p50", value: (r: PlotRow) => o.format(r.value) },
-  ].map((c) => {
-    const room = Math.max(textWidth(c.head, SIZE, "sans") + (c.key ? 14 : 0), ...rows.map((r) => textWidth(c.value(r), SIZE, "mono")));
+  const columns = [...o.columns].reverse().map((c) => {
+    const room = Math.max(textWidth(c.head, SIZE, "sans") + (c.mark ? 14 : 0), ...c.cells.map((cell) => textWidth(cell, SIZE, "mono")));
     const x = right;
     right -= room + 12;
     return { ...c, x };
@@ -49,10 +53,10 @@ export function drawRows(rows: PlotRow[], o: RowLayout, width: number): string {
   const logoW = rows.some((r) => o.identities?.[r.id]?.model) ? 22 : 0;
   const nameW = Math.min(Math.max(...rows.map((r) => textWidth(r.label, SIZE, "sans"))) + 6, width * 0.34);
   const left = 6 + logoW + nameW + 10, plotW = right - left - 2;
-  const scale = (value: number) => left + (linear ? value / o.max : Math.log(value / o.min) / Math.log(o.max / o.min)) * plotW;
+  const scale = (value: number) => left + (linear ? (value - o.min) / (o.max - o.min) : Math.log(value / o.min) / Math.log(o.max / o.min)) * plotW;
   const band = ([lo, hi]: Band, cls: string, cy: number) => rect(scale(Math.max(lo, o.min)), cy - 4, Math.max(2, scale(Math.min(hi, o.max)) - scale(Math.max(lo, o.min))), 8, cls, 'rx="4"');
   let axis = "", body = "", tips = "", rules = "", lastTick = -Infinity;
-  for (const tick of linear ? linearTicks(0, o.max, 3) : logTicks(o.min, o.max)) {
+  for (const tick of linear ? linearTicks(o.min, o.max, 3) : logTicks(o.min, o.max)) {
     const x = scale(tick), label = o.format(tick), half = textWidth(label, SIZE, "mono") / 2;
     if (x - half < lastTick + 8 || x + half > right) continue;
     lastTick = x + half;
@@ -61,8 +65,8 @@ export function drawRows(rows: PlotRow[], o: RowLayout, width: number): string {
   for (const c of columns) {
     axis += text(c.x, 14, c.head, { size: SIZE, cls: "tgc-ink-muted", anchor: "end" });
     const keyX = c.x - textWidth(c.head, SIZE, "sans") - 9;
-    if (c.key === "p50") axis += circle(keyX, 10, 4, "tgc-row-mark");
-    if (c.key === "p95") axis += `<path class="tgc-row-p95" d="M${keyX} 5.5l4.5 4.5l-4.5 4.5l-4.5 -4.5z"/>`;
+    if (c.mark === "value") axis += circle(keyX, 10, 4, "tgc-row-mark");
+    if (c.mark === "spread") axis += `<path class="tgc-row-p95" d="M${keyX} 5.5l4.5 4.5l-4.5 4.5l-4.5 -4.5z"/>`;
   }
   if (o.threshold !== undefined) axis += line(scale(o.threshold), top - 6, scale(o.threshold), bottom, "tgc-threshold");
   rows.forEach((r, i) => {
@@ -75,7 +79,7 @@ export function drawRows(rows: PlotRow[], o: RowLayout, width: number): string {
     if (r.valueBand) marks += band(r.valueBand, "tgc-row-band", cy);
     if (r.spread !== null) marks += `<path class="tgc-row-p95" d="M${scale(r.spread)} ${cy - 4.5}l4.5 4.5l-4.5 4.5l-4.5 -4.5z"/>`;
     marks += circle(scale(r.value), cy, 4, r.status ? `tgc-range-dot-${r.status}` : "tgc-row-mark");
-    for (const [k, c] of columns.entries()) marks += text(c.x, cy + 4, c.value(r), { size: SIZE, weight: k === 2 ? 600 : 400, cls: "tgc-ink tgc-num", anchor: "end" });
+    for (const c of columns) marks += text(c.x, cy + 4, c.cells[i]!, { size: SIZE, weight: c.strong ? 600 : 400, cls: "tgc-ink tgc-num", anchor: "end" });
     body += `<g class="tgc-row" data-column="${i}" tabindex="0" role="img" aria-label="${esc(r.facts.join(" · "))}">${marks}</g>`;
     const tipW = Math.min(tipWidth(r.facts), width - 12), tipH = r.facts.length * 18 + 14;
     const tipX = Math.max(6, Math.min(width - tipW - 6, scale(r.value) - tipW / 2));

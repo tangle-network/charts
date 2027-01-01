@@ -380,6 +380,10 @@
 .tgc-range-dot-pass { fill: var(--chart-canvas, var(--depth-1, Canvas)); stroke: var(--chart-pass, var(--status-running)); stroke-width: 3; }
 .tgc-range-dot-breach { fill: var(--chart-canvas, var(--depth-1, Canvas)); stroke: var(--chart-breach, var(--status-error)); stroke-width: 3; }
 .tgc-waterfall-bar { fill: var(--chart-accent); }
+.tgc-ring-track { fill: none; stroke: var(--chart-grid); stroke-width: 1; }
+.tgc-ring-track.tgc-dashed { stroke: var(--chart-muted); }
+.tgc-ring-bead { fill: var(--tgc-series, var(--chart-accent)); }
+.tgc-ring-zero { fill: var(--chart-canvas, var(--depth-1, Canvas)); stroke: var(--chart-ink-muted); stroke-width: 1.5; }
 .tgc-series-hit { fill: transparent; stroke: transparent; }
 .tgc-series-observation:focus-visible { outline: none; }
 .tgc-series-observation:focus-visible .tgc-series-hit { stroke: var(--chart-ink); stroke-width: 2; }
