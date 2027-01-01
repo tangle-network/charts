@@ -370,7 +370,7 @@ The figure is laid out in logical units whose scale is the text floor divided by
 
 ### Estimates against a bar, and an ordered sequence
 
-`forestRows(rows, { measure, unit, bar?, lowerIsBetter?, domain?, excluded? })` draws measured estimates on one axis: a dot, its recorded 95% interval and, when a bar is registered, whether the estimate meets it. Rows are `{ id, label, value, interval?, n?, facts? }`. `%`, `x` and `ms` have their own format; any other unit follows its number. The estimate alone decides "meets" or "misses", and the lede names every row whose interval crosses the bar. A row without an interval draws its point and says so. Percentages use 0 to 100, every other axis includes zero, and `domain` sets it otherwise. It refuses an interval that does not hold its estimate and an axis that would cut a value.
+`forestRows(rows, { measure, unit, bar?, lowerIsBetter?, domain?, excluded? })` draws measured estimates on one axis: a dot, its recorded 95% interval and, when a bar is registered, whether the estimate meets it. Rows are `{ id, label, value, interval?, n?, facts? }`. `%`, `x`, `ms`, `usd` and `tokens` have their own format; any other unit follows its number. The estimate alone decides "meets" or "misses", and the lede names every row whose interval crosses the bar. A row without an interval draws its point and says so. Percentages use 0 to 100, every other axis includes zero, and `domain` sets it otherwise. It refuses an interval that does not hold its estimate and an axis that would cut a value.
 
 ```ts
 forestRows([
@@ -461,6 +461,40 @@ Selection is controlled by bucket ID. Hover, focus, click, Enter, Space and touc
 `unitDotLayout(groups, width, height)` places one dot per item in a rectangle per group, the rectangles a squarified treemap sized by count, so a fleet of 6,000 runs reads as its groups first and its items second with no item hidden in an aggregate. It returns the rectangles, every item's `x, y` (interleaved, groups in input order) and a radius per item from its group's cell.
 
 `DotMap` draws those positions, or a semantic map's `x, y`, on one canvas: wheel or pinch zooms about the pointer, drag pans, a click selects, double-click or `0` fits, and `+ - ←→↑↓` work from the keyboard. Colours are palette indexes (`colors: Uint8Array` into `palette`, CSS colours or custom properties), so a lens change repaints without a new layout; `dimmed` greys filtered points, `radii` may vary per point (a dot sized by its run's hours inside its cell), and `labels` name clusters without overlapping. Hit tests use a uniform grid, one path is filled per colour, and the canvas records its last frame's draw time in `data-frame-ms`. The caller owns hover text (`describe`), selection, the legend and the details.
+
+### Runs over time, tokens or spend: `runCurves` and `RunReplay`
+
+Use these for runs that save version after version: several strategies on one task, repeated agents, an optimizer's trials. `runCurves(data, options)` returns a `Figure` or a refusal; `RunReplay` from `react/plays` plays the same record.
+
+```tsx
+import { RunReplay } from '@tangle-network/charts/react/plays'
+import '@tangle-network/charts/figure.css'
+import '@tangle-network/charts/react/live.css'
+import '@tangle-network/charts/react/plays.css'
+
+<RunReplay data={{
+  measure: { label: 'score', unit: '', domain: [0, 1] },
+  axes: [{ id: 'time', label: 'Elapsed time', unit: 'ms' }, { id: 'tokens', label: 'Tokens', unit: 'tokens' }],
+  arms: [{ id: 'relay', label: 'Relay' }, { id: 'persistent', label: 'Persistent' }],
+  runs: [
+    { id: 'r1', label: 'Relay 1', arm: 'relay', end: { at: { time: 480_000, tokens: 90_000 }, state: 'finished' },
+      versions: [{ id: 'a', label: 'Version A', at: { time: 120_000, tokens: 50_000 }, value: 0.9, known: { time: 420_000 }, href: '/evidence/a' }] },
+    { id: 'p1', label: 'Persistent 1', arm: 'persistent', seen: { time: 480_000 },
+      versions: [{ id: 'b', label: 'Version B', at: { time: 240_000, tokens: 70_000 }, value: 0.8, known: { time: 300_000 }, href: '/evidence/b' }] },
+  ],
+}}/>
+```
+
+- **When a score counts.** `at` is what the run had used when it saved a version, `known` when its score arrived. The default view, `known`, places a score where it became known and shows a bar while a version waits. A score that arrived without a `known` is counted in the text as such and drawn only in the other view. Above, Persistent is ahead at 6 minutes and Relay's version is waiting. The `scored` view places scores where the versions were saved, and its text says that it counts scores that arrived later. Without any `known` on an axis there is only the second view, and the text says why.
+- **Lines.** `latest` follows the newest scored version, also downwards. `best` holds the best score so far. Lines are steps: nothing is drawn between two scores. In the `scored` view a version with `value: null` breaks the newest line; in the `known` view it counts as waiting.
+- **Ends.** `finished`, `failed`, `budget` and `unknown` each have their own mark. A run without an `end` is still running, and `seen` says how far it was last read.
+- **Events.** `{ at, kind, label, href? }` marks a handoff, a compaction, a restart or a `failure` on the run's line.
+- **Averages.** Pass `averages` with their bands for one axis and one line. Charts never computes them, and draws them only in the `scored` view because they count every score.
+- **Missing amounts.** A version without an amount on the chosen axis is left out of that axis and counted in the text.
+- **Reading.** Drag the handle, press Play or use the arrow keys, which visit every recorded moment. PageUp and PageDown move ten of them, or a twentieth of a long record. Press a dot, or a run in the ranked list, to see what that run had by then. Each version opens its `href`, or calls `onOpen(run, item)`.
+- **One playhead for two views.** Pass `position` and `onPositionChange` to share the moment with a `FlowWaterfall`, which takes `position` and `onTimeChange`. `position` is an amount on `defaultAxis`, and `null` follows the newest record. The reader cannot change the axis while you hold the position.
+
+Arms beyond the fourth share one muted colour. Links may be `http(s)`, root-relative or fragments; anything else is refused. The data is the producer's: leave out an `href` that a reader may not open.
 
 ### One play beside the finished ones: `GoalRiver` and `CostThrows`
 

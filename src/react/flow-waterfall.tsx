@@ -6,7 +6,7 @@ import { SegmentedControl } from '@tangle-network/ui/primitives'
 import { finiteNumber, type FlowMarker, type FlowSpan, type FlowTrace, reportedCount, sumReportedCounts } from '../flow-trace.js'
 import { FlowBody, ROW_HEIGHT } from './flow-waterfall-body.js'
 import { SpanCard } from './flow-waterfall-card.js'
-import { teamChangeTimes, usePlayback, useTraceClock } from './flow-waterfall-clock.js'
+import { teamChangeTimes, useHostable, usePlayback, useTraceClock } from './flow-waterfall-clock.js'
 import { FailGlyph, SearchGlyph, TraceGlyph } from './flow-waterfall-icons.js'
 import { PlaybackBar } from './flow-waterfall-playback.js'
 import {
@@ -89,23 +89,6 @@ export interface FlowWaterfallProps {
   onZoomChange?: (zoom: ViewWindow | null) => void
   /** Replaces the built-in search match (name, model, kind, status), such as to search the host's attributes. */
   matchSpan?: (span: FlowSpan, query: string) => boolean
-}
-/** State the host may own: its value wins when given, and every change is reported either way. */
-function useHostable<T>(value: T | undefined, onChange: ((next: T) => void) | undefined, initial: T | (() => T)) {
-  const [own, setOwn] = useState(initial)
-  const current = value === undefined ? own : value
-  const latest = useRef(current)
-  latest.current = current
-  const report = useRef(onChange)
-  report.current = onChange
-  const controlled = value !== undefined
-  const set = useCallback((next: T | ((previous: T) => T)) => {
-    const resolved = typeof next === 'function' ? (next as (previous: T) => T)(latest.current) : next
-    latest.current = resolved
-    if (!controlled) setOwn(resolved)
-    report.current?.(resolved)
-  }, [controlled])
-  return [current, set] as const
 }
 /** The inspected span and its real DOM anchor; UI owns floating geometry and hover intent. */
 interface CardState { target: string; lane?: string; pinned: boolean; anchor: { contextElement: HTMLElement; getBoundingClientRect: () => DOMRect } }

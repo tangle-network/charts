@@ -11,6 +11,7 @@ export { heatmap, type HeatmapCell, type HeatmapColumn, type HeatmapOptions, typ
 export { forestRows, type ForestRow, type ForestRowsOptions } from "./forest-rows.js";
 export { latencyRange, type LatencyRangeOptions, type LatencyRangeRow } from "./latency-range.js";
 export { phaseWaterfall, type PhaseWaterfallOptions, type WaterfallPhase } from "./phase-waterfall.js";
+export { runCurves, type CurveRun, type RunAmounts, type RunAverage, type RunAxis, type RunCurvesData, type RunCurvesOptions, type RunEndState, type RunEvent, type RunLine, type RunVersion, type RunView } from "./run-curves.js";
 export { sequenceRing, type SequenceRingOptions } from "./sequence-ring.js";
 export { type ComparisonIntervalsOptions, comparisonIntervals } from "./comparison-intervals.js";
 export { type CostFrontierOptions, costFrontier } from "./cost-frontier.js";

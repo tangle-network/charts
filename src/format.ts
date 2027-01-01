@@ -1,5 +1,5 @@
 import type { FlowTrace } from "./flow-trace.js";
-import { formatCost } from '@tangle-network/ui/utils/format';
+import { formatCompact, formatCost, formatSpanDuration } from '@tangle-network/ui/utils/format';
 export { formatAxisDuration as duration, formatCompact, formatSpanDuration, formatCost, formatCount, formatClock, formatLocalTime, formatUtcTime } from '@tangle-network/ui/utils/format';
 import type { CostBasis, Estimate, Interval, IntervalMethod, RateRow, Tier, TierCounts } from "./types.js";
 
@@ -53,6 +53,20 @@ export function pts(value: number): string {
 /** Axis ticks: "$30", "$2.5", "$0.05". */
 export function usdTick(value: number): string {
   return value < 0.01 ? formatCost(value) : `$${Number(value.toPrecision(2)).toLocaleString("en-US", { maximumFractionDigits: 4 })}`;
+}
+
+// One formatter for every call: making one costs more than all the text of a long table.
+const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const plain = (value: number) => value !== 0 && Math.abs(value) < 0.01 ? String(Number(value.toPrecision(2))) : decimal.format(value);
+
+/** Writes an amount in its unit: "12%", "2.5x", "1m 30s", "$0.12", "1.2M tokens". Any other unit follows its number, and an empty one leaves it plain. */
+export function formatUnit(unit: string): (value: number) => string {
+  const signed = (format: (value: number) => string) => (value: number) => (value < 0 ? `-${format(-value)}` : format(value));
+  if (unit === "ms") return signed(formatSpanDuration);
+  if (unit === "usd") return signed(formatCost);
+  if (unit === "tokens") return (value) => `${formatCompact(value)} tokens`;
+  if (unit === "%" || unit === "x") return (value) => `${plain(value)}${unit}`;
+  return (value) => (unit ? `${plain(value)} ${unit}` : plain(value));
 }
 
 export function kn(k: number, n: number): string {

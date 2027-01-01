@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FlowSpan } from '../flow-trace.js'
 import type { ViewWindow } from './flow-waterfall-time.js'
 
@@ -124,13 +124,32 @@ export function useTraceClock(input: TraceClockInput): TraceClock {
   return { clockMs, limitMs: liveNow, positionMs: () => playhead.current }
 }
 
-/** Playback commands share one policy across buttons, scrubbing and keyboard actions. */
-export function usePlayback(position: number | null, setPosition: (value: number | null) => void) {
+/** State the host may own: its value wins when given, and every change is reported either way. */
+export function useHostable<T>(value: T | undefined, onChange: ((next: T) => void) | undefined, initial: T | (() => T)) {
+  const [own, setOwn] = useState(initial)
+  const current = value === undefined ? own : value
+  const latest = useRef(current)
+  latest.current = current
+  const report = useRef(onChange)
+  report.current = onChange
+  const controlled = value !== undefined
+  const set = useCallback((next: T | ((previous: T) => T)) => {
+    const resolved = typeof next === 'function' ? (next as (previous: T) => T)(latest.current) : next
+    latest.current = resolved
+    if (!controlled) setOwn(resolved)
+    report.current?.(resolved)
+  }, [controlled])
+  return [current, set] as const
+}
+
+/** Playback commands share one policy across buttons, scrubbing and keyboard actions. `slack` is how close to the end counts as
+ * the end, in the position's own unit. */
+export function usePlayback(position: number | null, setPosition: (value: number | null) => void, slack = 1) {
   const [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1)
   return { playing, setPlaying, speed, setSpeed,
     end: (at: number | null) => { setPlaying(false); if (at !== null) setPosition(at) },
     scrub: (at: number, limit: number) => { setPlaying(false); setPosition(Math.min(at, limit)) },
-    toggle: (at: number, limit: number) => { if (playing) { setPosition(at); setPlaying(false) } else { if (position === null || position >= limit - 1) setPosition(0); setPlaying(true) } },
+    toggle: (at: number, limit: number) => { if (playing) { setPosition(at); setPlaying(false) } else { if (position === null || position >= limit - slack) setPosition(0); setPlaying(true) } },
     restart: () => { setPosition(0); setPlaying(false) }, follow: () => { setPosition(null); setPlaying(false) },
   }
 }

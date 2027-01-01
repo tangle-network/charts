@@ -4,7 +4,7 @@ import { fitSvg, sized } from "./size.js";
 import { svgRoot } from "./svg.js";
 import {
   breakdown, comparisonIntervals, costFrontier, figureFootnote, forestRows, heatmap, isRefusal, latencyRange, metricBars, palette, phaseWaterfall,
-  rankedRates, renderFigure, sequenceRing, smallMultiples, taskMatrix, timeSeries, timeline,
+  rankedRates, renderFigure, runCurves, sequenceRing, smallMultiples, taskMatrix, timeSeries, timeline,
   type DeckColours, type Figure, type RateRow, type Refusal, type StaticSize,
 } from "./index.js";
 
@@ -30,6 +30,7 @@ const figures: Record<string, Draw> = {
   phaseWaterfall: (size) => phaseWaterfall([{ id: "p", label: "Pull the image", ms: 3000 }, { id: "q", label: "Boot", ms: 5000 }], { measure: "start time", totalMs: 10000, ...size }),
   latencyRange: (size) => latencyRange([{ id: "f", label: "Fast", p50Ms: 49, p95Ms: 57, n: 100 }, { id: "s", label: "Slow", p50Ms: 5100, p95Ms: 14000, n: 100 }], { measure: "create latency", minN: 5, ...size }),
   forestRows: (size) => forestRows([{ id: "a", label: "Field a", value: 80.57, interval: [79.57, 81.29], n: 30 }, { id: "b", label: "Field b", value: 12.6 }], { measure: "time saved", unit: "%", bar: 20, ...size }),
+  runCurves: (size) => runCurves({ measure: { label: "score", unit: "%" }, axes: [{ id: "time", label: "Elapsed time", unit: "ms" }], arms: [{ id: "a", label: "Arm a" }], runs: [{ id: "1", label: "Run 1", arm: "a", versions: [{ id: "v", at: { time: 60_000 }, value: 40, known: { time: 90_000 } }] }] }, size),
   sequenceRing: (size) => sequenceRing([1, 2, 0, 1, 1, 2], { alphabet: [0, 1, 2], name: "code word", ...size }),
   metricBars: (size) => metricBars([{ id: "a", label: "Setup a", value: 0.6 }, { id: "b", label: "Setup b", value: 0.4 }], { measure: "score", unit: "", domain: [0, 1], ...size }),
   timeSeries: (size) => timeSeries([{ id: "a", label: "Setup a", points: [{ x: 0, y: 0.2 }, { x: 1, y: 0.5 }, { x: 2, y: 0.7 }] }], { x: { label: "Round", domain: [0, 2] }, y: { label: "Score", unit: "score", domain: [0, 1] }, ...size }),

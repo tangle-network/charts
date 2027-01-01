@@ -35,7 +35,7 @@ export function dodge(node: SVGTextElement | null, home: number, line: number, w
 }
 
 /** Drag anywhere on the picture, or use the arrow keys on the handle. A finger moving up or down still scrolls the page. */
-export function HandlePlot({ label, min, max, value, text, spoken, x, foot, width, height, className, onMove, onStep, onHover, children }: {
+export function HandlePlot({ label, min, max, value, text, spoken, x, foot, width, height, className, onMove, onPick, onStep, onHover, children }: {
   label: string; min: number; max: number; value: number
   /** On the handle. */
   text: string
@@ -44,7 +44,9 @@ export function HandlePlot({ label, min, max, value, text, spoken, x, foot, widt
   x: number; foot: number; width: number; height: number; className: string
   /** A pointer asked for this x. */
   onMove: (x: number) => void
-  /** Keys: 1 and 10 steps, or either end. */
+  /** A press or tap that stayed in one place, after its `onMove`. */
+  onPick?: (point: { x: number; y: number }, touch: boolean) => void
+  /** Keys: one step, a page (10), or either end. */
   onStep: (steps: number) => void
   onHover: (point: { x: number; y: number } | null) => void
   children: ReactNode
@@ -82,7 +84,13 @@ export function HandlePlot({ label, min, max, value, text, spoken, x, foot, widt
       if (!press.moving && Math.abs(event.clientX - press.from) > 5) take(event)
       if (press.moving) onMove(at(event).x)
     }}
-    onPointerUp={event => { if (held.current) onMove(at(event).x); held.current = null }}
+    onPointerUp={event => {
+      const press = held.current
+      held.current = null
+      if (!press) return
+      onMove(at(event).x)
+      if (Math.abs(event.clientX - press.from) <= 5) onPick?.(at(event), event.pointerType === 'touch')
+    }}
     onPointerCancel={() => { held.current = null }}
     onPointerLeave={() => onHover(null)}>
     {children}
