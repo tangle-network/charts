@@ -440,6 +440,20 @@ export function costSummary(costUsd: number | undefined, trace: Pick<FlowTrace, 
   return { value, title: parts.filter(Boolean).join('; '), label }
 }
 
+/** The newest dated start or end in a trace. An approximate end is only the last observation, so it never reads as one. */
+export function latestChange(spans: readonly FlowSpan[]): { at: number; name: string; change: string } | undefined {
+  let newest: { span: FlowSpan; at: number; ended: boolean } | undefined
+  for (const span of spans) {
+    const ended = !span.approx && Number.isFinite(span.endMs) && ['done', 'failed', 'stopped'].includes(span.status ?? '')
+    const at = ended ? span.endMs : span.startMs
+    // A run and its last step can end together. The run's end says more.
+    if (Number.isFinite(at) && (!newest || at > newest.at || at === newest.at && ended && span.startMs < newest.span.startMs)) newest = { span, at, ended }
+  }
+  if (!newest) return undefined
+  const { span, at, ended } = newest
+  return { at, name: span.name, change: !ended ? 'started' : span.status === 'done' ? 'finished' : span.status! }
+}
+
 /** The role an agent plays: its name without a trailing counter ("memscale-engineer-3", "Subagent 2"). */
 const roleOf = (name: string) => name.replace(/[-\s]\d+$/, '')
 

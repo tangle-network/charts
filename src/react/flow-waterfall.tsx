@@ -3,18 +3,19 @@ import { GraphPositionProvider, useGraphPositions } from './graph-position'
 import { GraphPlaybackProvider } from './graph-playback'
 import { statusMeta } from '@tangle-network/ui/run/status-meta'
 import { SegmentedControl } from '@tangle-network/ui/primitives'
-import { type FlowMarker, type FlowSpan, type FlowTrace, reportedCount, sumReportedCounts } from '../flow-trace.js'
+import { finiteNumber, type FlowMarker, type FlowSpan, type FlowTrace, reportedCount, sumReportedCounts } from '../flow-trace.js'
 import { FlowBody, ROW_HEIGHT } from './flow-waterfall-body.js'
 import { SpanCard } from './flow-waterfall-card.js'
 import { teamChangeTimes, usePlayback, useTraceClock } from './flow-waterfall-clock.js'
 import { FailGlyph, SearchGlyph, TraceGlyph } from './flow-waterfall-icons.js'
 import { PlaybackBar } from './flow-waterfall-playback.js'
 import {
-  quietActivity, restartCount, agentViewRows, criticalPathIds, defaultOpenFamilies, busyMs, drawnRow, costSummary, type FlowWaterfallRow, flowWaterfallRows, formatCount, formatSpanDuration, slowestRow, spanFailed, spanRunning,
+  quietActivity, restartCount, agentViewRows, criticalPathIds, defaultOpenFamilies, busyMs, drawnRow, costSummary, type FlowWaterfallRow, flowWaterfallRows, formatCount, formatSpanDuration, latestChange, slowestRow, spanFailed, spanRunning,
   traceAt, visibleFlowWaterfallRows,
 } from './flow-waterfall-model.js'
 import { HoverCard, HoverCardContent } from '@tangle-network/ui/primitives/hover-card'
 import { type FlowView, segmentText } from './flow-waterfall-row.js'
+import { toolLabel } from './agent-graph/naming.js'
 import { type ViewWindow, useZoomWindow } from './flow-waterfall-time.js'
 export type { FlowView } from './flow-waterfall-row.js'
 const LANE_PAD = 12
@@ -115,23 +116,37 @@ function usual(values: readonly (string | undefined)[]): string | undefined {
   const [top, n] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? []
   return values.length > 1 && n !== undefined && n >= 2 && n * 2 >= values.length ? top : undefined
 }
-/** The summary strip: as of the playhead while scrubbing, the producer's totals otherwise. */
-function summaryCells(trace: FlowTrace, replay: boolean, durationMs: number) {
+interface SummaryCell { name: string; value?: string; title?: string; lead?: boolean; change?: boolean }
+/** What a trace counted. A cell without a value was not recorded; a recorded zero keeps its 0. */
+function countCells(trace: FlowTrace, replay = false): [SummaryCell, ...SummaryCell[]] {
   const cost = costSummary(trace.costUsd, trace)
   const tokens = sumReportedCounts([trace.promptTokens, trace.completionTokens])
-  const modelCalls = reportedCount(trace.modelCalls)
-  const toolCalls = reportedCount(trace.toolCalls)
-  const observedErrors = trace.spans.filter(span => spanFailed(span) && span.kind !== 'pipeline').length || trace.spans.filter(spanFailed).length
-  const errors = trace.errors === undefined ? observedErrors || undefined : reportedCount(trace.errors)
-  const summary: [string, ReactNode, string?][] = [
-    ['Duration', formatSpanDuration(durationMs)],
-    [cost.label, cost.value, cost.title],
-    [replay ? 'Tokens in finished steps' : 'Tokens', tokens === undefined ? '—' : formatCount(tokens), tokens === undefined ? 'Tokens not reported' : `${tokens.toLocaleString()} tokens`],
-    [replay ? 'Model steps' : 'Model calls', modelCalls === undefined ? '—' : modelCalls.toLocaleString(), modelCalls === undefined ? 'Model calls not reported' : undefined],
-    [replay ? 'Tool steps' : 'Tool calls', toolCalls?.toLocaleString() ?? '—', toolCalls === undefined ? 'Tool calls not reported' : undefined],
-    ['Errors', errors?.toLocaleString() ?? '—', errors === undefined ? 'Errors not reported' : undefined],
+  const count = (name: string, value: number | undefined): SummaryCell => ({ name, value: value?.toLocaleString() })
+  return [
+    { name: cost.label, value: finiteNumber(trace.costUsd) === undefined && finiteNumber(trace.billedUsd) === undefined ? undefined : cost.value, title: cost.title, lead: true },
+    { name: replay ? 'Tokens in finished steps' : 'Tokens', value: tokens === undefined ? undefined : formatCount(tokens), title: tokens === undefined ? undefined : `${tokens.toLocaleString()} tokens` },
+    count(replay ? 'Model steps' : 'Model calls', reportedCount(trace.modelCalls)),
+    count(replay ? 'Tool steps' : 'Tool calls', reportedCount(trace.toolCalls)),
+    count('Errors', errorCount(trace)),
   ]
-  return { cost, tokens, errors, summary }
+}
+function errorCount(trace: FlowTrace): number | undefined {
+  if (trace.errors !== undefined) return reportedCount(trace.errors)
+  return trace.spans.filter(span => spanFailed(span) && span.kind !== 'pipeline').length || trace.spans.filter(spanFailed).length || undefined
+}
+/** The summary strip: as of the playhead while scrubbing, the producer's totals otherwise. The prominent places go to what was
+ * recorded: without a cost, the newest change takes its place, and the counts nobody recorded share one line. A count that any of
+ * the `totals` has keeps its cell while the playhead is before its first value, so scrubbing never moves the strip. */
+function summaryCells(observed: FlowTrace, totals: readonly SummaryCell[][], replay: boolean, durationMs: number): SummaryCell[] {
+  const counts = countCells(observed, replay).map((cell, index) => ({ cell, recorded: cell.value !== undefined || totals.some(cells => cells[index]!.value !== undefined) }))
+  const missing = ['cost', 'tokens', 'model calls', 'tool calls', 'errors'].filter((_, index) => !counts[index]!.recorded)
+  const change = counts[0]!.recorded ? undefined : latestChange(observed.spans)
+  return [
+    { name: 'Duration', value: formatSpanDuration(durationMs), lead: true },
+    ...(change ? [{ name: `Last change at ${formatSpanDuration(change.at)}`, value: `${toolLabel(change.name)} ${change.change}`, title: `${change.name} ${change.change}`, lead: true, change: true }] : []),
+    ...counts.filter(({ recorded }) => recorded).map(({ cell }) => cell),
+    ...(missing.length ? [{ name: 'Not recorded', value: missing.join(', '), title: counts[0]!.recorded ? undefined : counts[0]!.cell.title }] : []),
+  ]
 }
 const TONE_ORDER = ['failed', 'warn', 'live', 'neutral', 'ok']
 /** The agent view's key: steps in ink over a lifetime track. Lanes without step telemetry are said once, only when there are any. */
@@ -238,6 +253,8 @@ export function FlowWaterfall({
   // A disconnected snapshot can end while the run is still open. Only
   // following the full trace admits results with no verified timestamp.
   const observed = useMemo(() => instant === null ? trace : traceAt(trace, instant), [trace, instant])
+  // Steps can count what the producer's totals leave out. Know both before the playhead reaches them.
+  const totals = useMemo(() => (replaying ? [trace, traceAt(trace, dataEnd)] : [trace]).map(whole => countCells(whole)), [replaying, trace, dataEnd])
   // During replay the aggregate is a floor, even when an individual
   // finished agent has an exact amount. Only inherit the producer's bound.
   const rows = useMemo(() => flowWaterfallRows({ ...observed, costBound: trace.costBound, totalMs: dataEnd }, resolution),
@@ -392,7 +409,8 @@ export function FlowWaterfall({
     if (target !== undefined) scrubTo(target)
   }
   const togglePlay = () => playbackControl.toggle(clock.positionMs(), limit)
-  const { errors, summary } = summaryCells(observed, instant !== null, instant ?? limit)
+  const errors = errorCount(observed)
+  const summary = summaryCells(observed, totals, replaying, instant ?? limit)
   const busy = agents.reduce((sum, row) => sum + busyMs(row, limit), 0)
   const speedup = limit > 0 ? busy / limit : 0
   const applyFilter = (label: string) => { setFilter(previous => previous === label || label === "__all" ? null : label); setView('agents') }
@@ -459,7 +477,7 @@ export function FlowWaterfall({
         {headerActions && <div className="fw-actions">{headerActions}</div>}
       </header>
       {view !== 'graph' && showSummary && <dl className="fw-summary">
-        {summary.map(([name, value, title]) => <div key={name} className={name === 'Errors' && errors !== undefined && errors > 0 ? 'fw-has-errors' : undefined}>
+        {summary.map(({ name, value = '—', title, lead, change }) => <div key={change ? 'change' : name} data-lead={lead} className={change ? 'fw-change' : name === 'Errors' && errors ? 'fw-has-errors' : undefined}>
           <dt>{name}</dt>
           <dd className="fw-value" title={title}>{name === 'Errors' ? <button type="button" aria-pressed={filter === '__errors'} onClick={() => applyFilter('__errors')}>{value}</button> : value}</dd>
         </div>)}

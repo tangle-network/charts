@@ -1,6 +1,9 @@
 ## 4.0.79
 
 - On an agent graph, the line from an agent to a team it started reads "Agent 0 started 3 agents" to a screen reader. It used to read "Agent 0 started Agent 0 team", which named the same agent twice and never said how many started.
+- The strip above a trace's Steps and Agents leads with what was recorded. Without a cost, the last change takes that place ("Build started"), and what nobody recorded is named once at the end instead of filling the strip with dashes. A recorded zero stays a zero, and the strip keeps its cells while you scrub.
+- The key under the Hub names only the lines it draws. A run with no recorded calls says "Started" where it used to list four kinds of call, or nothing.
+- The Hub's details say each thing once: the task, then the result or the last action, each with room for its whole text.
 
 ## 4.0.78
 

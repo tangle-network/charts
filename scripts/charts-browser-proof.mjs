@@ -387,10 +387,10 @@ try {
     checks.nesting = 'PASS'
     checks.collapseExpand = 'PASS'
     const summary = root.locator('.fw-summary'), terms = await summary.locator('dt').allTextContents()
-    // Missing prices remain explicit and explain why no total can be reported.
-    assert.deepEqual(terms, ['Duration', 'Cost', 'Tokens', 'Model calls', 'Tool calls', 'Errors'])
-    assert.deepEqual(await summary.locator('dd').allTextContents(), ['7m 11s', '—', '754.4K', '—', '35', '3'])
-    assert.match(await summary.locator('dd').nth(1).getAttribute('title'), /^No cost source/); assert.equal(await summary.locator('dd').nth(2).getAttribute('title'), '754,448 tokens')
+    // Without a cost, the newest change leads. What nobody recorded is named once and says why there is no total.
+    assert.deepEqual(terms, ['Duration', 'Last change at 7m 11s', 'Tokens', 'Tool calls', 'Errors', 'Not recorded'])
+    assert.deepEqual(await summary.locator('dd').allTextContents(), ['7m 11s', 'Discovery orchestrator finished', '754.4K', '35', '3', 'cost, model calls'])
+    assert.match(await summary.locator('dd').last().getAttribute('title'), /^No cost source/); assert.equal(await summary.locator('dd').nth(2).getAttribute('title'), '754,448 tokens')
     checks.summary = 'PASS'
     // Each kind is painted distinctly: a fill colour, or a pattern (hatched waiting) in background-image.
     const kinds = await root.locator('.fw-bar').evaluateAll(elements => Object.fromEntries(elements.map(element => {

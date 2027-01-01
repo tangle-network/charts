@@ -5,7 +5,7 @@ import { AgentMark, AgentSeat, ToolMark } from "./marks";
 import { Bot, User, Wrench, X } from "lucide-react";
 import { runStatus, statusMeta, RunStatusIcon } from "@tangle-network/ui/run/status-meta";
 import { type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, useRef } from "react";
-import type { AgentGraphNode, AgentGraphStatus } from "./agent-graph-layout";
+import type { AgentGraphEdgeKind, AgentGraphNode, AgentGraphStatus } from "./agent-graph-layout";
 import type { AgentGraphCall, AgentGraphCallKind, AgentGraphTool, HubNodeKind } from "./agent-hub-layout";
 import { HoverCardContent } from "@tangle-network/ui/primitives/hover-card";
 import { failureReason, knownCost, recordedWork } from "./agent-graph-parts";
@@ -24,6 +24,9 @@ export const CALL_COLOR: Record<AgentGraphCallKind, string> = {
   failed: `var(${statusMeta("failed").token})`,
 };
 export const CALL_LABEL: Record<AgentGraphCallKind, string> = { call: "Call", message: "Message", answer: "Answer", "needs-you": statusMeta("needs-you").label, failed: statusMeta("failed").label };
+/** What a plain line between two agents records, and its ink in the legend. */
+export const EDGE_LABEL: Record<AgentGraphEdgeKind, string> = { spawn: "Started", delegation: "Delegated", message: "Messaged" };
+export const EDGE_COLOR = "color-mix(in srgb, var(--ag-muted) 80%, transparent)";
 
 
 export interface HubEntity {
@@ -159,6 +162,9 @@ export function HubPopover({ entity, entities, calls, now, container, place, sum
   const lastMinute = mine.filter((c) => now - c.startedAt <= 60_000).length;
   const status = entity.status ? statusMeta(entity.status).label : undefined;
   const cost = knownCost(entity.agent);
+  // The task, then what came of it, then the work so far. Each is said once, and a call's words stay in the calls below.
+  const said = new Set([summary, ...recent.map(call => call.label)]);
+  const activity = [...new Set([entity.agent?.result, entity.sub])].filter(text => text && !said.has(text));
   return (
     <HoverCardContent container={container} side={place?.side ?? "bottom"} align={place?.align ?? "start"} collisionPadding={8} role="dialog" aria-label={`${entity.label} calls`} className="ag-popover" onOpenAutoFocus={event => { (event.target as HTMLElement).querySelector<HTMLButtonElement>(".ag-close")?.focus({ preventScroll: true }); }} onEscapeKeyDown={event => { event.preventDefault(); onClose(); }}>
       <div className="ag-pop-head">
@@ -167,12 +173,13 @@ export function HubPopover({ entity, entities, calls, now, container, place, sum
           <span className="ag-pop-name">{entity.label}</span>
           {entity.agent?.model ? <span className="ag-pop-sub" title={entity.agent.model}>
             <AgentSeat agent={entity.agent}>{entity.agent.model}</AgentSeat>
-          </span> : (entity.sub || entity.tool?.detail) && <span className="ag-pop-sub">{entity.tool?.detail ?? entity.sub}</span>}
+          </span> : (entity.agent?.harness || entity.tool?.detail) && <span className="ag-pop-sub">{entity.tool?.detail ?? entity.agent?.harness}</span>}
         </span>
         {status && <span className={`ag-pill ag-pill-${entity.status}`}>{entity.status === "running" && !entity.quiet ? <span className="ag-running-dot" data-motion="essential" style={ambientStyle} onAnimationStart={syncAmbient} /> : <RunStatusIcon status={entity.quiet ? "waiting" : entity.status!} aria-hidden />}{entity.quiet ?? status}</span>}
         <button type="button" className="ag-close" aria-label="Close" onClick={onClose}><X size={14} /></button>
       </div>
       {summary && <p className="ag-pop-summary">{summary}</p>}
+      {activity.map(text => <p key={text} className="ag-pop-summary" data-activity="">{text && text !== entity.agent?.result ? toolLabel(text) : text}</p>)}
       {recent.length > 0 && <ul className="ag-pop-calls">
         {recent.map((c) => {
           const outgoing = c.from === entity.id;

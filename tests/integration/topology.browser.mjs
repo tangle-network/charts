@@ -356,6 +356,8 @@ try {
     await page.keyboard.press('Enter')
     await page.getByRole('dialog').waitFor()
     assert.equal(await page.getByLabel('Reader selection').textContent(), 'agent-1')
+    assert.equal((await page.getByRole('dialog').innerText()).split('Imported from discovery-waterfall.json').length - 1, 1, 'the details say the task once')
+    if (width > 600) assert.deepEqual(await page.locator('.ag-legend li').allInnerTexts(), ['Started'], 'the key names the one relationship this trace recorded')
     await page.screenshot({ path: `${output}/recorded-hub-${width}-${theme}.png` })
     await page.getByRole('button', { name: 'Close', exact: true }).click()
     if (width < 600) {
